@@ -1,0 +1,203 @@
+import { schema, type Database } from "@english/database";
+import { sql } from "drizzle-orm";
+import { createInterface } from "node:readline";
+import type { Readable } from "node:stream";
+
+/**
+ * The Quick dictionary's reference data (ADR 0014), from Wiktionary's English extract (kaikki.org, one JSON entry
+ * per line, CC BY-SA 4.0). For each common word and part of speech it keeps what a card shows: UK and US IPA, the
+ * most common meaning (short), and its Vietnamese, French and German translations. Inflected forms ("disrupted")
+ * aren't kept: the worker finds a word's base form in its sentence. IPA gaps are filled from ipa-dict (MIT).
+ */
+export const LANGUAGES = ["vi", "fr", "de"] as const;
+export const KAIKKI_URL = "https://kaikki.org/dictionary/English/kaikki.org-dictionary-English.jsonl.gz";
+export const IPA_DICT_URLS = {
+  uk: "https://raw.githubusercontent.com/open-dict-data/ipa-dict/master/data/en_UK.txt",
+  us: "https://raw.githubusercontent.com/open-dict-data/ipa-dict/master/data/en_US.txt",
+};
+
+type Sound = { ipa?: string; tags?: string[] };
+type Sense = {
+  glosses?: string[];
+  tags?: string[];
+  form_of?: unknown[];
+  alt_of?: unknown[];
+  translations?: Translation[];
+};
+type Translation = { lang_code?: string; code?: string; word?: string; sense?: string };
+export type WiktionaryEntry = {
+  word?: string;
+  pos?: string;
+  lang_code?: string;
+  sounds?: Sound[];
+  senses?: Sense[];
+  translations?: Translation[];
+};
+export type ReferenceRow = typeof schema.dictionaryReference.$inferInsert;
+
+/** Wiktionary's parts of speech, as the cards name them (others, like names and phrases, are left out). */
+const POS: Record<string, string> = {
+  noun: "noun",
+  verb: "verb",
+  adj: "adj",
+  adv: "adv",
+  prep: "prep",
+  conj: "conj",
+  pron: "pron",
+  det: "det",
+  article: "det",
+  intj: "intj",
+  num: "num",
+  particle: "particle",
+};
+/** Meanings a learner shouldn't see first. */
+const SKIP_SENSE = new Set([
+  "form-of",
+  "alt-of",
+  "obsolete",
+  "archaic",
+  "dialectal",
+  "rare",
+  "nonstandard",
+  "misspelling",
+  "slang",
+  "vulgar",
+  "derogatory",
+  "offensive",
+]);
+const UK_TAGS = ["Received-Pronunciation", "UK", "British"];
+const US_TAGS = ["General-American", "US"];
+/** Regional or old pronunciations, never the card's UK or US one. */
+const REGIONAL = ["dialectal", "Northern-England", "Scotland", "Ireland", "Wales", "obsolete", "archaic"];
+/** Lowercase words, hyphens and apostrophes ("well-being", "o'clock"): names and acronyms are left out. */
+const WORD = /^[a-z][a-z'-]{0,39}$/;
+
+/** A meaning short enough for a card: its first clause when it's long. */
+function short(gloss: string) {
+  const t = gloss.replace(/\s+/g, " ").trim();
+  if (t.length <= 140) return t;
+  const cut = t.slice(0, 140).replace(/[;,:]?\s+\S*$/, "");
+  const clause = /^(.{40,}?)[;:]/.exec(t)?.[1];
+  return clause && clause.length <= 140 ? clause : `${cut}…`;
+}
+
+function ipaOf(sounds: Sound[], wanted: string[]) {
+  const tagged = sounds.find(
+    (s) => s.ipa && s.tags?.some((t) => wanted.includes(t)) && !s.tags.some((t) => REGIONAL.includes(t))
+  );
+  return tagged?.ipa ?? sounds.find((s) => s.ipa && !s.tags?.length)?.ipa ?? null;
+}
+
+/**
+ * For each language, the translations of the first meaning that has any: the card's own meaning first, then the
+ * others in Wiktionary's order, then the entry's own list (grouped by the meaning each names).
+ */
+function translationsOf(meanings: Translation[][], list: Translation[]) {
+  const groups = [...meanings];
+  const bySense = new Map<string, Translation[]>();
+  for (const t of list) {
+    const key = t.sense ?? "";
+    let group = bySense.get(key);
+    if (!group) {
+      group = [];
+      bySense.set(key, group);
+      groups.push(group);
+    }
+    group.push(t);
+  }
+  const out: Record<string, string[]> = {};
+  for (const lang of LANGUAGES) {
+    for (const group of groups) {
+      const words = [
+        ...new Set(group.filter((t) => (t.lang_code ?? t.code) === lang).map((t) => (t.word ?? "").trim())),
+      ].filter(Boolean);
+      if (words.length) {
+        out[lang] = words.slice(0, 3);
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+/** One reference row from a Wiktionary entry, or null for what the dictionary leaves out. */
+export function referenceRow(entry: WiktionaryEntry): ReferenceRow | null {
+  const word = entry.word ?? "";
+  const pos = POS[entry.pos ?? ""];
+  if (!pos || !WORD.test(word) || (entry.lang_code && entry.lang_code !== "en")) return null;
+  const senses = (entry.senses ?? []).filter(
+    (s) => s.glosses?.length && !s.form_of && !s.alt_of && !s.tags?.some((t) => SKIP_SENSE.has(t))
+  );
+  const gloss = senses[0]?.glosses?.[0];
+  const sounds = entry.sounds ?? [];
+  const row: ReferenceRow = {
+    word,
+    pos,
+    ipaUk: ipaOf(sounds, UK_TAGS),
+    ipaUs: ipaOf(sounds, US_TAGS),
+    definition: gloss ? short(gloss) : null,
+    // The card's meaning first, then the other usable ones, then the rest.
+    translations: translationsOf(
+      [...senses, ...(entry.senses ?? []).filter((x) => !senses.includes(x))].map((x) => x.translations ?? []),
+      entry.translations ?? []
+    ),
+  };
+  // A form-only entry ("disrupted: simple past of disrupt") has nothing of its own to show.
+  return row.definition ? row : null;
+}
+
+/** ipa-dict's lines ("word\t/ipa/, /other/") as word → first IPA. */
+export function ipaDict(text: string) {
+  const map = new Map<string, string>();
+  for (const line of text.split("\n")) {
+    const [word, ipa] = line.split("\t");
+    const first = ipa?.split(",")[0]?.trim();
+    if (word && first && !map.has(word)) map.set(word, first);
+  }
+  return map;
+}
+
+/**
+ * Replaces the reference data with the entries read from `lines` (Wiktionary's JSON lines), filling IPA gaps from
+ * ipa-dict. The first entry for a word and part of speech wins (Wiktionary lists the most common one first).
+ */
+export async function importReference(
+  db: Database,
+  lines: Readable,
+  ipa: { uk: Map<string, string>; us: Map<string, string> },
+  progress: (n: number) => void = () => {}
+) {
+  const { dictionaryReference: table } = schema;
+  let read = 0;
+  let kept = 0;
+  await db.transaction(async (tx) => {
+    await tx.delete(table);
+    let batch: ReferenceRow[] = [];
+    const flush = async () => {
+      if (!batch.length) return;
+      await tx.insert(table).values(batch).onConflictDoNothing();
+      batch = [];
+    };
+    for await (const line of createInterface({ input: lines, crlfDelay: Infinity })) {
+      if (!line.trim()) continue;
+      read++;
+      if (read % 100_000 === 0) progress(read);
+      let entry: WiktionaryEntry;
+      try {
+        entry = JSON.parse(line) as WiktionaryEntry;
+      } catch {
+        continue;
+      }
+      const row = referenceRow(entry);
+      if (!row) continue;
+      row.ipaUk ??= ipa.uk.get(row.word) ?? null;
+      row.ipaUs ??= ipa.us.get(row.word) ?? null;
+      batch.push(row);
+      kept++;
+      if (batch.length >= 2000) await flush();
+    }
+    await flush();
+  });
+  const [count] = await db.select({ n: sql<number>`count(*)::int` }).from(table);
+  return { read, kept, rows: count?.n ?? 0 };
+}

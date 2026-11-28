@@ -9,3 +9,4 @@ export * from "./audit";
 export * from "./jobs";
 export * from "./translations";
 export * from "./lexical-items";
+export * from "./dictionary";
