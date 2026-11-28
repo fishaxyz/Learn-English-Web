@@ -2,6 +2,7 @@ import * as questionDrafts from "../modules/assessment/suggestions";
 import * as suggestions from "../modules/lexicon/suggestions";
 import * as translations from "../modules/translations/service";
 import * as lexicalItems from "../modules/lexical-items/service";
+import { lessonDownloads } from "../modules/downloads/links";
 import { checklistFrom, missingParts } from "../modules/resources/checklist";
 import { schema } from "@english/database";
 import { asc, eq } from "drizzle-orm";
@@ -239,6 +240,7 @@ export const resourceResolvers: Resolvers = {
     speakerNames: (p) => speakerNames(p.revision.speakerNames),
     translations: (p, _, ctx) => translations.approvedTranslations(ctx.db, p.revision.id),
     lexicalItems: (p, _, ctx) => lexicalItems.approvedLexicalItems(ctx.db, p.revision),
+    downloads: (p, _, ctx) => lessonDownloads(ctx.db, ctx.publicBaseUrl, p.revision.id),
     audioTracks: (p, _, ctx) => publicTracks(ctx, p.revision),
     wordCount: (p) => wordCount(p.revision.plainText),
     estimatedReadingSeconds: (p) => readingSeconds(wordCount(p.revision.plainText)),

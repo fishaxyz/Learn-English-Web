@@ -68,6 +68,29 @@ test("an editor makes a lesson from its script, questions and vocabulary files",
   await page.goto(`${WEBSITE}/reading/${slug}`);
   await expect(page.locator("#panel-article strong", { hasText: "disrupted" })).toBeVisible();
 
+  // Learners download the Reading test, the answer key and the vocabulary (in their language), as PDF or Word.
+  await page.locator("summary", { hasText: "Download" }).click();
+  for (const name of ["Reading test, PDF", "Reading test, Word", "Answer key, PDF", "Vocabulary, Word"]) {
+    await expect(page.getByRole("link", { name })).toBeVisible();
+  }
+  await expect(page.getByText("In Vietnamese")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Vocabulary, PDF" })).toHaveAttribute(
+    "href",
+    /\/vocabulary\.pdf\?language=vi$/
+  );
+  const [paper] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("link", { name: "Reading test, PDF" }).click(),
+  ]);
+  expect(paper.suggestedFilename()).toBe(`${slug}-reading-test.pdf`);
+  const [vocabulary] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("link", { name: "Vocabulary, Word" }).click(),
+  ]);
+  expect(vocabulary.suggestedFilename()).toBe(`${slug}-vocabulary-vi.docx`);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("link", { name: "Answer key, PDF" })).toBeHidden();
+
   // Learners: three sets (4 + 5 + 4 marks); the summary's explanations show after checking.
   await page.goto(`${WEBSITE}/reading/${slug}`);
   await page.getByRole("tab", { name: /^Questions/ }).click();

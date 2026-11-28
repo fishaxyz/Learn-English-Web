@@ -1,0 +1,49 @@
+# ADR 0013: Lesson downloads (PDF and Word)
+
+- Status: accepted
+- Date: 2026-11-28
+
+## Context
+
+Learners want each lesson on paper or offline: the passage with its questions like a real IELTS Reading test, the
+answers, and the vocabulary. The owner chose:
+- the downloads are for the learner page only;
+- the answer key is its own file, so learners can try the test first;
+- the vocabulary comes in the learner's chosen translation language.
+
+## Decision
+
+- **The API makes the files.** Only the API can read answer keys.
+  - The address is `GET /downloads/<revision>/<reading-test|answer-key|vocabulary>.<pdf|docx>`, with `?language=`
+    for the vocabulary.
+  - Only the version a lesson currently publishes has downloads, like lasting audio links (ADR 0005). Drafts,
+    older versions and archived lessons give 404.
+  - Published versions never change, so each file is kept in memory once made (60 at most).
+- **One layout, two formats** (`apps/api/src/modules/downloads/document.ts`). Each file is described once as blocks
+  (title, heading, labelled paragraph, box, page break), then drawn by `docx.ts` (the `docx` library) and `pdf.ts`
+  (`pdfkit`).
+- **The Reading test** is laid out like an IELTS paper:
+  - paragraphs lettered A, B, C…;
+  - "You should spend about 20 minutes on Questions 1–N";
+  - questions numbered as IELTS numbers them: one per matching item, gap or letter to choose;
+  - the TRUE/FALSE/NOT GIVEN (or YES/NO) legend;
+  - gaps written as "(10) …………";
+  - option lists only when the options are more than letters;
+  - no answers.
+- **The answer key** has every number's answer, with other accepted answers ("downwards / downward"), then the
+  editor's explanation as written. It is public, as the owner chose: this is practice, not an exam (AGENTS.md §5.4).
+- **The vocabulary** is the editor's sheet (ADR 0011), grouped by kind:
+  - each item with its part of speech, pronunciation and the meaning in the chosen language;
+  - then the definition, usage, examples with translations, synonyms with notes, and notes.
+- **Fonts.** PDFs embed Noto Serif (Vietnamese, IPA) and use DejaVu Sans only for symbols Noto lacks (→ ↔ ⚠). ✅ and
+  ❌ become ✓ and ✗. The fonts live in `apps/api/assets/fonts` with their licences, and the API image copies them.
+  Word files name Times New Roman and let Word handle fallbacks.
+- **Links.** `ReadingResource.downloads` lists the links on the API's public address (`MEDIA_PUBLIC_BASE_URL`). The
+  reading page shows them in a Download menu.
+
+## Consequences
+
+- Files are made on the first request: 0.03–0.17 s each for "The Vanishing Dark" (measured locally); a repeat comes from the cache in about 2 ms.
+- The answer key is open to anyone who downloads it, before or after trying the questions.
+- When the API runs on more than one server, each keeps its own cache. A shared cache or stored files (R2) can come
+  later.

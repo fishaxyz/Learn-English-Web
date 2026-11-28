@@ -1,0 +1,87 @@
+import type { Database } from "@english/database";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import type { Logger } from "../../logger";
+import { TRANSLATION_LOCALES } from "../translations/service";
+import { answerKey, readingTest, vocabulary, type LessonDocument } from "./document";
+import { toDocx } from "./docx";
+import { publishedLesson, type DownloadLesson } from "./lesson";
+import { toPdf } from "./pdf";
+
+/**
+ * GET /downloads/<revision>/<file>.<pdf|docx>[?language=vi] (ADR 0013): a published lesson's Reading test, answer
+ * key or vocabulary, made on request. Only the version a lesson currently publishes has downloads. Published
+ * versions never change, so each file is kept once made (a small in-memory cache).
+ */
+export const DOWNLOAD_FILES = {
+  "reading-test": { name: "reading-test", make: (l: DownloadLesson) => readingTest(l) },
+  "answer-key": { name: "answer-key", make: (l: DownloadLesson) => answerKey(l) },
+  vocabulary: { name: "vocabulary", make: (l: DownloadLesson, language: string) => vocabulary(l, language) },
+} as const;
+export type DownloadFile = keyof typeof DOWNLOAD_FILES;
+
+const FORMATS = {
+  pdf: { type: "application/pdf", write: toPdf },
+  docx: { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", write: toDocx },
+} as const;
+const PATH = /^\/downloads\/([0-9a-f-]{36})\/(reading-test|answer-key|vocabulary)\.(pdf|docx)$/;
+const MAX_CACHED = 60;
+
+export function createDownloads({ db, log }: { db: Database; log: Logger }) {
+  const cache = new Map<string, { body: Buffer; filename: string }>();
+
+  async function make(revisionId: string, file: DownloadFile, format: keyof typeof FORMATS, language: string) {
+    const key = `${revisionId}/${file}/${format}/${file === "vocabulary" ? language : ""}`;
+    const hit = cache.get(key);
+    if (hit) return hit;
+    const lesson = await publishedLesson(db, revisionId);
+    if (!lesson) return null;
+    if (file === "answer-key" && !lesson.sets.length) return null;
+    if (file === "vocabulary" && !lesson.lexicalItems.length) return null;
+    const doc: LessonDocument = DOWNLOAD_FILES[file].make(lesson, language);
+    const made = {
+      body: await FORMATS[format].write(doc),
+      filename: `${lesson.slug}-${file}${file === "vocabulary" ? `-${language}` : ""}.${format}`,
+    };
+    cache.set(key, made);
+    // The oldest file goes first when the cache is full.
+    if (cache.size > MAX_CACHED) cache.delete(cache.keys().next().value ?? "");
+    return made;
+  }
+
+  /** Handles /downloads/… paths; returns false for any other path. */
+  function handle(req: IncomingMessage, res: ServerResponse): boolean {
+    const url = new URL(req.url ?? "/", "http://local");
+    if (!url.pathname.startsWith("/downloads/")) return false;
+    const match = PATH.exec(url.pathname);
+    if (!match || (req.method !== "GET" && req.method !== "HEAD")) {
+      res.writeHead(404).end();
+      return true;
+    }
+    const [, revisionId = "", file = "", format = ""] = match as unknown as [string, string, DownloadFile, "pdf"];
+    const language = url.searchParams.get("language") ?? "vi";
+    if (!(TRANSLATION_LOCALES as readonly string[]).includes(language)) {
+      res.writeHead(400, { "content-type": "text/plain" }).end("Unknown language");
+      return true;
+    }
+    make(revisionId, file as DownloadFile, format as keyof typeof FORMATS, language).then(
+      (made) => {
+        if (!made) return void res.writeHead(404).end();
+        res.writeHead(200, {
+          "content-type": FORMATS[format as keyof typeof FORMATS].type,
+          "content-length": made.body.length,
+          "content-disposition": `attachment; filename="${made.filename}"`,
+          "cache-control": "public, max-age=300",
+          "x-content-type-options": "nosniff",
+        });
+        res.end(req.method === "HEAD" ? undefined : made.body);
+      },
+      (error: unknown) => {
+        log.error({ err: error, revisionId, file, format }, "download failed");
+        if (!res.headersSent) res.writeHead(500).end();
+      }
+    );
+    return true;
+  }
+
+  return { handle };
+}

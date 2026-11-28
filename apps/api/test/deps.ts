@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { publishedTrackLookup } from "../src/modules/media/published";
 import { createLocalStorage } from "../src/modules/media/storage";
+import { createDownloads } from "../src/modules/downloads/handler";
 import { createRevalidator } from "../src/modules/revalidate";
 import { fakeCatalog } from "../src/modules/tts/voices";
 
@@ -32,6 +33,8 @@ export function testDeps(overrides: Partial<ApiDependencies> & { db: Database })
     trustProxy: false,
     storage: media.storage,
     mediaHandler: media.handle,
+    publicBaseUrl: "http://api.test",
+    downloadHandler: createDownloads({ db: overrides.db, log }).handle,
     voices: fakeCatalog,
     workerToken: TEST_WORKER_TOKEN,
     ...overrides,

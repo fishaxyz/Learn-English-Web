@@ -76,6 +76,7 @@ export function createApp(deps: ApiDependencies, options: AppOptions) {
         limit: (name) => deps.rateLimiter.hit(name, client),
         revalidator: deps.revalidator,
         storage: deps.storage,
+        publicBaseUrl: (deps.publicBaseUrl ?? "").replace(/\/$/, ""),
         voices: deps.voices,
         isWorker: isWorkerToken(request.headers.get("x-worker-token"), deps.workerToken),
         requiredParts: deps.requiredParts ?? [],
@@ -99,6 +100,7 @@ export function createApp(deps: ApiDependencies, options: AppOptions) {
     const path = (req.url ?? "/").split("?")[0];
     if (path === READY_PATH && (req.method === "GET" || req.method === "HEAD")) return void ready(res);
     if (path?.startsWith("/media/") && deps.mediaHandler?.(req, res)) return;
+    if (path?.startsWith("/downloads/") && deps.downloadHandler?.(req, res)) return;
     if ((req.url ?? "").length > 10_000) return reject(res, 414, "The request URL is too long");
     if (req.method === "POST") {
       // Bodies must declare their size, and stay under the limit (AGENTS.md §6).

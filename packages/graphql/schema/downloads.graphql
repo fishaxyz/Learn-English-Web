@@ -1,0 +1,27 @@
+# --- A published lesson's downloadable files (ADR 0013).
+
+enum LessonDownloadFile {
+  "The passage and its questions, laid out like an IELTS paper (no answers)."
+  READING_TEST
+  "The answers with the editor's explanations."
+  ANSWER_KEY
+  "The vocabulary sheet, in the learner's language: add ?language=vi (fr, de) to the link."
+  VOCABULARY
+}
+
+enum LessonDownloadFormat {
+  PDF
+  DOCX
+}
+
+type LessonDownload {
+  file: LessonDownloadFile!
+  format: LessonDownloadFormat!
+  "Where to download it (the API's public address)."
+  url: String!
+}
+
+extend type ReadingResource {
+  "The files learners can download: the answer key only with questions, the vocabulary only with items."
+  downloads: [LessonDownload!]!
+}

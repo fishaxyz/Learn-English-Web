@@ -16,6 +16,7 @@ import { blockById, blockText, pointInText, rangeForSpan, sentenceAt, sentencesO
 import { ReadingSettingsControls, Switch } from "./reading-settings";
 import { AudioPlayer, type PlayerHandle, type Track } from "./audio-player";
 import { LexicalPanel, type LexicalItem } from "./lexical-panel";
+import { DownloadMenu, type LessonDownload } from "./download-menu";
 
 const SENTENCE_HIGHLIGHT = "sentence-hover";
 type HighlightRegistry = { set(name: string, h: unknown): void; delete(name: string): void };
@@ -101,6 +102,7 @@ function TranslationToolbar({ available, preview }: { available: boolean; previe
 export function ReadingExperience({
   body,
   lexicalItems,
+  downloads = [],
   tracks = [],
   speakers,
   questions,
@@ -110,6 +112,8 @@ export function ReadingExperience({
 }: {
   body: unknown;
   lexicalItems: LexicalItem[];
+  /** The lesson's files to download (ADR 0013). */
+  downloads?: LessonDownload[];
   tracks?: Track[];
   /** For conversations: the names shown instead of HOST1/HOST2. */
   speakers?: SpeakerNames;
@@ -278,6 +282,7 @@ export function ReadingExperience({
             </button>
           ))}
         </div>
+        <DownloadMenu downloads={downloads} language={prefs.language} />
       </div>
 
       {tracks.length ? (

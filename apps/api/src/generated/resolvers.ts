@@ -289,6 +289,26 @@ export type LessonChecklist = {
   voiceover: Scalars['Boolean']['output'];
 };
 
+export type LessonDownload = {
+  __typename?: 'LessonDownload';
+  file: LessonDownloadFile;
+  format: LessonDownloadFormat;
+  /** Where to download it (the API's public address). */
+  url: Scalars['String']['output'];
+};
+
+export type LessonDownloadFile =
+  /** The answers with the editor's explanations. */
+  | 'ANSWER_KEY'
+  /** The passage and its questions, laid out like an IELTS paper (no answers). */
+  | 'READING_TEST'
+  /** The vocabulary sheet, in the learner's language: add ?language=vi (fr, de) to the link. */
+  | 'VOCABULARY';
+
+export type LessonDownloadFormat =
+  | 'DOCX'
+  | 'PDF';
+
 /** The four parts of a reading lesson. */
 export type LessonPart =
   | 'QUESTIONS'
@@ -1051,6 +1071,8 @@ export type ReadingResource = Resource & {
   audioTracks: Array<AudioTrack>;
   body: Scalars['RichText']['output'];
   cefrLevel?: Maybe<CefrLevel>;
+  /** The files learners can download: the answer key only with questions, the vocabulary only with items. */
+  downloads: Array<LessonDownload>;
   /** At about 200 words a minute. */
   estimatedReadingSeconds: Scalars['Int']['output'];
   examLabels: Array<ExamLabel>;
@@ -1597,6 +1619,9 @@ export type ResolversTypes = {
   Judgement: Judgement;
   JudgementAnswer: ResolverTypeWrapper<JudgementAnswer>;
   LessonChecklist: ResolverTypeWrapper<LessonChecklist>;
+  LessonDownload: ResolverTypeWrapper<LessonDownload>;
+  LessonDownloadFile: LessonDownloadFile;
+  LessonDownloadFormat: LessonDownloadFormat;
   LessonPart: LessonPart;
   LexicalCollectionResource: ResolverTypeWrapper<PublishedResourceModel>;
   LexicalEntry: ResolverTypeWrapper<LexicalEntryModel>;
@@ -1721,6 +1746,7 @@ export type ResolversParentTypes = {
   JobPayload: Scalars['JobPayload']['output'];
   JudgementAnswer: JudgementAnswer;
   LessonChecklist: LessonChecklist;
+  LessonDownload: LessonDownload;
   LexicalCollectionResource: PublishedResourceModel;
   LexicalEntry: LexicalEntryModel;
   LexicalExample: LexicalExample;
@@ -1968,6 +1994,12 @@ export type LessonChecklistResolvers<ContextType = GraphQLContext, ParentType ex
   script?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   vocabulary?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   voiceover?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+};
+
+export type LessonDownloadResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['LessonDownload'] = ResolversParentTypes['LessonDownload']> = {
+  file?: Resolver<ResolversTypes['LessonDownloadFile'], ParentType, ContextType>;
+  format?: Resolver<ResolversTypes['LessonDownloadFormat'], ParentType, ContextType>;
+  url?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 };
 
 export type LexicalCollectionResourceResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['LexicalCollectionResource'] = ResolversParentTypes['LexicalCollectionResource']> = {
@@ -2264,6 +2296,7 @@ export type ReadingResourceResolvers<ContextType = GraphQLContext, ParentType ex
   audioTracks?: Resolver<Array<ResolversTypes['AudioTrack']>, ParentType, ContextType>;
   body?: Resolver<ResolversTypes['RichText'], ParentType, ContextType>;
   cefrLevel?: Resolver<Maybe<ResolversTypes['CefrLevel']>, ParentType, ContextType>;
+  downloads?: Resolver<Array<ResolversTypes['LessonDownload']>, ParentType, ContextType>;
   estimatedReadingSeconds?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   examLabels?: Resolver<Array<ResolversTypes['ExamLabel']>, ParentType, ContextType>;
   exerciseSets?: Resolver<Array<ResolversTypes['ExerciseSet']>, ParentType, ContextType>;
@@ -2525,6 +2558,7 @@ export type Resolvers<ContextType = GraphQLContext> = {
   JobPayload?: GraphQLScalarType;
   JudgementAnswer?: JudgementAnswerResolvers<ContextType>;
   LessonChecklist?: LessonChecklistResolvers<ContextType>;
+  LessonDownload?: LessonDownloadResolvers<ContextType>;
   LexicalCollectionResource?: LexicalCollectionResourceResolvers<ContextType>;
   LexicalEntry?: LexicalEntryResolvers<ContextType>;
   LexicalExample?: LexicalExampleResolvers<ContextType>;

@@ -27,6 +27,8 @@ export type GraphQLContext = {
   /** Tells the website which cached pages to refresh (in the background). */
   revalidator: Revalidator;
   storage: MediaStorage;
+  /** The API's public address, for links learners open (lesson downloads). */
+  publicBaseUrl: string;
   voices: VoiceCatalog;
   /** True when the request carries the Python worker's service token (never an editor session). */
   isWorker: boolean;
@@ -53,4 +55,8 @@ export type ApiDependencies = {
   requiredParts?: readonly LessonPart[];
   /** Serves /media/... for the local storage driver; returns false for other paths. */
   mediaHandler?: (req: IncomingMessage, res: ServerResponse) => boolean;
+  /** The API's public address, for links learners open (lesson downloads). */
+  publicBaseUrl?: string;
+  /** Serves /downloads/... (lesson files); returns false for other paths. */
+  downloadHandler?: (req: IncomingMessage, res: ServerResponse) => boolean;
 };

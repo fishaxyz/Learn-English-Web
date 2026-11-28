@@ -7,6 +7,7 @@ import { createLogger } from "./logger";
 import { createRateLimiter } from "./modules/rate-limit";
 import { publishedTrackLookup } from "./modules/media/published";
 import { createLocalStorage } from "./modules/media/storage";
+import { createDownloads } from "./modules/downloads/handler";
 import { createRevalidator } from "./modules/revalidate";
 import { elevenLabsCatalog, fakeCatalog } from "./modules/tts/voices";
 
@@ -19,6 +20,7 @@ const media = createLocalStorage({
   secret: env.MEDIA_SIGNING_SECRET,
   publishedTrack: publishedTrackLookup(database.db),
 });
+const downloads = createDownloads({ db: database.db, log });
 const { handler } = createApp(
   {
     db: database.db,
@@ -30,6 +32,8 @@ const { handler } = createApp(
     trustProxy: env.TRUST_PROXY,
     storage: media.storage,
     mediaHandler: media.handle,
+    publicBaseUrl: env.MEDIA_PUBLIC_BASE_URL,
+    downloadHandler: downloads.handle,
     // Every part of a reading lesson must be finished before it's reviewed or published.
     requiredParts: LESSON_PARTS,
     voices:

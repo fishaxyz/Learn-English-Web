@@ -46,6 +46,11 @@ query ReadingLesson($slug: String!) {
     }
     ... on ReadingResource {
       wordCount
+      downloads {
+        file
+        format
+        url
+      }
       lexicalItems {
         id
         text
