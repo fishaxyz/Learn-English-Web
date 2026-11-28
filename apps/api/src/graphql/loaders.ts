@@ -1,6 +1,6 @@
 import { schema, type Database } from "@english/database";
 import DataLoader from "dataloader";
-import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type {
   ExamLabelModel,
   ExerciseSetModel,
@@ -94,6 +94,17 @@ export function createLoaders(db: Database) {
         ).map((r) => ({ ...r.label, revisionId: r.revisionId })),
       (r) => r.revisionId
     ),
+
+    /** How many approved Lexical Vocabulary items each revision has (the checklist counts them, ADR 0010). */
+    approvedLexicalCountByRevision: new DataLoader<string, number>(async (ids) => {
+      const rows = await db
+        .select({ id: s.lexicalItems.revisionId, n: sql<number>`count(*)::int` })
+        .from(s.lexicalItems)
+        .where(and(inArray(s.lexicalItems.revisionId, [...ids]), eq(s.lexicalItems.status, "APPROVED")))
+        .groupBy(s.lexicalItems.revisionId);
+      const counts = new Map(rows.map((r) => [r.id, r.n]));
+      return ids.map((id) => counts.get(id) ?? 0);
+    }),
 
     exerciseSetsByRevision: grouped<string, ExerciseSetModel>(
       (ids) =>

@@ -143,8 +143,13 @@ extend type Query {
 
   "Editorial: a resource with its draft and published revisions. Members of its site only."
   editorialResource(id: ID!): EditorialResource
-  "Editorial: a site's resources, newest first (at most 100)."
-  editorialResources(siteId: ID!, first: Int! = 50): [EditorialResource!]!
+  """
+  Editors: the site's lessons, newest first (at most 1000). `search` finds older ones too: titles (draft or
+  published) and web addresses containing it.
+  """
+  editorialResources(siteId: ID!, first: Int! = 50, search: String): [EditorialResource!]!
+  "Editors: how many lessons the site has."
+  editorialResourceCount(siteId: ID!): Int!
   "Editorial: whether a web address is free on the site, and the first free one like it (sasas, sasas-2...)."
   slugAvailability(siteId: ID!, slug: String!): SlugAvailability!
 }

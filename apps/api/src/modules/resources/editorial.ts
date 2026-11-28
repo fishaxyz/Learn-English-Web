@@ -473,11 +473,35 @@ export async function saveExerciseSets(
 }
 
 /** A site's resources for the dashboard, most recently created first. */
-export async function editorialResources(db: Database, siteId: string, first: number) {
+/**
+ * The site's lessons for the Reading Library, newest first. `search` finds older ones too: it matches any lesson whose
+ * draft or published title, or web address, contains it.
+ */
+export async function editorialResources(db: Database, siteId: string, first: number, search?: string | null) {
+  const q = (search ?? "").trim().slice(0, 100);
+  const pattern = `%${q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
   return db
     .select()
     .from(resources)
-    .where(eq(resources.siteId, siteId))
+    .where(
+      and(
+        eq(resources.siteId, siteId),
+        q
+          ? sql`exists (select 1 from resource_localizations l
+              join resource_revisions r on r.id in (l.draft_revision_id, l.published_revision_id)
+              where l.resource_id = ${resources.id} and (r.title ilike ${pattern} or l.slug ilike ${pattern}))`
+          : undefined
+      )
+    )
     .orderBy(sql`${resources.createdAt} desc`, sql`${resources.id} desc`)
-    .limit(Math.min(Math.max(first, 1), 100));
+    .limit(Math.min(Math.max(first, 1), 1000));
+}
+
+/** How many lessons the site has (the Reading Library says how many it shows of them). */
+export async function editorialResourceCount(db: Database, siteId: string) {
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(resources)
+    .where(eq(resources.siteId, siteId));
+  return row?.n ?? 0;
 }

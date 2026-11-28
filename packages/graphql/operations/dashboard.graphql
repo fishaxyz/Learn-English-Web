@@ -61,8 +61,9 @@ fragment EditorialSummary on EditorialResource {
   }
 }
 
-query EditorialList($siteId: ID!) {
-  editorialResources(siteId: $siteId) {
+query EditorialList($siteId: ID!, $first: Int!, $search: String) {
+  editorialResourceCount(siteId: $siteId)
+  editorialResources(siteId: $siteId, first: $first, search: $search) {
     ...EditorialSummary
     localizations {
       id

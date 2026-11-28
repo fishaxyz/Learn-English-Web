@@ -144,11 +144,20 @@ function Level({ level }: { level: string | null }) {
  */
 export function ReadingLibrary({
   rows,
+  total,
+  loaded,
+  canLoadMore,
+  nextPage,
   topics,
   newHref,
   websiteUrl,
 }: {
   rows: ReadingRow[];
+  /** How many lessons the site has; `loaded` of them are here (the newest, or a search's matches). */
+  total: number;
+  loaded: number;
+  canLoadMore: boolean;
+  nextPage: number;
   topics: { slug: string; name: string }[];
   /** Where "Create reading" goes; null when this role can't write. */
   newHref: string | null;
@@ -549,9 +558,25 @@ export function ReadingLibrary({
           </div>
         </>
       )}
-      <p className="text-sm text-muted" aria-live="polite">
-        Showing {shown.length} of {rows.filter((r) => inTab(r, tab)).length}
-      </p>
+      <div className="flex flex-wrap items-center gap-3 text-sm text-muted" aria-live="polite">
+        <p>
+          Showing {shown.length} of {rows.filter((r) => inTab(r, tab)).length}
+          {q
+            ? ` · searched all ${total} lessons for “${q}”`
+            : loaded < total
+              ? ` · the newest ${loaded} of ${total} lessons (search to find any of them)`
+              : ""}
+        </p>
+        {canLoadMore ? (
+          <button
+            type="button"
+            onClick={() => set({ more: String(nextPage) })}
+            className="rounded-full border border-line bg-surface px-4 py-1.5 font-semibold text-ink hover:border-accent"
+          >
+            Load 100 more
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 }

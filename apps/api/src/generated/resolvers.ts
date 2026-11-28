@@ -1047,7 +1047,12 @@ export type Query = {
   dictionaryOverview: DictionaryOverview;
   /** Editorial: a resource with its draft and published revisions. Members of its site only. */
   editorialResource?: Maybe<EditorialResource>;
-  /** Editorial: a site's resources, newest first (at most 100). */
+  /** Editors: how many lessons the site has. */
+  editorialResourceCount: Scalars['Int']['output'];
+  /**
+   * Editors: the site's lessons, newest first (at most 1000). `search` finds older ones too: titles (draft or
+   * published) and web addresses containing it.
+   */
   editorialResources: Array<EditorialResource>;
   /** Editorial: one sense with its draft and published revisions. */
   editorialSense?: Maybe<EditorialSense>;
@@ -1094,8 +1099,14 @@ export type QueryEditorialResourceArgs = {
 };
 
 
+export type QueryEditorialResourceCountArgs = {
+  siteId: Scalars['ID']['input'];
+};
+
+
 export type QueryEditorialResourcesArgs = {
   first?: Scalars['Int']['input'];
+  search?: InputMaybe<Scalars['String']['input']>;
   siteId: Scalars['ID']['input'];
 };
 
@@ -2468,6 +2479,7 @@ export type QueryResolvers<ContextType = GraphQLContext, ParentType extends Reso
   dictionaryEntry?: Resolver<Maybe<ResolversTypes['DictionaryCard']>, ParentType, ContextType, RequireFields<QueryDictionaryEntryArgs, 'id'>>;
   dictionaryOverview?: Resolver<ResolversTypes['DictionaryOverview'], ParentType, ContextType, RequireFields<QueryDictionaryOverviewArgs, 'siteId'>>;
   editorialResource?: Resolver<Maybe<ResolversTypes['EditorialResource']>, ParentType, ContextType, RequireFields<QueryEditorialResourceArgs, 'id'>>;
+  editorialResourceCount?: Resolver<ResolversTypes['Int'], ParentType, ContextType, RequireFields<QueryEditorialResourceCountArgs, 'siteId'>>;
   editorialResources?: Resolver<Array<ResolversTypes['EditorialResource']>, ParentType, ContextType, RequireFields<QueryEditorialResourcesArgs, 'first' | 'siteId'>>;
   editorialSense?: Resolver<Maybe<ResolversTypes['EditorialSense']>, ParentType, ContextType, RequireFields<QueryEditorialSenseArgs, 'id'>>;
   editorialSenses?: Resolver<Array<ResolversTypes['EditorialSense']>, ParentType, ContextType, RequireFields<QueryEditorialSensesArgs, 'first' | 'siteId'>>;

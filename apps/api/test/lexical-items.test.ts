@@ -291,6 +291,15 @@ describe.skipIf(!testDatabaseUrl)("lexical vocabulary", () => {
       ["disrupt", "APPROVED"],
       ["the tip of the iceberg", "APPROVED"],
     ]);
+    // The Reading Library's checklist counts approved items as the lesson's vocabulary (no word links needed).
+    const checklist = await h.gql(
+      `query($id: ID!) { editorialResource(id: $id) { localizations { draft { checklist { vocabulary } } } } }`,
+      { id: resourceId },
+      owner()
+    );
+    expect(checklist.data?.editorialResource).toEqual({
+      localizations: [{ draft: { checklist: { vocabulary: true } } }],
+    });
   });
 
   it("shows learners approved items once published, and a new draft starts with them", async () => {

@@ -101,9 +101,13 @@ export const resourceResolvers: Resolvers = {
         .where(eq(schema.topics.siteId, site.id))
         .orderBy(asc(schema.topics.name));
     },
-    editorialResources: async (_, { siteId, first }, ctx) => {
+    editorialResources: async (_, { siteId, first, search }, ctx) => {
       authorize(await ctx.actor(), siteId, "content.read");
-      return editorial.editorialResources(ctx.db, siteId, first);
+      return editorial.editorialResources(ctx.db, siteId, first, search);
+    },
+    editorialResourceCount: async (_, { siteId }, ctx) => {
+      authorize(await ctx.actor(), siteId, "content.read");
+      return editorial.editorialResourceCount(ctx.db, siteId);
     },
     slugAvailability: async (_, { siteId, slug }, ctx) => {
       authorize(await ctx.actor(), siteId, "content.read");
@@ -322,18 +326,21 @@ export const resourceResolvers: Resolvers = {
       };
     },
     checklist: async (r, _, ctx) => {
-      const [tracks, senses, sets] = await Promise.all([
+      const [tracks, senses, sets, lexicalItems] = await Promise.all([
         ctx.loaders.audioTracksByRevision.load(r.id),
         ctx.loaders.annotatedSensesByRevision.load(r.id),
         ctx.loaders.exerciseSetsByRevision.load(r.id),
+        ctx.loaders.approvedLexicalCountByRevision.load(r.id),
       ]);
       const questions = (await Promise.all(sets.map((set) => ctx.loaders.questionsBySet.load(set.id)))).flat();
+      // The same parts the server checks before review and publishing (Lexical Vocabulary items count too).
       const done = checklistFrom({
         plainText: r.plainText,
         richText: r.richText,
         tracks,
         linkedSenses: senses.length,
         questions: questions.length,
+        lexicalItems,
       });
       return {
         script: done.SCRIPT,

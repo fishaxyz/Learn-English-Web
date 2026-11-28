@@ -233,6 +233,28 @@ describe.skipIf(!testDatabaseUrl)("Phase 2 API", () => {
     const mine = await h.gql(LIST, { site: h.a.siteId }, { token: h.people.viewerA.token });
     expect((mine.data?.editorialResources as unknown[]).length).toBeGreaterThanOrEqual(3);
     expect(codeOf(await h.gql(LIST, { site: h.a.siteId }, { token: h.people.editorB.token }))).toBe("NOT_FOUND");
+
+    // Newest first, as many as asked; a search finds older lessons too (by title or web address); and the count.
+    const PAGE = `query($site: ID!, $first: Int!, $search: String) {
+      editorialResourceCount(siteId: $site)
+      editorialResources(siteId: $site, first: $first, search: $search) { id localizations { slug } } }`;
+    type Page = {
+      editorialResourceCount: number;
+      editorialResources: { id: string; localizations: { slug: string }[] }[];
+    };
+    const all = (await h.gql(PAGE, { site: h.a.siteId, first: 1000 }, { token: h.people.viewerA.token })).data as Page;
+    expect(all.editorialResourceCount).toBe(all.editorialResources.length);
+    const oldest = all.editorialResources.at(-1)!;
+    const newest = (await h.gql(PAGE, { site: h.a.siteId, first: 1 }, { token: h.people.viewerA.token })).data as Page;
+    expect(newest.editorialResources.map((r) => r.id)).toEqual([all.editorialResources[0]!.id]);
+    const slug = oldest.localizations[0]!.slug;
+    const found = (
+      await h.gql(PAGE, { site: h.a.siteId, first: 1, search: slug.toUpperCase() }, { token: h.people.viewerA.token })
+    ).data as Page;
+    expect(found.editorialResources.map((r) => r.id)).toEqual([oldest.id]);
+    const none = (await h.gql(PAGE, { site: h.a.siteId, first: 5, search: "%" }, { token: h.people.viewerA.token }))
+      .data as Page;
+    expect(none.editorialResources).toEqual([]); // "%" is a character to find, not a wildcard
   });
 
   it("rate-limits grading per client, and resets after the window", async () => {

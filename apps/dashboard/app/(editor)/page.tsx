@@ -18,7 +18,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const membership = membershipFor(viewer, (await searchParams).site);
   const siteId = membership.site.id;
   const [{ editorialResources }, { editorialSenses }] = await Promise.all([
-    editorQuery(EditorialListDocument, { siteId }),
+    // Every lesson (up to 1000), so the counts are right.
+    editorQuery(EditorialListDocument, { siteId, first: 1000 }),
     editorQuery(WordBankCountDocument, { siteId }),
   ]);
   const rows = readingRows(editorialResources);
