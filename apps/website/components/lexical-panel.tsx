@@ -94,14 +94,14 @@ function Card({
   };
   const body = `item-${item.id}-body`;
   return (
-    <article aria-labelledby={`item-${item.id}`} className={`rounded-2xl border border-line ${KIND[item.kind].card}`}>
+    <article aria-labelledby={`item-${item.id}`} className="rounded-2xl border border-line bg-surface">
       <h3 id={`item-${item.id}`}>
         <button
           type="button"
           aria-expanded={open}
           aria-controls={body}
           onClick={onToggle}
-          className="flex w-full flex-col gap-1 rounded-2xl p-5 text-left hover:bg-surface/40 focus-visible:outline-2 focus-visible:outline-accent"
+          className="flex w-full flex-col gap-1 rounded-2xl p-5 text-left hover:bg-paper/60 focus-visible:outline-2 focus-visible:outline-accent"
         >
           <span className="flex w-full flex-wrap items-baseline gap-x-2 gap-y-1">
             <span className="text-lg font-semibold">{item.text}</span>
@@ -109,13 +109,10 @@ function Card({
             {item.pronunciation ? <span className="text-sm text-muted">{item.pronunciation}</span> : null}
             <span className="ml-auto flex items-center gap-1.5">
               {item.question ? (
-                <span className="rounded-full bg-surface/80 px-2 py-0.5 text-xs font-semibold text-ink">
+                <span className="rounded-full bg-paper px-2 py-0.5 text-xs font-semibold text-ink">
                   {item.question}
                 </span>
               ) : null}
-              <span className={`rounded-full bg-surface/80 px-2 py-0.5 text-xs font-semibold ${KIND[item.kind].ink}`}>
-                {KIND[item.kind].one}
-              </span>
               <span aria-hidden="true" className={`text-muted transition-transform ${open ? "rotate-180" : ""}`}>
                 ▾
               </span>
@@ -142,7 +139,7 @@ function Card({
 
         {item.pairedWith ? (
           // The heading is the text's words; the question rewords them.
-          <div className="flex flex-col gap-1 rounded-xl bg-surface/70 px-3 py-2">
+          <div className="flex flex-col gap-1 rounded-xl bg-paper px-3 py-2">
             <p className={label}>In the question</p>
             <p>{item.pairedWith}</p>
           </div>
@@ -151,7 +148,7 @@ function Card({
         {item.usage ? (
           <div className="flex flex-col gap-1">
             <p className={label}>How to use it</p>
-            <p className="rounded-xl bg-surface/70 px-3 py-2 font-mono text-sm">{item.usage}</p>
+            <p className="rounded-xl bg-paper px-3 py-2 font-mono text-sm">{item.usage}</p>
           </div>
         ) : null}
 
@@ -176,7 +173,7 @@ function Card({
                 const translation = translationIn(language, s.translations);
                 return (
                   <li key={s.text} className="text-sm">
-                    <span className="rounded-full bg-surface/80 px-2.5 py-0.5 font-semibold text-ink">{s.text}</span>
+                    <span className="rounded-full bg-paper px-2.5 py-0.5 font-semibold text-ink">{s.text}</span>
                     {s.note ? <span className="text-muted"> {s.note}</span> : null}
                     {translation ? (
                       <span lang={language} className="text-muted">
@@ -192,7 +189,7 @@ function Card({
         ) : null}
 
         {own?.notes.length ? (
-          <ul className="flex flex-col gap-2 rounded-xl bg-surface/70 px-3 py-2 text-sm text-ink">
+          <ul className="flex flex-col gap-2 rounded-xl bg-paper px-3 py-2 text-sm text-ink">
             {own.notes.map((n) => (
               <li key={n.text} lang={language}>
                 <span className="font-semibold">Note: </span>
@@ -270,13 +267,32 @@ export function LexicalPanel({ items, language }: { items: LexicalItem[]; langua
           ))}
         </div>
       ) : null}
-      <ul className="flex flex-col gap-3">
-        {shown.map((item) => (
-          <li key={item.id}>
-            <Card item={item} language={language} open={opened.has(item.id)} onToggle={() => toggle(item.id)} />
-          </li>
-        ))}
-      </ul>
+      {/* One coloured panel per kind, its items inside: under All every kind in turn, or just the one chosen. */}
+      {(kind ? [kind] : kinds).map((k) => {
+        const group = items.filter((i) => i.kind === k);
+        return (
+          <section
+            key={k}
+            aria-labelledby={`kind-${k}`}
+            className={`flex flex-col gap-3 rounded-3xl p-4 sm:p-5 ${KIND[k].card}`}
+          >
+            <h3
+              id={`kind-${k}`}
+              className={`flex items-center gap-2 font-display text-lg font-semibold ${KIND[k].ink}`}
+            >
+              <span aria-hidden="true" className={`size-2.5 rounded-full ${KIND[k].dot}`} />
+              {KIND[k].many} <span className="font-sans text-sm font-normal">({group.length})</span>
+            </h3>
+            <ul className="flex flex-col gap-2.5">
+              {group.map((item) => (
+                <li key={item.id}>
+                  <Card item={item} language={language} open={opened.has(item.id)} onToggle={() => toggle(item.id)} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
     </section>
   );
 }
