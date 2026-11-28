@@ -12,6 +12,7 @@ import { siteOfLocalization } from "../modules/resources/editorial";
 import * as dictionary from "../modules/dictionary/service";
 import type { RichTextDocument } from "../modules/rich-text";
 import { trackLabel } from "../modules/tts/voices";
+import { tagsForResource } from "../modules/revalidate";
 
 const worker = (ctx: GraphQLContext) => {
   if (!ctx.isWorker) throw new AppError("FORBIDDEN", "Only the worker can do that");
@@ -86,9 +87,16 @@ export const audioResolvers: Resolvers = {
         // New words are voiced in the site's voices: a site gets its first ones here (outside the transaction).
         const held = await heldJob(ctx.db, jobId, claimToken);
         await dictionary.ensureVoices(ctx.db, held.siteId, ctx.voices);
-        return ctx.db.transaction(async (tx) =>
+        const done = await ctx.db.transaction(async (tx) =>
           dictionary.completeWordsJob(tx, await heldJob(tx, jobId, claimToken), result)
         );
+        // The lesson page was refreshed at publishing, before its words were known: refresh it again.
+        const lesson = await dictionary.lessonOfRevision(
+          ctx.db,
+          (held.payloadJson as { revisionId: string }).revisionId
+        );
+        if (lesson) void ctx.revalidator.notify(tagsForResource(lesson.kind, lesson.slug));
+        return done;
       }
       if (type === dictionary.TRANSLATE_WORDS_JOB) {
         return ctx.db.transaction(async (tx) =>

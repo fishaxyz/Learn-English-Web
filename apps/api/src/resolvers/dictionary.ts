@@ -50,6 +50,7 @@ export const dictionaryResolvers: Resolvers = {
     },
     revoiceDictionaryEntries: async (_, { siteId, ids, all }, ctx) => {
       const actor = authorize(await ctx.actor(), siteId, "content.write");
+      await dictionary.ensureVoices(ctx.db, siteId, ctx.voices);
       return dictionary.revoice(ctx.db, actor.user.id, siteId, all ? "all" : (ids ?? []));
     },
     setDictionaryVoices: async (_, { siteId, voiceUk, voiceUs }, ctx) => {
@@ -58,6 +59,7 @@ export const dictionaryResolvers: Resolvers = {
     },
     resumeDictionaryVoicing: async (_, { siteId }, ctx) => {
       const actor = authorize(await ctx.actor(), siteId, "content.write");
+      await dictionary.ensureVoices(ctx.db, siteId, ctx.voices);
       return dictionary.resumeVoicing(ctx.db, actor.user.id, siteId);
     },
     addDictionaryWordsFromPublished: async (_, { siteId }, ctx) => {

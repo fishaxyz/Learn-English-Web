@@ -1,0 +1,396 @@
+"use client";
+
+import type {
+  DictionaryEntryFieldsFragment as Entry,
+  DictionaryOverviewFieldsFragment as Overview,
+  VoiceCatalogQuery,
+} from "@english/graphql";
+import { useId, useState, useTransition } from "react";
+import * as actions from "../app/(editor)/dictionary/actions";
+
+type Voice = VoiceCatalogQuery["voiceCatalog"]["voices"][number];
+const POS: Record<string, string> = { noun: "n", verb: "v", adj: "adj", adv: "adv" };
+const number = (n: number) => n.toLocaleString("en");
+
+const button = "rounded-full px-4 py-1.5 text-sm font-semibold disabled:opacity-50";
+const primary = `${button} bg-accent text-on-accent hover:bg-accent-strong`;
+const secondary = `${button} border border-line bg-surface hover:border-accent`;
+const input = "rounded-lg border border-line bg-paper px-3 py-1.5 text-sm";
+
+function play(url: string | null | undefined) {
+  if (url) void new Audio(url).play().catch(() => {});
+}
+
+/** One word: its card's content, editable, and its sounds. */
+function EntryRow({
+  siteId,
+  entry,
+  editable,
+  onSaved,
+  onMessage,
+}: {
+  siteId: string;
+  entry: Entry;
+  editable: boolean;
+  onSaved: (e: Entry) => void;
+  onMessage: (m: { tone: "good" | "bad"; text: string }) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const vi = entry.translations.find((t) => t.language === "vi");
+  const [fields, setFields] = useState({
+    ipaUk: entry.ipaUk ?? "",
+    ipaUs: entry.ipaUs ?? "",
+    definition: entry.definition ?? "",
+    vietnamese: vi?.text ?? "",
+  });
+  const [pending, start] = useTransition();
+  const id = useId();
+  const save = () =>
+    start(async () => {
+      const r = await actions.updateDictionaryEntry(siteId, entry.id, fields);
+      if (!r.ok) return onMessage({ tone: "bad", text: r.message });
+      onSaved(r.value);
+      setEditing(false);
+      onMessage({ tone: "good", text: `Saved “${entry.word}”: every lesson shows the change.` });
+    });
+  const revoice = () =>
+    start(async () => {
+      const r = await actions.revoiceDictionary(siteId, [entry.id]);
+      onMessage(
+        r.ok
+          ? { tone: "good", text: `“${entry.word}” will be voiced again in the current voices.` }
+          : { tone: "bad", text: r.message }
+      );
+    });
+  const speaker = (label: string, url: string | null | undefined) => (
+    <button
+      type="button"
+      disabled={!url}
+      onClick={() => play(url)}
+      aria-label={`${entry.word}, ${label}`}
+      title={
+        url ? `Play (${label})` : entry.audioError ? `Couldn't voice: ${entry.audioError}` : "Waiting to be voiced"
+      }
+      className="rounded-full border border-line px-2 py-0.5 text-xs font-semibold hover:border-accent disabled:opacity-40"
+    >
+      🔊 {label}
+    </button>
+  );
+  return (
+    <li className="flex flex-col gap-2 rounded-2xl border border-line bg-surface p-4">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <span className="text-lg font-semibold">{entry.word}</span>
+        <span className="text-sm text-muted">({POS[entry.pos] ?? entry.pos})</span>
+        <span className="text-sm">UK {entry.ipaUk ?? "—"}</span>
+        <span className="text-sm">US {entry.ipaUs ?? "—"}</span>
+        <span className="ml-auto flex gap-1.5">
+          {speaker("UK", entry.audioUk)}
+          {speaker("US", entry.audioUs)}
+        </span>
+      </div>
+      {editing ? (
+        <div className="grid gap-2 sm:grid-cols-2">
+          {(
+            [
+              ["ipaUk", "UK pronunciation (IPA)"],
+              ["ipaUs", "US pronunciation (IPA)"],
+              ["definition", "Short English meaning"],
+              ["vietnamese", "Vietnamese"],
+            ] as const
+          ).map(([key, label]) => (
+            <label key={key} htmlFor={`${id}-${key}`} className="flex flex-col gap-1 text-sm font-medium">
+              {label}
+              <input
+                id={`${id}-${key}`}
+                value={fields[key]}
+                onChange={(e) => setFields((f) => ({ ...f, [key]: e.target.value }))}
+                className={input}
+              />
+            </label>
+          ))}
+          <div className="flex gap-2 sm:col-span-2">
+            <button type="button" onClick={save} disabled={pending} className={primary}>
+              Save
+            </button>
+            <button type="button" onClick={() => setEditing(false)} disabled={pending} className={secondary}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <p className="text-sm">{entry.definition ?? <span className="text-muted">No meaning</span>}</p>
+          <p className="text-sm">
+            {vi ? (
+              <>
+                <span lang="vi" className="font-semibold text-accent">
+                  {vi.text}
+                </span>
+                {vi.source === "AI" ? (
+                  <span className="ml-2 rounded-full bg-sun px-2 py-0.5 text-xs text-on-pastel">
+                    machine translation
+                  </span>
+                ) : null}
+              </>
+            ) : (
+              <span className="text-muted">No Vietnamese yet</span>
+            )}
+          </p>
+          {entry.audioError ? <p className="text-sm text-bad">Couldn’t be voiced: {entry.audioError}</p> : null}
+          {editable ? (
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setEditing(true)} className={secondary}>
+                Edit
+              </button>
+              <button type="button" onClick={revoice} disabled={pending} className={secondary}>
+                Voice again
+              </button>
+            </div>
+          ) : null}
+        </>
+      )}
+    </li>
+  );
+}
+
+/**
+ * The Quick dictionary admin page (ADR 0014): the credit meter (a warning from 80%, voicing stops at 95% until
+ * resumed), the UK and US voices, adding words from lessons published before the dictionary, and every word to
+ * check or correct.
+ */
+export function DictionaryAdmin({
+  siteId,
+  editable,
+  initialOverview,
+  initialEntries,
+  voices,
+}: {
+  siteId: string;
+  editable: boolean;
+  initialOverview: Overview;
+  initialEntries: Entry[];
+  voices: Voice[];
+}) {
+  const [overview, setOverview] = useState(initialOverview);
+  const [entries, setEntries] = useState(initialEntries);
+  const [search, setSearch] = useState("");
+  const [voiceUk, setVoiceUk] = useState(initialOverview.voiceUk ?? "");
+  const [voiceUs, setVoiceUs] = useState(initialOverview.voiceUs ?? "");
+  const [message, setMessage] = useState<{ tone: "good" | "bad"; text: string } | null>(null);
+  const [pending, start] = useTransition();
+  const ids = { uk: useId(), us: useId(), search: useId() };
+
+  const refresh = async () => {
+    const r = await actions.dictionaryOverview(siteId);
+    if (r.ok) setOverview(r.value);
+  };
+  const run = (work: () => Promise<{ ok: boolean; message?: string }>, done: string) =>
+    start(async () => {
+      const r = await work();
+      setMessage(r.ok ? { tone: "good", text: done } : { tone: "bad", text: r.message ?? "Something went wrong." });
+      await refresh();
+    });
+  const find = (e: React.FormEvent) => {
+    e.preventDefault();
+    start(async () => {
+      const r = await actions.searchDictionary(siteId, search);
+      if (r.ok) setEntries(r.value);
+      else setMessage({ tone: "bad", text: r.message });
+    });
+  };
+
+  const used = overview.charactersUsed;
+  const limit = overview.charactersLimit;
+  const share = used !== null && used !== undefined && limit ? used / limit : null;
+  const card = "flex flex-col gap-3 rounded-2xl border border-line bg-surface p-5";
+  const voiceName = (id: string | null | undefined) => voices.find((v) => v.id === id)?.name ?? id ?? "—";
+  return (
+    <div className="flex flex-col gap-6">
+      {overview.warning ? (
+        <p role="alert" className="rounded-2xl bg-bad-soft px-4 py-3 text-sm text-bad">
+          {overview.paused
+            ? "Voicing is paused: 95% of this month’s ElevenLabs characters are used. New words wait without sound until the allowance renews or you resume."
+            : `ElevenLabs: ${Math.round((share ?? 0) * 100)}% of this month’s characters are used. Voicing pauses at 95%.`}
+        </p>
+      ) : null}
+      {message ? (
+        <p role="status" className={`text-sm ${message.tone === "bad" ? "text-bad" : "text-good"}`}>
+          {message.text}
+        </p>
+      ) : null}
+
+      <div className="grid gap-4 md:grid-cols-3">
+        <section className={card} aria-label="Words">
+          <h2 className="font-semibold">Words</h2>
+          <p className="text-3xl font-medium">{number(overview.entries)}</p>
+          <ul className="text-sm text-muted">
+            <li>{number(overview.waitingVoices)} waiting to be voiced</li>
+            {overview.failedVoices ? (
+              <li className="text-bad">{number(overview.failedVoices)} couldn’t be voiced</li>
+            ) : null}
+            <li>{number(overview.machineTranslations)} machine translations (Vietnamese)</li>
+            <li>{number(overview.withoutVietnamese)} without Vietnamese yet</li>
+          </ul>
+        </section>
+
+        <section className={card} aria-label="ElevenLabs credits">
+          <h2 className="font-semibold">ElevenLabs credits</h2>
+          {share !== null ? (
+            <>
+              <p className="text-3xl font-medium">{Math.round(share * 100)}%</p>
+              <div className="h-2 overflow-hidden rounded-full bg-line" aria-hidden="true">
+                <div
+                  className={`h-full ${share >= 0.95 ? "bg-bad" : share >= 0.8 ? "bg-sun" : "bg-accent"}`}
+                  style={{ width: `${Math.min(100, share * 100)}%` }}
+                />
+              </div>
+              <p className="text-sm text-muted">
+                {number(used ?? 0)} of {number(limit ?? 0)} characters this month. A warning shows at 80%; voicing stops
+                at 95%.
+              </p>
+            </>
+          ) : (
+            <p className="text-sm text-muted">Checked when words are first voiced.</p>
+          )}
+          <p className="text-sm">{overview.paused ? "Voicing is paused." : "Voicing is on."}</p>
+          {editable && overview.paused ? (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() =>
+                run(() => actions.resumeDictionaryVoicing(siteId), "Voicing resumes; credits are checked again first.")
+              }
+              className={`${primary} self-start`}
+            >
+              Resume voicing
+            </button>
+          ) : null}
+        </section>
+
+        <section className={card} aria-label="Voices">
+          <h2 className="font-semibold">Voices</h2>
+          {editable && voices.length ? (
+            <>
+              {(
+                [
+                  ["uk", "UK voice", voiceUk, setVoiceUk],
+                  ["us", "US voice", voiceUs, setVoiceUs],
+                ] as const
+              ).map(([accent, label, value, set]) => (
+                <label key={accent} htmlFor={ids[accent]} className="flex flex-col gap-1 text-sm font-medium">
+                  {label}
+                  <select id={ids[accent]} value={value} onChange={(e) => set(e.target.value)} className={input}>
+                    {voices
+                      .filter((v) => v.accent === (accent === "uk" ? "UK" : "US"))
+                      .map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.name} ({v.gender === "FEMALE" ? "woman" : "man"})
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              ))}
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={pending || (voiceUk === overview.voiceUk && voiceUs === overview.voiceUs)}
+                  onClick={() =>
+                    run(
+                      () => actions.setDictionaryVoices(siteId, voiceUk, voiceUs),
+                      "Saved: new words use these voices."
+                    )
+                  }
+                  className={primary}
+                >
+                  Save voices
+                </button>
+                <button
+                  type="button"
+                  disabled={pending || !overview.entries}
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        `Voice all ${number(overview.entries)} words again in the current voices? This uses roughly ${number(overview.entries * 14)} ElevenLabs characters.`
+                      )
+                    ) {
+                      run(() => actions.revoiceDictionary(siteId, "all"), "All words will be voiced again.");
+                    }
+                  }}
+                  className={secondary}
+                >
+                  Voice all words again
+                </button>
+              </div>
+            </>
+          ) : (
+            <p className="text-sm">
+              UK: {voiceName(overview.voiceUk)}
+              <br />
+              US: {voiceName(overview.voiceUs)}
+            </p>
+          )}
+        </section>
+      </div>
+
+      {editable && overview.lessonsWithoutWords ? (
+        <section className={`${card} md:flex-row md:items-center`} aria-label="Published lessons">
+          <p className="flex-1 text-sm">
+            {number(overview.lessonsWithoutWords)} published lesson{overview.lessonsWithoutWords === 1 ? "" : "s"} were
+            published before the Quick dictionary: {overview.lessonsWithoutWords === 1 ? "its" : "their"} words aren’t
+            in it yet. Adding them voices the new words, which uses ElevenLabs characters.
+          </p>
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() =>
+              run(
+                () => actions.addWordsFromPublished(siteId),
+                "Adding the words in the background: they appear here as the worker finishes each lesson."
+              )
+            }
+            className={primary}
+          >
+            Add words from published lessons
+          </button>
+        </section>
+      ) : null}
+
+      <section className="flex flex-col gap-3" aria-label="Words in the dictionary">
+        <form onSubmit={find} role="search" className="flex gap-2">
+          <label htmlFor={ids.search} className="sr-only">
+            Find a word
+          </label>
+          <input
+            id={ids.search}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Find a word (starts with)…"
+            className={`${input} w-full max-w-sm bg-surface`}
+          />
+          <button type="submit" disabled={pending} className={secondary}>
+            Find
+          </button>
+        </form>
+        <p className="text-sm text-muted">{search.trim() ? "Matching words" : "The newest words"} (up to 50)</p>
+        {entries.length ? (
+          <ul className="flex flex-col gap-2">
+            {entries.map((e) => (
+              <EntryRow
+                key={e.id}
+                siteId={siteId}
+                entry={e}
+                editable={editable}
+                onMessage={setMessage}
+                onSaved={(saved) => setEntries((now) => now.map((x) => (x.id === saved.id ? saved : x)))}
+              />
+            ))}
+          </ul>
+        ) : (
+          <p className="rounded-2xl border border-dashed border-line p-10 text-center text-muted">
+            {search.trim() ? "No word starts with that." : "No words yet: publish a lesson and its words appear here."}
+          </p>
+        )}
+      </section>
+    </div>
+  );
+}

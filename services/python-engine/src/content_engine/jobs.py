@@ -320,6 +320,7 @@ class JobRunner:
                 }
             )
         result = {
+            "provider": self._provider.name,
             "usage": {"used": used, "limit": usage[1]} if usage else None,
             "paused": paused,
             "files": files,

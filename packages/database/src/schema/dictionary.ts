@@ -43,8 +43,11 @@ export const dictionaryReference = pgTable(
   ]
 );
 
-/** Where a translation on a card comes from: Wiktionary, the local AI (shown as a machine translation), an editor. */
-export type DictionaryTranslation = { text: string; source: "wiktionary" | "ai" | "editor" };
+/**
+ * Where a translation on a card comes from: Wiktionary, the local AI (shown as a machine translation), an editor, or
+ * the test stack's stand-in (replaced by the real AI, never the other way round).
+ */
+export type DictionaryTranslation = { text: string; source: "wiktionary" | "ai" | "editor" | "fake" };
 
 /**
  * The site's Quick dictionary (ADR 0014): one entry per base word and part of speech, made from the reference data
@@ -67,6 +70,8 @@ export const dictionaryEntries = pgTable(
     translations: jsonb().$type<Record<string, DictionaryTranslation>>().notNull().default({}),
     audioUkAssetId: uuid().references(() => mediaAssets.id, { onDelete: "set null" }),
     audioUsAssetId: uuid().references(() => mediaAssets.id, { onDelete: "set null" }),
+    /** Which provider made the audio: "elevenlabs", or "fake" (the test stack's silence, voiced again for real). */
+    audioProvider: text(),
     /** Why a word couldn't be voiced (it isn't tried again until an editor asks). */
     audioError: text(),
     createdAt: createdAt(),
@@ -120,6 +125,8 @@ export const dictionarySettings = pgTable("dictionary_settings", {
     .references(() => sites.id, { onDelete: "cascade" }),
   voiceUk: text(),
   voiceUs: text(),
+  /** The speech provider the API runs with ("elevenlabs", or "fake" on the test stack). */
+  provider: text(),
   paused: boolean().notNull().default(false),
   charactersUsed: integer(),
   charactersLimit: integer(),

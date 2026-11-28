@@ -46,6 +46,13 @@ query ReadingLesson($slug: String!) {
     }
     ... on ReadingResource {
       wordCount
+      words {
+        blockId
+        start
+        end
+        entryId
+        form
+      }
       downloads {
         file
         format
@@ -126,5 +133,23 @@ query SiteTopics {
 mutation GradePractice($input: GradePracticeInput!) {
   gradePractice(input: $input) {
     ...PracticeResultView
+  }
+}
+
+query DictionaryCard($id: ID!) {
+  dictionaryEntry(id: $id) {
+    id
+    word
+    pos
+    ipaUk
+    ipaUs
+    definition
+    translations {
+      language
+      text
+      source
+    }
+    audioUk
+    audioUs
   }
 }

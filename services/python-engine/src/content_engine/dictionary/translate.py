@@ -40,8 +40,12 @@ def _schema(count: int) -> dict[str, Any]:
 
 
 def fake_word_translations(items: list[dict[str, Any]]) -> dict[str, Any]:
-    """For browser tests: each word marked ("[VI] disrupt"), no model."""
-    return {"ai": True, "items": [{"entryId": i["entryId"], "text": f"[VI] {i['word']}"} for i in items]}
+    """For browser tests: each word marked ("[VI] disrupt"), no model. Saved as stand-ins the real AI replaces."""
+    return {
+        "ai": True,
+        "fake": True,
+        "items": [{"entryId": i["entryId"], "text": f"[VI] {i['word']}"} for i in items],
+    }
 
 
 def translate_words(

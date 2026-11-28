@@ -567,3 +567,70 @@ mutation ApproveLexicalItems($localizationId: ID!, $items: [LexicalItemApproval!
 mutation DeleteLexicalItems($localizationId: ID!, $ids: [ID!]!) {
   deleteLexicalItems(localizationId: $localizationId, ids: $ids)
 }
+
+fragment DictionaryOverviewFields on DictionaryOverview {
+  entries
+  waitingVoices
+  failedVoices
+  machineTranslations
+  withoutVietnamese
+  lessonsWithoutWords
+  voiceUk
+  voiceUs
+  paused
+  charactersUsed
+  charactersLimit
+  usageCheckedAt
+  warning
+}
+
+fragment DictionaryEntryFields on DictionaryEntry {
+  id
+  word
+  pos
+  ipaUk
+  ipaUs
+  definition
+  translations {
+    language
+    text
+    source
+  }
+  audioUk
+  audioUs
+  audioError
+}
+
+query DictionaryOverview($siteId: ID!) {
+  dictionaryOverview(siteId: $siteId) {
+    ...DictionaryOverviewFields
+  }
+}
+
+query DictionaryEntries($siteId: ID!, $search: String, $first: Int) {
+  dictionaryEntries(siteId: $siteId, search: $search, first: $first) {
+    ...DictionaryEntryFields
+  }
+}
+
+mutation UpdateDictionaryEntry($siteId: ID!, $id: ID!, $input: DictionaryEntryInput!) {
+  updateDictionaryEntry(siteId: $siteId, id: $id, input: $input) {
+    ...DictionaryEntryFields
+  }
+}
+
+mutation RevoiceDictionaryEntries($siteId: ID!, $ids: [ID!], $all: Boolean) {
+  revoiceDictionaryEntries(siteId: $siteId, ids: $ids, all: $all)
+}
+
+mutation SetDictionaryVoices($siteId: ID!, $voiceUk: String!, $voiceUs: String!) {
+  setDictionaryVoices(siteId: $siteId, voiceUk: $voiceUk, voiceUs: $voiceUs)
+}
+
+mutation ResumeDictionaryVoicing($siteId: ID!) {
+  resumeDictionaryVoicing(siteId: $siteId)
+}
+
+mutation AddDictionaryWordsFromPublished($siteId: ID!) {
+  addDictionaryWordsFromPublished(siteId: $siteId)
+}

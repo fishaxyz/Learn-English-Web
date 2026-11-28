@@ -141,6 +141,13 @@
       "when": 1795882943376,
       "tag": "0019_quick_dictionary",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1795883702707,
+      "tag": "0020_dictionary_providers",
+      "breakpoints": true
     }
   ]
 }

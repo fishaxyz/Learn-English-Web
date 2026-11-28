@@ -73,7 +73,8 @@ def test_without_the_model_no_drafts_and_fake_ones_for_tests() -> None:
     assert translate_words(ITEMS, None, LOG) == {"ai": False, "items": []}
     down = Model([LanguageModelError("down")])
     assert translate_words(ITEMS, down, LOG) == {"ai": False, "items": []}  # type: ignore[arg-type]
-    assert fake_word_translations(ITEMS)["items"][0] == {"entryId": "e1", "text": "[VI] disrupt"}
+    fake = fake_word_translations(ITEMS)
+    assert fake["fake"] is True and fake["items"][0] == {"entryId": "e1", "text": "[VI] disrupt"}
 
 
 class Counted(SilentFake):
@@ -134,6 +135,7 @@ def test_voices_each_word_in_uk_and_us_and_counts_the_characters() -> None:
     ]
     assert result["usage"] == {"used": 1000 + 2 * 7 + 2 * 7, "limit": 100_000}
     assert result["paused"] is False and result["failed"] == []
+    assert result["provider"] == "fake"  # the provider that made the files (SilentFake's name)
 
 
 def test_stops_before_95_percent_of_the_months_characters() -> None:

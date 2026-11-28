@@ -1,9 +1,9 @@
 "use server";
 
-import { GradePracticeDocument } from "@english/graphql";
+import { DictionaryCardDocument, GradePracticeDocument, type DictionaryCardQuery } from "@english/graphql";
 import type { Answer, GradeResult } from "@english/ui";
 import { headers } from "next/headers";
-import { ApiError, visitorMutation } from "../../../lib/api";
+import { ApiError, publicQuery, visitorMutation } from "../../../lib/api";
 
 const INVALID = "Some answers couldn't be read. Check them and try again.";
 
@@ -26,5 +26,17 @@ export async function gradeExercises(exerciseSetId: string, answers: Answer[]): 
   } catch (error) {
     const code = error instanceof ApiError ? error.code : "UNEXPECTED";
     return { ok: false, message: MESSAGES[code] ?? "Something went wrong while checking. Try again in a moment." };
+  }
+}
+
+export type DictionaryCard = NonNullable<DictionaryCardQuery["dictionaryEntry"]>;
+
+/** A Quick dictionary card's entry (ADR 0014): public, cached like lesson pages. Null if it's gone or unreachable. */
+export async function lookupWord(entryId: string): Promise<DictionaryCard | null> {
+  if (typeof entryId !== "string" || !/^[0-9a-f-]{36}$/i.test(entryId)) return null;
+  try {
+    return (await publicQuery(DictionaryCardDocument, { id: entryId }, ["dictionary"])).dictionaryEntry ?? null;
+  } catch {
+    return null;
   }
 }

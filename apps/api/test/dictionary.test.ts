@@ -5,7 +5,9 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ensureVoices, queueVoicing } from "../src/modules/dictionary/service";
 import type { RichTextDocument } from "../src/modules/rich-text";
+import type { VoiceCatalog } from "../src/modules/tts/voices";
 import { codeOf, createHarness, type Harness } from "./helpers";
 
 // The Quick dictionary (ADR 0014), stage 2: publishing a lesson adds its words to the site's dictionary; missing
@@ -205,7 +207,13 @@ describe.skipIf(!testDatabaseUrl)("the Quick dictionary", () => {
     ]);
     const files = [];
     for (const item of asked) files.push(await upload(voice, item.entryId, item.accent as "uk" | "us"));
-    const done = await complete(voice, { usage: { used: 5_000, limit: 100_000 }, paused: false, files, failed: [] });
+    const done = await complete(voice, {
+      provider: "elevenlabs",
+      usage: { used: 5_000, limit: 100_000 },
+      paused: false,
+      files,
+      failed: [],
+    });
     expect(done.errors).toBeUndefined();
     const voiced = (await h.gql(CARD, { id: disrupt })).data?.dictionaryEntry as { audioUk: string; audioUs: string };
     expect(voiced.audioUk).toMatch(/^http:\/\/media\.test\/media\/words\/[0-9a-f-]{36}\.wav$/);
@@ -251,7 +259,13 @@ describe.skipIf(!testDatabaseUrl)("the Quick dictionary", () => {
     });
     await complete((await claim("dictionary.translate"))!, { ai: false, items: [] });
     const voice = (await claim("dictionary.voice"))!;
-    await complete(voice, { usage: { used: 96_000, limit: 100_000 }, paused: true, files: [], failed: [] });
+    await complete(voice, {
+      provider: "elevenlabs",
+      usage: { used: 96_000, limit: 100_000 },
+      paused: true,
+      files: [],
+      failed: [],
+    });
     expect(await overview()).toMatchObject({ paused: true, warning: true, waitingVoices: 1 });
     // Paused: publishing more doesn't voice anything.
     await h.gql(REVOICE, { site: h.a.siteId, ids: [rhythm] }, owner());
@@ -265,7 +279,13 @@ describe.skipIf(!testDatabaseUrl)("the Quick dictionary", () => {
       "rhythm",
       "rhythm",
     ]);
-    await complete(resumed, { usage: { used: 85_000, limit: 100_000 }, paused: false, files: [], failed: [] });
+    await complete(resumed, {
+      provider: "elevenlabs",
+      usage: { used: 85_000, limit: 100_000 },
+      paused: false,
+      files: [],
+      failed: [],
+    });
     expect(await overview()).toMatchObject({ paused: false, warning: true }); // still over 80%
   });
 
@@ -310,5 +330,74 @@ describe.skipIf(!testDatabaseUrl)("the Quick dictionary", () => {
       .from(schema.dictionaryEntries)
       .where(eq(schema.dictionaryEntries.id, disrupt));
     expect(entry?.audioUkAssetId).toBeTruthy();
+  });
+
+  it("keeps the test stack's stand-ins apart: real voices and the real AI replace them, never the other way", async () => {
+    const real: VoiceCatalog = {
+      provider: "elevenlabs",
+      voices: async () => [
+        { id: "real-uk", name: "Real UK", gender: "female", accent: "uk", previewUrl: null },
+        { id: "real-us", name: "Real US", gender: "male", accent: "us", previewUrl: null },
+      ],
+      usage: async () => null,
+    };
+    // Earlier voicing still queued (from choosing voices): done with nothing, so the next batch is fresh.
+    for (let job = await claim("dictionary.voice"); job; job = await claim("dictionary.voice")) {
+      await complete(job, { provider: "fake", usage: null, paused: false, files: [], failed: [] });
+    }
+    // A word the test stack voiced (silence) and translated ("[VI] …").
+    await h.t.db.insert(schema.dictionaryReference).values({ word: "dawn", pos: "noun", definition: "Sunrise." });
+    await publish("dawn", "Before dawn.");
+    await complete((await claim("dictionary.words"))!, {
+      words: [{ blockId: "para-1", start: 7, end: 11, surface: "dawn", lemma: "dawn", pos: "noun", form: null }],
+    });
+    const fakeTranslate = (await claim("dictionary.translate"))!;
+    const dawn = (fakeTranslate.payload as { items: { entryId: string; word: string }[] }).items.find(
+      (i) => i.word === "dawn"
+    )!.entryId;
+    await complete(fakeTranslate, { ai: true, fake: true, items: [{ entryId: dawn, text: "[VI] dawn" }] });
+    await complete((await claim("dictionary.translate"))!, { ai: true, fake: true, items: [] });
+    // The disrupt entry already has an editor's Vietnamese: a stand-in never replaces it.
+    const voice = (await claim("dictionary.voice"))!;
+    const items = (voice.payload as { items: { entryId: string; accent: string }[] }).items.filter(
+      (i) => i.entryId === dawn
+    );
+    const files = [];
+    for (const item of items) files.push(await upload(voice, item.entryId, item.accent as "uk" | "us"));
+    await complete(voice, { provider: "fake", usage: null, paused: false, files, failed: [] });
+    const voiced = await h.t.db.select().from(schema.dictionaryEntries).where(eq(schema.dictionaryEntries.id, dawn));
+    expect([voiced[0]?.audioProvider, voiced[0]?.translations["vi"]]).toEqual([
+      "fake",
+      { text: "[VI] dawn", source: "fake" },
+    ]);
+    while (await claim("dictionary.voice")) {
+      /* the other words' batches: not needed here */
+    }
+    await h.t.db.update(schema.jobs).set({ status: "CANCELLED" }).where(eq(schema.jobs.status, "RUNNING"));
+
+    // The real stack: voices it doesn't know are replaced, and the stand-ins are done again for real.
+    await ensureVoices(h.t.db, h.a.siteId, real);
+    expect(await overview()).toMatchObject({ voiceUk: "real-uk", voiceUs: "real-us" });
+    await h.t.db.transaction((tx) => queueVoicing(tx, h.a.siteId));
+    const again = (await claim("dictionary.voice"))!;
+    expect(
+      (again.payload as { items: { entryId: string; accent: string; voiceId: string }[] }).items.filter(
+        (i) => i.entryId === dawn
+      )
+    ).toEqual([
+      { entryId: dawn, word: "dawn", accent: "uk", voiceId: "real-uk" },
+      { entryId: dawn, word: "dawn", accent: "us", voiceId: "real-us" },
+    ]);
+    // The real AI replaces a stand-in.
+    await publish("dawn-again", "Dawn came.");
+    await complete((await claim("dictionary.words"))!, { words: [] });
+    const realTranslate = (await claim("dictionary.translate"))!;
+    expect((realTranslate.payload as { items: { word: string }[] }).items.map((i) => i.word)).toContain("dawn");
+    await complete(realTranslate, { ai: true, items: [{ entryId: dawn, text: "bình minh" }] });
+    const card = (await h.gql(CARD, { id: dawn })).data?.dictionaryEntry as { translations: unknown[] };
+    expect(card.translations).toEqual([{ language: "vi", text: "bình minh", source: "AI" }]);
+    // And the test stack never replaces real voices it doesn't know.
+    await ensureVoices(h.t.db, h.a.siteId, { ...real, provider: "fake", voices: async () => [] });
+    expect(await overview()).toMatchObject({ voiceUk: "real-uk", voiceUs: "real-us" });
   });
 });

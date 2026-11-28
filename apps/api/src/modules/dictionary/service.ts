@@ -177,8 +177,14 @@ export async function queueTranslations(tx: Tx, siteId: string) {
   const missing = await tx
     .select({ id: entries.id, word: entries.word, pos: entries.pos, definition: entries.definition })
     .from(entries)
-    .where(and(eq(entries.siteId, siteId), sql`not jsonb_exists(${entries.translations}, 'vi')`))
-    .orderBy(asc(entries.createdAt), asc(entries.word))
+    .where(
+      and(
+        eq(entries.siteId, siteId),
+        or(sql`not jsonb_exists(${entries.translations}, 'vi')`, sql`${entries.translations}->'vi'->>'source' = 'fake'`)
+      )
+    )
+    // Missing ones first: the test stack's stand-ins are only replaced by the real AI.
+    .orderBy(sql`jsonb_exists(${entries.translations}, 'vi')`, asc(entries.createdAt), asc(entries.word))
     .limit(TRANSLATE_BATCH);
   if (!missing.length) return null;
   return enqueue(tx, {
@@ -196,6 +202,8 @@ export async function queueTranslations(tx: Tx, siteId: string) {
 
 const translateResult = z.strictObject({
   ai: z.boolean(),
+  /** The test stack's stand-ins ("[VI] word"): they never replace anything, and the real AI replaces them. */
+  fake: z.boolean().optional(),
   items: z.array(z.strictObject({ entryId: z.string(), text: z.string() })).max(500),
 });
 
@@ -208,14 +216,20 @@ export async function completeTranslateWordsJob(tx: Tx, job: JobRow, raw: unknow
   for (const item of parsed.data.items) {
     const text = item.text.replace(/\s+/g, " ").trim().slice(0, 200);
     if (!asked.has(item.entryId) || !text) continue;
+    const source = parsed.data.fake ? "fake" : "ai";
     const done = await tx
       .update(entries)
-      .set({ translations: sql`${entries.translations} || ${JSON.stringify({ vi: { text, source: "ai" } })}::jsonb` })
+      .set({ translations: sql`${entries.translations} || ${JSON.stringify({ vi: { text, source } })}::jsonb` })
       .where(
         and(
           eq(entries.id, item.entryId),
           eq(entries.siteId, job.siteId),
-          sql`not jsonb_exists(${entries.translations}, 'vi')`
+          parsed.data.fake
+            ? sql`not jsonb_exists(${entries.translations}, 'vi')`
+            : or(
+                sql`not jsonb_exists(${entries.translations}, 'vi')`,
+                sql`${entries.translations}->'vi'->>'source' = 'fake'`
+              )
         )
       )
       .returning({ id: entries.id });
@@ -238,16 +252,23 @@ export async function settingsFor(db: Db, siteId: string) {
   return again;
 }
 
-/** Gives the site a UK and a US voice for words, the first of each in the catalog, when it has none yet. */
+/**
+ * Makes sure the site has a UK and a US voice for words the provider knows (the first of each in the catalog when
+ * not), and remembers which provider the API runs with. The test stack (fake voices) never replaces voices chosen
+ * for the real provider; the real provider replaces voices it doesn't know (left by the test stack).
+ */
 export async function ensureVoices(db: Database, siteId: string, catalog: VoiceCatalog) {
   const current = await settingsFor(db, siteId);
-  if (current.voiceUk && current.voiceUs) return current;
+  const fake = catalog.provider === "fake";
   const voices = await catalog.voices().catch(() => []);
-  const uk = current.voiceUk ?? voices.find((v) => v.accent === "uk")?.id ?? null;
-  const us = current.voiceUs ?? voices.find((v) => v.accent === "us")?.id ?? null;
+  const pick = (id: string | null, accent: "uk" | "us") => {
+    const known = voices.some((v) => v.id === id && v.accent === accent);
+    if (id && (known || fake || !voices.length)) return id;
+    return voices.find((v) => v.accent === accent)?.id ?? id;
+  };
   const [row] = await db
     .update(settings)
-    .set({ voiceUk: uk, voiceUs: us })
+    .set({ voiceUk: pick(current.voiceUk, "uk"), voiceUs: pick(current.voiceUs, "us"), provider: catalog.provider })
     .where(eq(settings.siteId, siteId))
     .returning();
   return row ?? current;
@@ -262,28 +283,38 @@ export async function queueVoicing(tx: Tx, siteId: string) {
   const s = await settingsFor(tx, siteId);
   if (!s.voiceUk || !s.voiceUs || waiting(s)) return null;
   if (await isLooking(tx, siteId, voiceKey(siteId))) return null;
+  // The real provider voices again what the test stack voiced (silence); the test stack never touches real audio.
+  const real = s.provider !== null && s.provider !== "fake";
   const todo = await tx
     .select({
       id: entries.id,
       word: entries.word,
       uk: entries.audioUkAssetId,
       us: entries.audioUsAssetId,
+      provider: entries.audioProvider,
     })
     .from(entries)
     .where(
       and(
         eq(entries.siteId, siteId),
         isNull(entries.audioError),
-        or(isNull(entries.audioUkAssetId), isNull(entries.audioUsAssetId))
+        or(
+          isNull(entries.audioUkAssetId),
+          isNull(entries.audioUsAssetId),
+          real ? eq(entries.audioProvider, "fake") : undefined
+        )
       )
     )
     .orderBy(asc(entries.createdAt), asc(entries.word))
     .limit(VOICE_BATCH);
   if (!todo.length) return null;
-  const items = todo.flatMap((e) => [
-    ...(e.uk ? [] : [{ entryId: e.id, word: e.word, accent: "uk", voiceId: s.voiceUk }]),
-    ...(e.us ? [] : [{ entryId: e.id, word: e.word, accent: "us", voiceId: s.voiceUs }]),
-  ]);
+  const items = todo.flatMap((e) => {
+    const again = real && e.provider === "fake";
+    return [
+      ...(e.uk && !again ? [] : [{ entryId: e.id, word: e.word, accent: "uk", voiceId: s.voiceUk }]),
+      ...(e.us && !again ? [] : [{ entryId: e.id, word: e.word, accent: "us", voiceId: s.voiceUs }]),
+    ];
+  });
   return enqueue(tx, {
     siteId,
     type: VOICE_WORDS_JOB,
@@ -295,6 +326,8 @@ export async function queueVoicing(tx: Tx, siteId: string) {
 }
 
 const voiceResult = z.strictObject({
+  /** The speech provider that made the files ("elevenlabs", or "fake" on the test stack). */
+  provider: z.string().min(1).max(40),
   usage: z.strictObject({ used: z.number().int().min(0), limit: z.number().int().min(0) }).nullable(),
   paused: z.boolean(),
   files: z
@@ -341,7 +374,10 @@ export async function completeVoiceJob(tx: Tx, job: JobRow, raw: unknown) {
     if (!asset) throw invalid("The file couldn't be registered");
     await tx
       .update(entries)
-      .set(f.accent === "uk" ? { audioUkAssetId: asset.id } : { audioUsAssetId: asset.id })
+      .set({
+        ...(f.accent === "uk" ? { audioUkAssetId: asset.id } : { audioUsAssetId: asset.id }),
+        audioProvider: r.provider,
+      })
       .where(and(eq(entries.id, f.entryId), eq(entries.siteId, job.siteId)));
   }
   for (const f of r.failed) {
@@ -367,6 +403,17 @@ export async function completeVoiceJob(tx: Tx, job: JobRow, raw: unknown) {
 }
 
 // --- What learners see.
+
+/** The lesson a published revision belongs to (to refresh its cached page). */
+export async function lessonOfRevision(db: Db, revisionId: string) {
+  const [row] = await db
+    .select({ kind: schema.resources.kind, slug: schema.resourceLocalizations.slug })
+    .from(schema.resourceLocalizations)
+    .innerJoin(schema.resources, eq(schema.resources.id, schema.resourceLocalizations.resourceId))
+    .where(eq(schema.resourceLocalizations.publishedRevisionId, revisionId))
+    .limit(1);
+  return row ?? null;
+}
 
 /** A published lesson's words with cards: where each is, its entry, and how its form relates to it. */
 export async function lessonWords(db: Db, revisionId: string) {
@@ -421,7 +468,7 @@ export async function overview(db: Database, siteId: string) {
       waitingVoices: sql<number>`count(*) filter (where (${entries.audioUkAssetId} is null or ${entries.audioUsAssetId} is null) and ${entries.audioError} is null)::int`,
       failedVoices: sql<number>`count(*) filter (where ${entries.audioError} is not null)::int`,
       machineTranslations: sql<number>`count(*) filter (where ${entries.translations}->'vi'->>'source' = 'ai')::int`,
-      withoutVietnamese: sql<number>`count(*) filter (where not jsonb_exists(${entries.translations}, 'vi'))::int`,
+      withoutVietnamese: sql<number>`count(*) filter (where not jsonb_exists(${entries.translations}, 'vi') or ${entries.translations}->'vi'->>'source' = 'fake')::int`,
     })
     .from(entries)
     .where(eq(entries.siteId, siteId));

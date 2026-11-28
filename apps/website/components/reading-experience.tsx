@@ -2,7 +2,9 @@
 
 import { RichTextRenderer, type BlockExtras, type SpeakerNames } from "@english/ui";
 import {
+  useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -17,8 +19,13 @@ import { ReadingSettingsControls, Switch } from "./reading-settings";
 import { AudioPlayer, type PlayerHandle, type Track } from "./audio-player";
 import { LexicalPanel, type LexicalItem } from "./lexical-panel";
 import { DownloadMenu, type LessonDownload } from "./download-menu";
+import { QuickDictionaryCard, type LessonWord, type OpenWord } from "./quick-dictionary";
 
 const SENTENCE_HIGHLIGHT = "sentence-hover";
+const WORD_HIGHLIGHT = "dictionary-word";
+/** How long the pointer rests on a word before its card opens, and lingers away before a hover card closes. */
+const HOVER_OPEN_MS = 350;
+const HOVER_CLOSE_MS = 250;
 type HighlightRegistry = { set(name: string, h: unknown): void; delete(name: string): void };
 const highlightRegistry = (): HighlightRegistry | null =>
   typeof CSS !== "undefined" && "highlights" in CSS
@@ -103,6 +110,7 @@ export function ReadingExperience({
   body,
   lexicalItems,
   downloads = [],
+  words = [],
   tracks = [],
   speakers,
   questions,
@@ -114,6 +122,8 @@ export function ReadingExperience({
   lexicalItems: LexicalItem[];
   /** The lesson's files to download (ADR 0013). */
   downloads?: LessonDownload[];
+  /** The words with Quick dictionary cards (ADR 0014). */
+  words?: LessonWord[];
   tracks?: Track[];
   /** For conversations: the names shown instead of HOST1/HOST2. */
   speakers?: SpeakerNames;
@@ -158,10 +168,97 @@ export function ReadingExperience({
   }
   useEffect(() => () => highlightRegistry()?.delete(SENTENCE_HIGHLIGHT), []);
 
+  // The Quick dictionary (ADR 0014): a word with a card opens it, on a tap, or when the mouse rests on it.
+  const wordsByBlock = useMemo(() => {
+    const map = new Map<string, LessonWord[]>();
+    for (const w of words) map.set(w.blockId, [...(map.get(w.blockId) ?? []), w]);
+    return map;
+  }, [words]);
+  const dictionaryOn = prefs.quickDictionary && words.length > 0;
+  const [openWord, setOpenWord] = useState<OpenWord | null>(null);
+  const timers = useRef<{ open?: number; close?: number }>({});
+  const hoveredWord = useRef<string | null>(null);
+
+  function wordUnder(x: number, y: number) {
+    const container = text.current;
+    const at = container ? pointInText(container, x, y) : null;
+    if (!container || !at) return null;
+    const word = wordsByBlock.get(at.blockId)?.find((w) => w.start <= at.offset && at.offset <= w.end);
+    const range = word ? rangeForSpan(container, word.blockId, word.start, word.end) : null;
+    // The caret lands on the nearest letter: make sure the pointer is really over the word.
+    const rect = range
+      ? [...range.getClientRects()].find(
+          (r) => x >= r.left - 1 && x <= r.right + 1 && y >= r.top - 1 && y <= r.bottom + 1
+        )
+      : null;
+    const block = blockById(container, at.blockId);
+    if (!word || !range || !rect || !block) return null;
+    const surface = [...blockText(block)].slice(word.start, word.end).join("");
+    return { word, surface, rect, range };
+  }
+
+  function markWord(range: Range | null, key: string | null) {
+    if (key === hoveredWord.current) return;
+    hoveredWord.current = key;
+    const registry = highlightRegistry();
+    const Highlight = (window as unknown as { Highlight?: new (...r: Range[]) => unknown }).Highlight;
+    if (registry && Highlight && range) registry.set(WORD_HIGHLIGHT, new Highlight(range));
+    else registry?.delete(WORD_HIGHLIGHT);
+  }
+  useEffect(() => () => highlightRegistry()?.delete(WORD_HIGHLIGHT), []);
+
+  const clearTimers = () => {
+    window.clearTimeout(timers.current.open);
+    window.clearTimeout(timers.current.close);
+  };
+  const closeCard = useCallback(() => {
+    window.clearTimeout(timers.current.open);
+    window.clearTimeout(timers.current.close);
+    setOpenWord(null);
+  }, []);
+  /** A card opened by hovering closes when the pointer leaves the word and the card; a tapped one stays. */
+  const closeHoverSoon = () => {
+    window.clearTimeout(timers.current.close);
+    timers.current.close = window.setTimeout(
+      () => setOpenWord((now) => (now && !now.pinned ? null : now)),
+      HOVER_CLOSE_MS
+    );
+  };
+  useEffect(() => () => clearTimers(), []);
+
+  function onTextPointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    if (e.pointerType !== "mouse") return;
+    const found = dictionaryOn ? wordUnder(e.clientX, e.clientY) : null;
+    if (found) {
+      const key = `${found.word.blockId}:${found.word.start}`;
+      markWord(found.range, key);
+      showHover(null);
+      window.clearTimeout(timers.current.close);
+      if (openWord && `${openWord.word.blockId}:${openWord.word.start}` === key) return;
+      window.clearTimeout(timers.current.open);
+      timers.current.open = window.setTimeout(() => {
+        setOpenWord((now) =>
+          now?.pinned ? now : { word: found.word, surface: found.surface, rect: found.rect, pinned: false }
+        );
+      }, HOVER_OPEN_MS);
+      return;
+    }
+    markWord(null, null);
+    window.clearTimeout(timers.current.open);
+    if (openWord && !openWord.pinned) closeHoverSoon();
+    if (canHearSentences) showHover(sentenceUnder(e.clientX, e.clientY));
+  }
+
   function onTextClick(e: MouseEvent<HTMLDivElement>) {
     if ((e.target as HTMLElement).closest("button, a")) return;
     if (window.getSelection()?.toString()) return; // they're selecting text, not tapping
     if ((e.target as HTMLElement).closest("[data-extra]")) return; // a translation, not the lesson text
+    const word = dictionaryOn ? wordUnder(e.clientX, e.clientY) : null;
+    if (word) {
+      clearTimers();
+      setOpenWord({ word: word.word, surface: word.surface, rect: word.rect, pinned: true });
+      return;
+    }
     const tapped = sentenceUnder(e.clientX, e.clientY);
     if (tapped && prefs.translate && prefs.display === "on-demand") {
       const key = `${tapped.blockId}:${tapped.start}`;
@@ -298,19 +395,43 @@ export function ReadingExperience({
       >
         <TranslationToolbar available={hasTranslations} preview={previewTranslations} />
 
-        {canHearSentences ? <p className="font-sans text-sm text-muted">Tap any sentence to hear it.</p> : null}
+        {canHearSentences || dictionaryOn ? (
+          <p className="font-sans text-sm text-muted">
+            {[
+              dictionaryOn ? "Tap a word for its meaning." : "",
+              canHearSentences ? `Tap ${dictionaryOn ? "anywhere else in" : "any"} sentence to hear it.` : "",
+            ]
+              .filter(Boolean)
+              .join(" ")}
+          </p>
+        ) : null}
 
         <div
           ref={text}
           onClick={onTextClick}
-          onPointerMove={(e) => {
-            if (canHearSentences && e.pointerType === "mouse") showHover(sentenceUnder(e.clientX, e.clientY));
+          onPointerMove={onTextPointerMove}
+          onPointerLeave={() => {
+            showHover(null);
+            markWord(null, null);
+            window.clearTimeout(timers.current.open);
+            if (openWord && !openWord.pinned) closeHoverSoon();
           }}
-          onPointerLeave={() => showHover(null)}
-          className={`lesson-text font-reading text-[1.1875rem] leading-[1.75] text-ink ${canHearSentences ? "cursor-pointer" : ""}`}
+          className={`lesson-text font-reading text-[1.1875rem] leading-[1.75] text-ink ${canHearSentences || dictionaryOn ? "cursor-pointer" : ""}`}
         >
           <RichTextRenderer doc={body} speakers={speakers} extras={extras} />
         </div>
+        {openWord && dictionaryOn ? (
+          <QuickDictionaryCard
+            key={`${openWord.word.blockId}:${openWord.word.start}`}
+            open={openWord}
+            language={prefs.language}
+            onClose={closeCard}
+            onPointerEnter={() => window.clearTimeout(timers.current.close)}
+            onPointerLeave={() => {
+              if (!openWord.pinned) closeHoverSoon();
+            }}
+          />
+        ) : null}
         {notice ? (
           <p role="status" className="rounded-lg bg-surface px-4 py-2 font-sans text-sm text-muted shadow-sm">
             {notice}

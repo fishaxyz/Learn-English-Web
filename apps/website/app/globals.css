@@ -19,3 +19,9 @@
   color: var(--color-ink);
   text-decoration: underline 2px var(--color-accent);
 }
+
+/* The Quick dictionary's word under the mouse (ADR 0014). */
+::highlight(dictionary-word) {
+  text-decoration: underline dotted 2px var(--color-accent);
+  text-underline-offset: 4px;
+}

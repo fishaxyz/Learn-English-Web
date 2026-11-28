@@ -103,6 +103,7 @@ export default async function ReadingLessonPage({
           body={lesson.body}
           lexicalItems={lesson.lexicalItems}
           downloads={lesson.downloads}
+          words={lesson.words}
           tracks={tracks}
           speakers={lesson.speakerNames}
           previewTranslations={previewTranslations}

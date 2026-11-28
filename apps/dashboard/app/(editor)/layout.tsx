@@ -5,6 +5,8 @@ import { auth, signOut } from "../../auth";
 import { LogOutIcon, SearchIcon } from "../../components/icons";
 import { SidebarNav } from "../../components/sidebar-nav";
 import { UserMenu } from "../../components/user-menu";
+import { DictionaryOverviewDocument } from "@english/graphql";
+import { editorQuery } from "../../lib/api";
 import { serverEnv } from "../../lib/env";
 import { getViewer } from "../../lib/viewer";
 
@@ -23,6 +25,13 @@ export default async function EditorLayout({ children }: { children: ReactNode }
   if (!(await auth())) redirect("/sign-in");
   const viewer = await getViewer();
   const membership = viewer.memberships[0];
+  // The ElevenLabs credit warning (ADR 0014) shows on every page: from 80% of the month's characters, or paused.
+  const credits = membership
+    ? await editorQuery(DictionaryOverviewDocument, { siteId: membership.site.id })
+        .then((r) => r.dictionaryOverview)
+        .catch(() => null)
+    : null;
+  const share = credits?.charactersLimit ? (credits.charactersUsed ?? 0) / credits.charactersLimit : null;
   return (
     <div className="mx-auto flex min-h-dvh max-w-[1500px] flex-col gap-4 p-3 sm:p-4 lg:flex-row">
       <aside className="flex shrink-0 flex-col gap-3 rounded-[28px] bg-sidebar p-4 text-white lg:sticky lg:top-4 lg:h-[calc(100dvh-2rem)] lg:w-64 lg:gap-2 lg:overflow-y-auto lg:p-5">
@@ -41,6 +50,7 @@ export default async function EditorLayout({ children }: { children: ReactNode }
               { href: "/lessons", label: "Reading Library", icon: "book" },
               { label: "Listening Studio", icon: "headphones" },
               { href: "/words", label: "Lexical Studio", icon: "layers" },
+              { href: "/dictionary", label: "Quick dictionary", icon: "book" },
               { label: "Question Bank", icon: "question" },
               { label: "Blog", icon: "article" },
               { label: "Media Library", icon: "image" },
@@ -96,6 +106,16 @@ export default async function EditorLayout({ children }: { children: ReactNode }
             />
           </div>
         </header>
+        {credits?.warning ? (
+          <p role="alert" className="rounded-2xl bg-bad-soft px-4 py-3 text-sm text-bad">
+            {credits.paused
+              ? "Quick dictionary voicing is paused: 95% of this month’s ElevenLabs characters are used."
+              : `ElevenLabs: ${Math.round((share ?? 0) * 100)}% of this month’s characters are used; Quick dictionary voicing pauses at 95%.`}{" "}
+            <Link href="/dictionary" className="font-semibold underline underline-offset-2">
+              Open the Quick dictionary
+            </Link>
+          </p>
+        ) : null}
         <main id="main" className="min-w-0 px-1 pb-8">
           {children}
         </main>
