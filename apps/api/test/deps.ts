@@ -6,6 +6,7 @@ import { createRateLimiter } from "../src/modules/rate-limit";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { wordAudioLookup } from "../src/modules/dictionary/service";
 import { publishedTrackLookup } from "../src/modules/media/published";
 import { createLocalStorage } from "../src/modules/media/storage";
 import { createDownloads } from "../src/modules/downloads/handler";
@@ -23,6 +24,7 @@ export function testDeps(overrides: Partial<ApiDependencies> & { db: Database })
     publicBaseUrl: "http://media.test",
     secret: "test-media-signing-secret-0123456789",
     publishedTrack: publishedTrackLookup(overrides.db),
+    wordAudio: wordAudioLookup(overrides.db),
   });
   return {
     log,

@@ -1,0 +1,104 @@
+# --- The Quick dictionary (ADR 0014): one dictionary for the whole site, grown lesson by lesson.
+
+"A word of a published lesson that has a card: where it is (code points into its block) and its entry."
+type LessonWord {
+  blockId: String!
+  start: Int!
+  end: Int!
+  entryId: ID!
+  "How the written form relates to the entry (\"past tense of\"), or null for the base form."
+  form: String
+}
+
+extend type ReadingResource {
+  "The lesson's words with Quick dictionary cards."
+  words: [LessonWord!]!
+}
+
+type DictionaryTranslation {
+  language: String!
+  text: String!
+  "WIKTIONARY, AI (shown as a machine translation) or EDITOR."
+  source: String!
+}
+
+"A Quick dictionary card's entry."
+type DictionaryCard {
+  id: ID!
+  "The base form (\"disrupt\")."
+  word: String!
+  "noun, verb, adj or adv."
+  pos: String!
+  ipaUk: String
+  ipaUs: String
+  definition: String
+  translations: [DictionaryTranslation!]!
+  "Lasting links to the word said in the site's UK and US voices, once voiced."
+  audioUk: String
+  audioUs: String
+}
+
+"For admins: the Quick dictionary's size, what's waiting, the voices and the ElevenLabs credit check."
+type DictionaryOverview {
+  entries: Int!
+  waitingVoices: Int!
+  failedVoices: Int!
+  machineTranslations: Int!
+  withoutVietnamese: Int!
+  "Published lessons whose words aren't in the dictionary yet (published before it existed)."
+  lessonsWithoutWords: Int!
+  voiceUk: String
+  voiceUs: String
+  "Voicing stopped at 95% of the month's characters."
+  paused: Boolean!
+  charactersUsed: Int
+  charactersLimit: Int
+  usageCheckedAt: DateTime
+  "80% of the month's characters used, or paused: show a warning."
+  warning: Boolean!
+}
+
+"For admins: an entry, with what's behind its card."
+type DictionaryEntry {
+  id: ID!
+  word: String!
+  pos: String!
+  ipaUk: String
+  ipaUs: String
+  definition: String
+  translations: [DictionaryTranslation!]!
+  audioUk: String
+  audioUs: String
+  "Why voicing failed, if it did."
+  audioError: String
+}
+
+input DictionaryEntryInput {
+  ipaUk: String
+  ipaUs: String
+  definition: String
+  "Saved as the editor's own translation (no longer a machine one); empty removes it."
+  vietnamese: String
+}
+
+extend type Query {
+  "A card's entry (public: any word a lesson uses)."
+  dictionaryEntry(id: ID!): DictionaryCard
+  "Editors: the Quick dictionary at a glance."
+  dictionaryOverview(siteId: ID!): DictionaryOverview!
+  "Editors: entries whose word starts with `search` (the newest when empty), at most `first` (100)."
+  dictionaryEntries(siteId: ID!, search: String = "", first: Int = 50): [DictionaryEntry!]!
+}
+
+extend type Mutation {
+  "Editors: correct an entry (every lesson using the word shows the change)."
+  updateDictionaryEntry(siteId: ID!, id: ID!, input: DictionaryEntryInput!): DictionaryEntry!
+  "Editors: voice words again in the current voices; `all` voices every word again (uses credits)."
+  revoiceDictionaryEntries(siteId: ID!, ids: [ID!], all: Boolean = false): Int!
+  "Editors: the UK and US voices words are said in."
+  setDictionaryVoices(siteId: ID!, voiceUk: String!, voiceUs: String!): Boolean!
+  "Editors: resume voicing after the credit stop (credits are checked again first)."
+  resumeDictionaryVoicing(siteId: ID!): Boolean!
+  "Editors: add the words of published lessons that have none yet (voicing them uses credits). Returns how many lessons."
+  addDictionaryWordsFromPublished(siteId: ID!): Int!
+}

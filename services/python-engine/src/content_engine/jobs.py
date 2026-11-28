@@ -9,6 +9,8 @@ from urllib.parse import urlsplit, urlunsplit
 import httpx
 from pydantic import BaseModel, Field, ValidationError
 
+from .dictionary.translate import fake_word_translations, translate_words
+from .dictionary.words import lesson_words
 from .graphql_client import GraphQLResponseError, GraphQLTransportError
 from .questions.draft import draft_questions
 from .translations.translate import fake_translate, translate
@@ -27,7 +29,15 @@ FAIL = """mutation Fail($job: ID!, $token: String!, $error: String!, $retryable:
 
 RENEW = """mutation Renew($job: ID!, $token: String!) { renewJobLease(jobId: $job, claimToken: $token) }"""
 
-JOB_TYPES = ["tts.generate", "vocab.suggest", "questions.suggest", "translations.translate"]
+JOB_TYPES = [
+    "tts.generate",
+    "vocab.suggest",
+    "questions.suggest",
+    "translations.translate",
+    "dictionary.words",
+    "dictionary.translate",
+    "dictionary.voice",
+]
 
 
 class Executor(Protocol):
@@ -105,6 +115,47 @@ class TranslatePayload(BaseModel):
     paragraphs: list[Paragraph] = Field(max_length=500)
 
 
+class TextBlock(BaseModel):
+    blockId: str = Field(min_length=1, max_length=200)
+    text: str = Field(max_length=100_000)
+
+
+class DictionaryWordsPayload(BaseModel):
+    """A published lesson's text, to find its words (ADR 0014)."""
+
+    revisionId: str
+    blocks: list[TextBlock] = Field(max_length=2000)
+
+
+class DictionaryWord(BaseModel):
+    entryId: str
+    word: str = Field(min_length=1, max_length=100)
+    pos: str = Field(max_length=20)
+    definition: str | None = Field(default=None, max_length=1000)
+
+
+class DictionaryTranslatePayload(BaseModel):
+    """Dictionary words without Vietnamese, for the local language model to draft."""
+
+    language: Literal["vi"]
+    items: list[DictionaryWord] = Field(max_length=200)
+
+
+class DictionaryVoice(BaseModel):
+    entryId: str
+    word: str = Field(min_length=1, max_length=100)
+    accent: Literal["uk", "us"]
+    voiceId: str = Field(min_length=1, max_length=100)
+
+
+class DictionaryVoicePayload(BaseModel):
+    """Words to say, each in one voice; voicing stops at `stopAt` of the month's characters."""
+
+    modelId: str = Field(min_length=1, max_length=100)
+    stopAt: float = Field(gt=0, le=1)
+    items: list[DictionaryVoice] = Field(max_length=200)
+
+
 class Claimed(BaseModel):
     id: str
     type: str
@@ -149,6 +200,12 @@ class JobRunner:
                 self._translate(job)
             elif job.type == "tts.generate":
                 self._tts(job)
+            elif job.type == "dictionary.words":
+                self._dictionary_words(job)
+            elif job.type == "dictionary.translate":
+                self._dictionary_translate(job)
+            elif job.type == "dictionary.voice":
+                self._dictionary_voice(job)
             else:
                 raise ProviderError(f"unknown job type {job.type}", retryable=False)
             self._log.info("job done", extra=log)
@@ -205,6 +262,79 @@ class JobRunner:
         result = translate(paragraphs, payload.locale, self._model, self._log, keep_alive=renew)
         self._client.execute(COMPLETE, {"job": job.id, "token": job.claimToken, "result": result})
 
+    def _dictionary_words(self, job: Claimed) -> None:
+        payload = DictionaryWordsPayload.model_validate(job.payload)
+        result = {"words": lesson_words([b.model_dump() for b in payload.blocks])}
+        self._client.execute(COMPLETE, {"job": job.id, "token": job.claimToken, "result": result})
+
+    def _dictionary_translate(self, job: Claimed) -> None:
+        payload = DictionaryTranslatePayload.model_validate(job.payload)
+        items = [i.model_dump() for i in payload.items]
+
+        def renew() -> None:
+            self._client.execute(RENEW, {"job": job.id, "token": job.claimToken})
+
+        if self._fake_translations:
+            result = fake_word_translations(items)
+        else:
+            result = translate_words(items, self._model, self._log, keep_alive=renew)
+        self._client.execute(COMPLETE, {"job": job.id, "token": job.claimToken, "result": result})
+
+    def _dictionary_voice(self, job: Claimed) -> None:
+        """
+        Each word in its voice, one file each. Credits are checked first and counted as words are said: voicing
+        stops before `stopAt` of the month's characters, and the API pauses until it's resumed.
+        """
+        payload = DictionaryVoicePayload.model_validate(job.payload)
+        usage = self._provider.usage()
+        used = usage[0] if usage else 0
+        files: list[dict[str, object]] = []
+        failed: list[dict[str, str]] = []
+        paused = False
+        for n, item in enumerate(payload.items):
+            if usage and usage[1] > 0 and (used + len(item.word)) / usage[1] >= payload.stopAt:
+                paused = True
+                break
+            if n and n % 10 == 0:
+                self._client.execute(RENEW, {"job": job.id, "token": job.claimToken})
+            try:
+                speech = self._provider.synthesize(item.word, item.voiceId, payload.modelId)
+            except ProviderError as error:
+                if error.retryable:
+                    if not files:
+                        raise
+                    break  # keep what's done; the next batch carries on
+                failed.append({"entryId": item.entryId, "error": str(error)[:300]})
+                continue
+            used += len(item.word)
+            object_key = self._upload(job, speech.audio, speech.mime_type)
+            files.append(
+                {
+                    "entryId": item.entryId,
+                    "accent": item.accent,
+                    "objectKey": object_key,
+                    "mimeType": speech.mime_type,
+                    "bytes": len(speech.audio),
+                    "checksumSha256": hashlib.sha256(speech.audio).hexdigest(),
+                    "durationMs": max(1, min(speech.duration_ms, 60_000)),
+                }
+            )
+        result = {
+            "usage": {"used": used, "limit": usage[1]} if usage else None,
+            "paused": paused,
+            "files": files,
+            "failed": failed,
+        }
+        self._client.execute(COMPLETE, {"job": job.id, "token": job.claimToken, "result": result})
+
+    def _upload(self, job: Claimed, audio: bytes, mime_type: str) -> str:
+        """Puts a file where the API says; returns its object key."""
+        upload = self._client.execute(UPLOAD, {"job": job.id, "token": job.claimToken, "type": mime_type})
+        target = upload["createJobUpload"]
+        res = self._http.put(self._upload_url(target["uploadUrl"]), content=audio, headers={"content-type": mime_type})
+        res.raise_for_status()
+        return str(target["objectKey"])
+
     def _tts(self, job: Claimed) -> None:
         if job.payload.get("mode") == "conversation":
             self._conversation(job, ConversationPayload.model_validate(job.payload))
@@ -235,12 +365,9 @@ class JobRunner:
         model_id: str | None,
         timings: list[WordTiming],
     ) -> None:
-        upload = self._client.execute(UPLOAD, {"job": job.id, "token": job.claimToken, "type": mime_type})
-        target = upload["createJobUpload"]
-        res = self._http.put(self._upload_url(target["uploadUrl"]), content=audio, headers={"content-type": mime_type})
-        res.raise_for_status()
+        object_key = self._upload(job, audio, mime_type)
         result = {
-            "objectKey": target["objectKey"],
+            "objectKey": object_key,
             "mimeType": mime_type,
             "bytes": len(audio),
             "checksumSha256": hashlib.sha256(audio).hexdigest(),

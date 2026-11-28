@@ -1,5 +1,21 @@
 import { sql } from "drizzle-orm";
-import { check, index, jsonb, pgTable, primaryKey, text } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  check,
+  foreignKey,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from "drizzle-orm/pg-core";
+import { createdAt, id, updatedAt } from "./common";
+import { mediaAssets, resourceRevisions } from "./content";
+import { sites } from "./identity";
 
 /**
  * The Quick dictionary's reference data (ADR 0014): one row per English word and part of speech, imported from
@@ -26,3 +42,87 @@ export const dictionaryReference = pgTable(
     check("dictionary_reference_word", sql`length(${t.word}) between 1 and 100`),
   ]
 );
+
+/** Where a translation on a card comes from: Wiktionary, the local AI (shown as a machine translation), an editor. */
+export type DictionaryTranslation = { text: string; source: "wiktionary" | "ai" | "editor" };
+
+/**
+ * The site's Quick dictionary (ADR 0014): one entry per base word and part of speech, made from the reference data
+ * the first time a published lesson uses it, then reused by every lesson. Each entry is voiced once, in a UK and a
+ * US voice. Editors may correct an entry; the change shows in every lesson.
+ */
+export const dictionaryEntries = pgTable(
+  "dictionary_entries",
+  {
+    id: id(),
+    siteId: uuid()
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    /** The base form ("disrupt"). */
+    word: text().notNull(),
+    pos: text().notNull(),
+    ipaUk: text(),
+    ipaUs: text(),
+    definition: text(),
+    translations: jsonb().$type<Record<string, DictionaryTranslation>>().notNull().default({}),
+    audioUkAssetId: uuid().references(() => mediaAssets.id, { onDelete: "set null" }),
+    audioUsAssetId: uuid().references(() => mediaAssets.id, { onDelete: "set null" }),
+    /** Why a word couldn't be voiced (it isn't tried again until an editor asks). */
+    audioError: text(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("dictionary_entries_word").on(t.siteId, t.word, t.pos),
+    index("dictionary_entries_site_word").on(t.siteId, t.word),
+    check("dictionary_entries_word_length", sql`length(${t.word}) between 1 and 100`),
+  ]
+);
+
+/**
+ * The words of a published lesson that have a Quick dictionary card: where each is in the text (code points into its
+ * block), and how the written form relates to its entry ("past tense of"). Made by the worker when a lesson is
+ * published.
+ */
+export const revisionWords = pgTable(
+  "revision_words",
+  {
+    revisionId: uuid().notNull(),
+    siteId: uuid().notNull(),
+    blockId: text().notNull(),
+    start: integer().notNull(),
+    end: integer().notNull(),
+    entryId: uuid()
+      .notNull()
+      .references(() => dictionaryEntries.id, { onDelete: "cascade" }),
+    /** "past tense of", "plural of"…, or null when the word is written in its base form. */
+    form: text(),
+  },
+  (t) => [
+    primaryKey({ name: "revision_words_pk", columns: [t.revisionId, t.blockId, t.start] }),
+    foreignKey({
+      name: "revision_words_revision_fk",
+      columns: [t.revisionId, t.siteId],
+      foreignColumns: [resourceRevisions.id, resourceRevisions.siteId],
+    }).onDelete("cascade"),
+    index("revision_words_entry").on(t.entryId),
+    check("revision_words_span", sql`${t.start} >= 0 and ${t.end} > ${t.start}`),
+  ]
+);
+
+/**
+ * A site's Quick dictionary settings: the voices words are said in, and the ElevenLabs credit check. Voicing pauses
+ * at 95% of the month's characters (a warning shows from 80%) until it's resumed or the month's allowance renews.
+ */
+export const dictionarySettings = pgTable("dictionary_settings", {
+  siteId: uuid()
+    .primaryKey()
+    .references(() => sites.id, { onDelete: "cascade" }),
+  voiceUk: text(),
+  voiceUs: text(),
+  paused: boolean().notNull().default(false),
+  charactersUsed: integer(),
+  charactersLimit: integer(),
+  usageCheckedAt: timestamp({ withTimezone: true }),
+  updatedAt: updatedAt(),
+});

@@ -5,6 +5,7 @@ import { identityResolvers } from "./identity";
 import { lexiconResolvers } from "./lexicon";
 import { resourceResolvers } from "./resources";
 import { audioResolvers } from "./audio";
+import { dictionaryResolvers } from "./dictionary";
 import { DateTime, ExercisePayload, JobPayload, RichText } from "./scalars";
 
 /** Merges each domain's resolvers (AGENTS.md §16: one module per domain). */
@@ -25,7 +26,8 @@ export const resolvers: Resolvers = {
     resourceResolvers,
     lexiconResolvers,
     assessmentResolvers,
-    audioResolvers
+    audioResolvers,
+    dictionaryResolvers
   ),
   DateTime,
   RichText,

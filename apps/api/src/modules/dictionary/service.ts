@@ -1,0 +1,620 @@
+import { schema, type Database } from "@english/database";
+import { and, asc, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
+import { z } from "zod";
+import { invalid, notFound } from "../../errors";
+import { audit } from "../audit";
+import { enqueue, markSucceeded, type JobRow } from "../jobs/service";
+import { isLooking } from "../lexicon/suggestions";
+import { blockTexts, type RichTextDocument } from "../rich-text";
+import type { VoiceCatalog } from "../tts/voices";
+
+type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
+type Db = Tx | Database;
+const { dictionaryEntries: entries, dictionaryReference: reference, dictionarySettings: settings } = schema;
+const { revisionWords: words, mediaAssets: assets } = schema;
+type Entry = typeof entries.$inferSelect;
+
+/**
+ * The Quick dictionary (ADR 0014): one dictionary for the whole site, grown lesson by lesson.
+ *
+ * When a lesson is published, the worker finds its words (base form, part of speech in the sentence, and how the
+ * written form relates to it); each new base word becomes an entry, made from the reference data (Wiktionary).
+ * Missing Vietnamese is drafted by the local AI (shown as a machine translation). Each entry is voiced once in a UK
+ * and a US voice (ElevenLabs); a word already in the dictionary is reused, never voiced again. Voicing stops at
+ * 95% of the month's characters (a warning shows from 80%).
+ */
+export const WORDS_JOB = "dictionary.words";
+export const TRANSLATE_WORDS_JOB = "dictionary.translate";
+export const VOICE_WORDS_JOB = "dictionary.voice";
+export const VOICE_MODEL = "eleven_multilingual_v2";
+export const USAGE_WARN = 0.8;
+export const USAGE_STOP = 0.95;
+const TRANSLATE_BATCH = 40;
+const VOICE_BATCH = 25; // entries, so up to 50 files
+const RECHECK_HOURS = 24;
+const POS = ["noun", "verb", "adj", "adv"] as const;
+const POS_ORDER: readonly string[] = [...POS, "prep", "conj", "pron", "det", "intj", "num", "particle"];
+
+const wordsKey = (revisionId: string) => `dictionary-words:${revisionId}`;
+const translateKey = (siteId: string) => `dictionary-translate:${siteId}:`;
+const voiceKey = (siteId: string) => `dictionary-voice:${siteId}:`;
+
+/** Asks the worker for a published lesson's words (from publishing, or "add words from published lessons"). */
+export async function queueLessonWords(
+  tx: Tx,
+  revision: { id: string; siteId: string; richText: unknown },
+  actorUserId: string | null
+) {
+  const blocks = [...blockTexts(revision.richText as RichTextDocument)]
+    .filter(([, text]) => /\p{L}/u.test(text))
+    .map(([blockId, text]) => ({ blockId, text }));
+  if (!blocks.length) return null;
+  return enqueue(tx, {
+    siteId: revision.siteId,
+    type: WORDS_JOB,
+    idempotencyKey: wordsKey(revision.id),
+    createdBy: actorUserId,
+    maxAttempts: 3,
+    payload: { revisionId: revision.id, blocks },
+  });
+}
+
+const wordsResult = z.strictObject({
+  words: z
+    .array(
+      z.strictObject({
+        blockId: z.string().min(1).max(200),
+        start: z.number().int().min(0),
+        end: z.number().int().min(1),
+        surface: z.string().min(1).max(100),
+        lemma: z.string().min(1).max(100),
+        pos: z.enum(POS),
+        form: z.string().max(60).nullable(),
+      })
+    )
+    .max(20_000),
+});
+
+type Reference = typeof reference.$inferSelect;
+const fromReference = (r: Reference): Omit<typeof entries.$inferInsert, "siteId"> => ({
+  word: r.word,
+  pos: r.pos,
+  ipaUk: r.ipaUk,
+  ipaUs: r.ipaUs,
+  definition: r.definition,
+  translations: Object.fromEntries(
+    Object.entries(r.translations).map(([lang, list]) => [
+      lang,
+      { text: list.join(", "), source: "wiktionary" as const },
+    ])
+  ),
+});
+
+/**
+ * The worker's words: each is matched to the reference data by its base form and part of speech (or another part of
+ * speech of the same word, or the word as written when the base form isn't a word: "specie", "instal"). New base
+ * words become entries; the lesson's word map is saved; then translating and voicing go on in the background.
+ */
+export async function completeWordsJob(tx: Tx, job: JobRow, raw: unknown) {
+  const parsed = wordsResult.safeParse(raw);
+  if (!parsed.success) throw invalid("The job's result isn't valid");
+  const { revisionId } = job.payloadJson as { revisionId: string };
+  const [revision] = await tx
+    .select({ id: schema.resourceRevisions.id, status: schema.resourceRevisions.status })
+    .from(schema.resourceRevisions)
+    .where(eq(schema.resourceRevisions.id, revisionId));
+  if (!revision || revision.status !== "PUBLISHED") {
+    await markSucceeded(tx, job, { stale: true });
+    return true;
+  }
+  const found = parsed.data.words.filter((w) => w.end > w.start);
+  const candidates = [...new Set(found.flatMap((w) => [w.lemma.toLowerCase(), w.surface.toLowerCase()]))];
+  const refs = candidates.length ? await tx.select().from(reference).where(inArray(reference.word, candidates)) : [];
+  const exact = new Map(refs.map((r) => [`${r.word}|${r.pos}`, r]));
+  const anyPos = new Map<string, Reference>();
+  for (const r of [...refs].sort((a, b) => POS_ORDER.indexOf(a.pos) - POS_ORDER.indexOf(b.pos))) {
+    if (!anyPos.has(r.word)) anyPos.set(r.word, r);
+  }
+  const lookup = (word: string, pos: string) => exact.get(`${word}|${pos}`) ?? anyPos.get(word);
+  const matched = found.flatMap((w) => {
+    const lemma = w.lemma.toLowerCase();
+    const surface = w.surface.toLowerCase();
+    const byLemma = lookup(lemma, w.pos);
+    if (byLemma) return [{ ...w, ref: byLemma, form: surface === byLemma.word ? null : w.form }];
+    const bySurface = lookup(surface, w.pos);
+    return bySurface ? [{ ...w, ref: bySurface, form: null }] : [];
+  });
+
+  const siteId = job.siteId;
+  const wanted = [...new Map(matched.map((m) => [`${m.ref.word}|${m.ref.pos}`, m.ref])).values()];
+  let added = 0;
+  for (let i = 0; i < wanted.length; i += 500) {
+    const made = await tx
+      .insert(entries)
+      .values(wanted.slice(i, i + 500).map((r) => ({ siteId, ...fromReference(r) })))
+      .onConflictDoNothing()
+      .returning({ id: entries.id });
+    added += made.length;
+  }
+  const ids = new Map(
+    (
+      await tx
+        .select({ id: entries.id, word: entries.word, pos: entries.pos })
+        .from(entries)
+        .where(
+          and(
+            eq(entries.siteId, siteId),
+            inArray(
+              entries.word,
+              wanted.map((r) => r.word)
+            )
+          )
+        )
+    ).map((e) => [`${e.word}|${e.pos}`, e.id])
+  );
+  await tx.delete(words).where(eq(words.revisionId, revisionId));
+  const rows = matched.flatMap((m) => {
+    const entryId = ids.get(`${m.ref.word}|${m.ref.pos}`);
+    return entryId
+      ? [{ revisionId, siteId, blockId: m.blockId, start: m.start, end: m.end, entryId, form: m.form }]
+      : [];
+  });
+  for (let i = 0; i < rows.length; i += 1000) {
+    await tx
+      .insert(words)
+      .values(rows.slice(i, i + 1000))
+      .onConflictDoNothing();
+  }
+  await queueTranslations(tx, siteId);
+  await queueVoicing(tx, siteId);
+  await markSucceeded(tx, job, { words: rows.length, added });
+  return true;
+}
+
+/** Entries without Vietnamese, for the local AI to draft (one batch at a time; the next follows when it's done). */
+export async function queueTranslations(tx: Tx, siteId: string) {
+  if (await isLooking(tx, siteId, translateKey(siteId))) return null;
+  const missing = await tx
+    .select({ id: entries.id, word: entries.word, pos: entries.pos, definition: entries.definition })
+    .from(entries)
+    .where(and(eq(entries.siteId, siteId), sql`not jsonb_exists(${entries.translations}, 'vi')`))
+    .orderBy(asc(entries.createdAt), asc(entries.word))
+    .limit(TRANSLATE_BATCH);
+  if (!missing.length) return null;
+  return enqueue(tx, {
+    siteId,
+    type: TRANSLATE_WORDS_JOB,
+    idempotencyKey: `${translateKey(siteId)}${Date.now()}`,
+    createdBy: null,
+    maxAttempts: 2,
+    payload: {
+      language: "vi",
+      items: missing.map((m) => ({ entryId: m.id, word: m.word, pos: m.pos, definition: m.definition })),
+    },
+  });
+}
+
+const translateResult = z.strictObject({
+  ai: z.boolean(),
+  items: z.array(z.strictObject({ entryId: z.string(), text: z.string() })).max(500),
+});
+
+/** The local AI's Vietnamese drafts: saved where there's still none (an editor's or Wiktionary's always wins). */
+export async function completeTranslateWordsJob(tx: Tx, job: JobRow, raw: unknown) {
+  const parsed = translateResult.safeParse(raw);
+  if (!parsed.success) throw invalid("The job's result isn't valid");
+  const asked = new Set((job.payloadJson as { items: { entryId: string }[] }).items.map((i) => i.entryId));
+  let saved = 0;
+  for (const item of parsed.data.items) {
+    const text = item.text.replace(/\s+/g, " ").trim().slice(0, 200);
+    if (!asked.has(item.entryId) || !text) continue;
+    const done = await tx
+      .update(entries)
+      .set({ translations: sql`${entries.translations} || ${JSON.stringify({ vi: { text, source: "ai" } })}::jsonb` })
+      .where(
+        and(
+          eq(entries.id, item.entryId),
+          eq(entries.siteId, job.siteId),
+          sql`not jsonb_exists(${entries.translations}, 'vi')`
+        )
+      )
+      .returning({ id: entries.id });
+    saved += done.length;
+  }
+  await markSucceeded(tx, job, { saved, ai: parsed.data.ai });
+  // The next batch, while the model answers (a word it can't translate stops the chain once it's alone).
+  if (parsed.data.ai && saved > 0) await queueTranslations(tx, job.siteId);
+  return true;
+}
+
+/** The site's settings row (made with no voices). */
+export async function settingsFor(db: Db, siteId: string) {
+  const [row] = await db.select().from(settings).where(eq(settings.siteId, siteId));
+  if (row) return row;
+  const [made] = await db.insert(settings).values({ siteId }).onConflictDoNothing().returning();
+  if (made) return made;
+  const [again] = await db.select().from(settings).where(eq(settings.siteId, siteId));
+  if (!again) throw notFound("Dictionary settings");
+  return again;
+}
+
+/** Gives the site a UK and a US voice for words, the first of each in the catalog, when it has none yet. */
+export async function ensureVoices(db: Database, siteId: string, catalog: VoiceCatalog) {
+  const current = await settingsFor(db, siteId);
+  if (current.voiceUk && current.voiceUs) return current;
+  const voices = await catalog.voices().catch(() => []);
+  const uk = current.voiceUk ?? voices.find((v) => v.accent === "uk")?.id ?? null;
+  const us = current.voiceUs ?? voices.find((v) => v.accent === "us")?.id ?? null;
+  const [row] = await db
+    .update(settings)
+    .set({ voiceUk: uk, voiceUs: us })
+    .where(eq(settings.siteId, siteId))
+    .returning();
+  return row ?? current;
+}
+
+/** Whether voicing waits: paused at the credit limit, until resumed or a day has passed (to check again). */
+const waiting = (s: typeof settings.$inferSelect) =>
+  s.paused && s.usageCheckedAt !== null && Date.now() - s.usageCheckedAt.getTime() < RECHECK_HOURS * 3_600_000;
+
+/** Entries still without a UK or US voice, for the worker (one batch at a time; the next follows). */
+export async function queueVoicing(tx: Tx, siteId: string) {
+  const s = await settingsFor(tx, siteId);
+  if (!s.voiceUk || !s.voiceUs || waiting(s)) return null;
+  if (await isLooking(tx, siteId, voiceKey(siteId))) return null;
+  const todo = await tx
+    .select({
+      id: entries.id,
+      word: entries.word,
+      uk: entries.audioUkAssetId,
+      us: entries.audioUsAssetId,
+    })
+    .from(entries)
+    .where(
+      and(
+        eq(entries.siteId, siteId),
+        isNull(entries.audioError),
+        or(isNull(entries.audioUkAssetId), isNull(entries.audioUsAssetId))
+      )
+    )
+    .orderBy(asc(entries.createdAt), asc(entries.word))
+    .limit(VOICE_BATCH);
+  if (!todo.length) return null;
+  const items = todo.flatMap((e) => [
+    ...(e.uk ? [] : [{ entryId: e.id, word: e.word, accent: "uk", voiceId: s.voiceUk }]),
+    ...(e.us ? [] : [{ entryId: e.id, word: e.word, accent: "us", voiceId: s.voiceUs }]),
+  ]);
+  return enqueue(tx, {
+    siteId,
+    type: VOICE_WORDS_JOB,
+    idempotencyKey: `${voiceKey(siteId)}${Date.now()}`,
+    createdBy: null,
+    maxAttempts: 3,
+    payload: { modelId: VOICE_MODEL, stopAt: USAGE_STOP, items },
+  });
+}
+
+const voiceResult = z.strictObject({
+  usage: z.strictObject({ used: z.number().int().min(0), limit: z.number().int().min(0) }).nullable(),
+  paused: z.boolean(),
+  files: z
+    .array(
+      z.strictObject({
+        entryId: z.string(),
+        accent: z.enum(["uk", "us"]),
+        objectKey: z.string().max(300),
+        mimeType: z.enum(["audio/mpeg", "audio/wav"]),
+        bytes: z.number().int().min(1).max(5_000_000),
+        checksumSha256: z.string().regex(/^[0-9a-f]{64}$/),
+        durationMs: z.number().int().min(1).max(60_000),
+      })
+    )
+    .max(200),
+  failed: z.array(z.strictObject({ entryId: z.string(), error: z.string().max(300) })).max(200),
+});
+
+/** The worker's word files (registered and set on their entries), and the credit check that came with them. */
+export async function completeVoiceJob(tx: Tx, job: JobRow, raw: unknown) {
+  const parsed = voiceResult.safeParse(raw);
+  if (!parsed.success) throw invalid("The job's result isn't valid");
+  const r = parsed.data;
+  const asked = new Set(
+    (job.payloadJson as { items: { entryId: string; accent: string }[] }).items.map((i) => `${i.entryId}|${i.accent}`)
+  );
+  for (const f of r.files) {
+    if (!asked.has(`${f.entryId}|${f.accent}`) || !f.objectKey.startsWith(`${job.siteId}/words/`)) {
+      throw invalid("A file isn't this job's");
+    }
+    const [asset] = await tx
+      .insert(assets)
+      .values({
+        siteId: job.siteId,
+        objectKey: f.objectKey,
+        mimeType: f.mimeType,
+        checksumSha256: f.checksumSha256,
+        bytes: f.bytes,
+        durationMs: f.durationMs,
+        status: "READY",
+        source: "tts",
+      })
+      .returning({ id: assets.id });
+    if (!asset) throw invalid("The file couldn't be registered");
+    await tx
+      .update(entries)
+      .set(f.accent === "uk" ? { audioUkAssetId: asset.id } : { audioUsAssetId: asset.id })
+      .where(and(eq(entries.id, f.entryId), eq(entries.siteId, job.siteId)));
+  }
+  for (const f of r.failed) {
+    if (![...asked].some((a) => a.startsWith(`${f.entryId}|`))) continue;
+    await tx
+      .update(entries)
+      .set({ audioError: f.error })
+      .where(and(eq(entries.id, f.entryId), eq(entries.siteId, job.siteId)));
+  }
+  const atLimit = r.paused || (r.usage !== null && r.usage.limit > 0 && r.usage.used / r.usage.limit >= USAGE_STOP);
+  await settingsFor(tx, job.siteId);
+  await tx
+    .update(settings)
+    .set({
+      paused: atLimit,
+      ...(r.usage ? { charactersUsed: r.usage.used, charactersLimit: r.usage.limit } : {}),
+      usageCheckedAt: new Date(),
+    })
+    .where(eq(settings.siteId, job.siteId));
+  await markSucceeded(tx, job, { files: r.files.length, failed: r.failed.length, paused: atLimit });
+  if (!atLimit && r.files.length) await queueVoicing(tx, job.siteId);
+  return true;
+}
+
+// --- What learners see.
+
+/** A published lesson's words with cards: where each is, its entry, and how its form relates to it. */
+export async function lessonWords(db: Db, revisionId: string) {
+  return db
+    .select({ blockId: words.blockId, start: words.start, end: words.end, entryId: words.entryId, form: words.form })
+    .from(words)
+    .where(eq(words.revisionId, revisionId))
+    .orderBy(asc(words.blockId), asc(words.start));
+}
+
+/** One entry, for a card (any entry of the site: they're public once a lesson uses them). */
+export async function entryById(db: Db, siteId: string, id: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const [row] = await db
+    .select()
+    .from(entries)
+    .where(and(eq(entries.id, id), eq(entries.siteId, siteId)));
+  return row ?? null;
+}
+
+/** The asset file of an entry's audio, for its lasting link. */
+export async function audioKeys(db: Db, entry: Entry) {
+  const ids = [entry.audioUkAssetId, entry.audioUsAssetId].filter((x): x is string => Boolean(x));
+  const rows = ids.length
+    ? await db.select({ id: assets.id, key: assets.objectKey }).from(assets).where(inArray(assets.id, ids))
+    : [];
+  const key = (id: string | null) => rows.find((r) => r.id === id)?.key ?? null;
+  return { uk: key(entry.audioUkAssetId), us: key(entry.audioUsAssetId) };
+}
+
+/** The file behind a word's lasting audio link: only while an entry uses it. */
+export function wordAudioLookup(db: Database) {
+  return async (assetId: string) => {
+    const [row] = await db
+      .select({ key: assets.objectKey })
+      .from(assets)
+      .innerJoin(entries, or(eq(entries.audioUkAssetId, assets.id), eq(entries.audioUsAssetId, assets.id)))
+      .where(eq(assets.id, assetId))
+      .limit(1);
+    return row?.key ?? null;
+  };
+}
+
+// --- The admin page.
+
+/** The admin page's summary: size, what's waiting, the voices and the credit check. */
+export async function overview(db: Database, siteId: string) {
+  const s = await settingsFor(db, siteId);
+  const [counts] = await db
+    .select({
+      entries: sql<number>`count(*)::int`,
+      waitingVoices: sql<number>`count(*) filter (where (${entries.audioUkAssetId} is null or ${entries.audioUsAssetId} is null) and ${entries.audioError} is null)::int`,
+      failedVoices: sql<number>`count(*) filter (where ${entries.audioError} is not null)::int`,
+      machineTranslations: sql<number>`count(*) filter (where ${entries.translations}->'vi'->>'source' = 'ai')::int`,
+      withoutVietnamese: sql<number>`count(*) filter (where not jsonb_exists(${entries.translations}, 'vi'))::int`,
+    })
+    .from(entries)
+    .where(eq(entries.siteId, siteId));
+  const [lessons] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(schema.resourceLocalizations)
+    .innerJoin(schema.resources, eq(schema.resources.id, schema.resourceLocalizations.resourceId))
+    .where(
+      and(
+        eq(schema.resourceLocalizations.siteId, siteId),
+        isNull(schema.resources.archivedAt),
+        sql`${schema.resourceLocalizations.publishedRevisionId} is not null`,
+        sql`not exists (select 1 from jobs j where j.site_id = ${schema.resourceLocalizations.siteId} and j.idempotency_key = 'dictionary-words:' || ${schema.resourceLocalizations.publishedRevisionId})`
+      )
+    );
+  const share = s.charactersLimit ? (s.charactersUsed ?? 0) / s.charactersLimit : null;
+  return {
+    ...(counts ?? { entries: 0, waitingVoices: 0, failedVoices: 0, machineTranslations: 0, withoutVietnamese: 0 }),
+    lessonsWithoutWords: lessons?.n ?? 0,
+    voiceUk: s.voiceUk,
+    voiceUs: s.voiceUs,
+    paused: s.paused,
+    charactersUsed: s.charactersUsed,
+    charactersLimit: s.charactersLimit,
+    usageCheckedAt: s.usageCheckedAt,
+    warning: s.paused || (share !== null && share >= USAGE_WARN),
+  };
+}
+
+/** Entries for the admin page: matching words first, most recent otherwise. */
+export async function searchEntries(db: Database, siteId: string, search: string, first: number) {
+  const q = search.trim().toLowerCase();
+  return db
+    .select()
+    .from(entries)
+    .where(and(eq(entries.siteId, siteId), q ? ilike(entries.word, `${q.replace(/[%_\\]/g, "")}%`) : undefined))
+    .orderBy(q ? asc(entries.word) : desc(entries.createdAt), asc(entries.word))
+    .limit(Math.min(Math.max(first, 1), 100));
+}
+
+/** Words for every published lesson that has none yet (lessons published before the Quick dictionary). */
+export async function addWordsFromPublished(db: Database, actorUserId: string | null, siteId: string) {
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .select({ revision: schema.resourceRevisions })
+      .from(schema.resourceLocalizations)
+      .innerJoin(schema.resources, eq(schema.resources.id, schema.resourceLocalizations.resourceId))
+      .innerJoin(
+        schema.resourceRevisions,
+        eq(schema.resourceRevisions.id, schema.resourceLocalizations.publishedRevisionId)
+      )
+      .where(
+        and(
+          eq(schema.resourceLocalizations.siteId, siteId),
+          isNull(schema.resources.archivedAt),
+          sql`not exists (select 1 from jobs j where j.site_id = ${schema.resourceRevisions.siteId} and j.idempotency_key = 'dictionary-words:' || ${schema.resourceRevisions.id})`
+        )
+      );
+    let queued = 0;
+    for (const { revision } of rows) {
+      if (await queueLessonWords(tx, revision, actorUserId)) queued++;
+    }
+    await audit(tx, {
+      siteId,
+      actorUserId,
+      action: "dictionary.lessons_added",
+      entityType: "site",
+      entityId: siteId,
+      data: { lessons: queued },
+    });
+    return queued;
+  });
+}
+
+export type EntryEdit = {
+  ipaUk?: string | null;
+  ipaUs?: string | null;
+  definition?: string | null;
+  vietnamese?: string | null;
+};
+
+/** An editor's correction (any lesson using the word shows it). An edited translation is the editor's own. */
+export async function updateEntry(db: Database, actorUserId: string | null, siteId: string, id: string, e: EntryEdit) {
+  const clean = (s: string | null | undefined, max: number) => {
+    if (s === undefined) return undefined;
+    const t = (s ?? "").replace(/\s+/g, " ").trim();
+    if (t.length > max) throw invalid(`Up to ${max} characters`);
+    return t || null;
+  };
+  return db.transaction(async (tx) => {
+    const entry = await entryById(tx, siteId, id);
+    if (!entry) throw notFound("Dictionary word");
+    const vi = clean(e.vietnamese, 200);
+    const translations = { ...entry.translations };
+    if (vi !== undefined) {
+      if (vi) translations["vi"] = { text: vi, source: "editor" };
+      else delete translations["vi"];
+    }
+    const [row] = await tx
+      .update(entries)
+      .set({
+        ...(e.ipaUk !== undefined ? { ipaUk: clean(e.ipaUk, 100) } : {}),
+        ...(e.ipaUs !== undefined ? { ipaUs: clean(e.ipaUs, 100) } : {}),
+        ...(e.definition !== undefined ? { definition: clean(e.definition, 300) } : {}),
+        translations,
+      })
+      .where(eq(entries.id, id))
+      .returning();
+    if (!row) throw notFound("Dictionary word");
+    await audit(tx, {
+      siteId,
+      actorUserId,
+      action: "dictionary.entry_edited",
+      entityType: "dictionary_entry",
+      entityId: id,
+      data: { word: entry.word },
+    });
+    return row;
+  });
+}
+
+/** Voices words again (the current voices): their old files stay until nothing uses them. */
+export async function revoice(db: Database, actorUserId: string | null, siteId: string, ids: string[] | "all") {
+  return db.transaction(async (tx) => {
+    const where =
+      ids === "all"
+        ? eq(entries.siteId, siteId)
+        : and(
+            eq(entries.siteId, siteId),
+            inArray(entries.id, ids.length ? ids : ["00000000-0000-0000-0000-000000000000"])
+          );
+    const changed = await tx
+      .update(entries)
+      .set({ audioUkAssetId: null, audioUsAssetId: null, audioError: null })
+      .where(where)
+      .returning({ id: entries.id });
+    if (ids !== "all" && changed.length !== new Set(ids).size) throw notFound("Dictionary word");
+    await audit(tx, {
+      siteId,
+      actorUserId,
+      action: "dictionary.revoiced",
+      entityType: "site",
+      entityId: siteId,
+      data: { words: ids === "all" ? "all" : ids },
+    });
+    await queueVoicing(tx, siteId);
+    return changed.length;
+  });
+}
+
+/** Chooses the voices words are said in (new words get them; voicing again uses them too). */
+export async function setVoices(
+  db: Database,
+  catalog: VoiceCatalog,
+  actorUserId: string | null,
+  siteId: string,
+  voiceUk: string,
+  voiceUs: string
+) {
+  const voices = await catalog.voices();
+  const uk = voices.find((v) => v.id === voiceUk);
+  const us = voices.find((v) => v.id === voiceUs);
+  if (!uk || uk.accent !== "uk" || !us || us.accent !== "us") throw invalid("Choose a UK voice and a US voice");
+  return db.transaction(async (tx) => {
+    await settingsFor(tx, siteId);
+    await tx.update(settings).set({ voiceUk, voiceUs }).where(eq(settings.siteId, siteId));
+    await audit(tx, {
+      siteId,
+      actorUserId,
+      action: "dictionary.voices_chosen",
+      entityType: "site",
+      entityId: siteId,
+      data: { voiceUk, voiceUs },
+    });
+    await queueVoicing(tx, siteId);
+    return true;
+  });
+}
+
+/** Resumes voicing after the credit stop (the worker checks the credits again before voicing anything). */
+export async function resumeVoicing(db: Database, actorUserId: string | null, siteId: string) {
+  return db.transaction(async (tx) => {
+    await settingsFor(tx, siteId);
+    await tx.update(settings).set({ paused: false, usageCheckedAt: null }).where(eq(settings.siteId, siteId));
+    await audit(tx, {
+      siteId,
+      actorUserId,
+      action: "dictionary.voicing_resumed",
+      entityType: "site",
+      entityId: siteId,
+      data: {},
+    });
+    await queueVoicing(tx, siteId);
+    return true;
+  });
+}

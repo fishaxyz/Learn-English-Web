@@ -78,6 +78,9 @@ def test_a_permanent_provider_error_fails_the_job_without_retrying() -> None:
     class Refusing:
         name = "refusing"
 
+        def usage(self) -> tuple[int, int] | None:
+            return None
+
         def synthesize(self, text: str, voice_id: str, model_id: str | None = None) -> Speech:
             raise ProviderError("ElevenLabs answered 401", retryable=False)
 

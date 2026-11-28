@@ -51,6 +51,10 @@ class SpeechProvider(Protocol):
 
     def dialogue(self, turns: list[tuple[str, str]], model_id: str) -> Dialogue: ...
 
+    def usage(self) -> tuple[int, int] | None:
+        """Characters used and allowed this month, or None when unknown."""
+        ...
+
 
 def split_alignment(whole: Alignment | None, texts: list[str]) -> list[Alignment | None]:
     """
@@ -119,6 +123,18 @@ class ElevenLabs:
         data: dict[str, object] = res.json()
         return data
 
+    def usage(self) -> tuple[int, int] | None:
+        """This month's characters (used, allowed); None when the key may not read the subscription."""
+        try:
+            res = self._http.get("/v1/user/subscription")
+        except httpx.HTTPError:
+            return None
+        if res.is_error:
+            return None
+        data = res.json()
+        used, limit = data.get("character_count"), data.get("character_limit")
+        return (used, limit) if isinstance(used, int) and isinstance(limit, int) else None
+
     @staticmethod
     def _audio(body: dict[str, object]) -> bytes:
         audio = base64.b64decode(str(body.get("audio_base64") or ""))
@@ -154,6 +170,9 @@ class SilentFake:
 
     name = "fake"
     SECONDS_PER_CHARACTER = 0.06
+
+    def usage(self) -> tuple[int, int] | None:
+        return None
 
     def synthesize(self, text: str, voice_id: str, model_id: str | None = None) -> Speech:
         seconds = max(1.0, len(text) * self.SECONDS_PER_CHARACTER)

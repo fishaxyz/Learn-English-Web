@@ -155,6 +155,76 @@ export type CreateResourceInput = {
   topicSlugs?: InputMaybe<Array<Scalars['String']['input']>>;
 };
 
+/** A Quick dictionary card's entry. */
+export type DictionaryCard = {
+  __typename?: 'DictionaryCard';
+  /** Lasting links to the word said in the site's UK and US voices, once voiced. */
+  audioUk?: Maybe<Scalars['String']['output']>;
+  audioUs?: Maybe<Scalars['String']['output']>;
+  definition?: Maybe<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  ipaUk?: Maybe<Scalars['String']['output']>;
+  ipaUs?: Maybe<Scalars['String']['output']>;
+  /** noun, verb, adj or adv. */
+  pos: Scalars['String']['output'];
+  translations: Array<DictionaryTranslation>;
+  /** The base form ("disrupt"). */
+  word: Scalars['String']['output'];
+};
+
+/** For admins: an entry, with what's behind its card. */
+export type DictionaryEntry = {
+  __typename?: 'DictionaryEntry';
+  /** Why voicing failed, if it did. */
+  audioError?: Maybe<Scalars['String']['output']>;
+  audioUk?: Maybe<Scalars['String']['output']>;
+  audioUs?: Maybe<Scalars['String']['output']>;
+  definition?: Maybe<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  ipaUk?: Maybe<Scalars['String']['output']>;
+  ipaUs?: Maybe<Scalars['String']['output']>;
+  pos: Scalars['String']['output'];
+  translations: Array<DictionaryTranslation>;
+  word: Scalars['String']['output'];
+};
+
+export type DictionaryEntryInput = {
+  definition?: InputMaybe<Scalars['String']['input']>;
+  ipaUk?: InputMaybe<Scalars['String']['input']>;
+  ipaUs?: InputMaybe<Scalars['String']['input']>;
+  /** Saved as the editor's own translation (no longer a machine one); empty removes it. */
+  vietnamese?: InputMaybe<Scalars['String']['input']>;
+};
+
+/** For admins: the Quick dictionary's size, what's waiting, the voices and the ElevenLabs credit check. */
+export type DictionaryOverview = {
+  __typename?: 'DictionaryOverview';
+  charactersLimit?: Maybe<Scalars['Int']['output']>;
+  charactersUsed?: Maybe<Scalars['Int']['output']>;
+  entries: Scalars['Int']['output'];
+  failedVoices: Scalars['Int']['output'];
+  /** Published lessons whose words aren't in the dictionary yet (published before it existed). */
+  lessonsWithoutWords: Scalars['Int']['output'];
+  machineTranslations: Scalars['Int']['output'];
+  /** Voicing stopped at 95% of the month's characters. */
+  paused: Scalars['Boolean']['output'];
+  usageCheckedAt?: Maybe<Scalars['DateTime']['output']>;
+  voiceUk?: Maybe<Scalars['String']['output']>;
+  voiceUs?: Maybe<Scalars['String']['output']>;
+  waitingVoices: Scalars['Int']['output'];
+  /** 80% of the month's characters used, or paused: show a warning. */
+  warning: Scalars['Boolean']['output'];
+  withoutVietnamese: Scalars['Int']['output'];
+};
+
+export type DictionaryTranslation = {
+  __typename?: 'DictionaryTranslation';
+  language: Scalars['String']['output'];
+  /** WIKTIONARY, AI (shown as a machine translation) or EDITOR. */
+  source: Scalars['String']['output'];
+  text: Scalars['String']['output'];
+};
+
 export type DraftTranslations = {
   __typename?: 'DraftTranslations';
   /** vi, fr or de. */
@@ -315,6 +385,17 @@ export type LessonPart =
   | 'SCRIPT'
   | 'VOCABULARY'
   | 'VOICEOVER';
+
+/** A word of a published lesson that has a card: where it is (code points into its block) and its entry. */
+export type LessonWord = {
+  __typename?: 'LessonWord';
+  blockId: Scalars['String']['output'];
+  end: Scalars['Int']['output'];
+  entryId: Scalars['ID']['output'];
+  /** How the written form relates to the entry ("past tense of"), or null for the base form. */
+  form?: Maybe<Scalars['String']['output']>;
+  start: Scalars['Int']['output'];
+};
 
 export type LexicalCollectionResource = Resource & {
   __typename?: 'LexicalCollectionResource';
@@ -596,6 +677,8 @@ export type MultipleChoiceQuestion = Question & {
 
 export type Mutation = {
   __typename?: 'Mutation';
+  /** Editors: add the words of published lessons that have none yet (voicing them uses credits). Returns how many lessons. */
+  addDictionaryWordsFromPublished: Scalars['Int']['output'];
   /**
    * Editors: read a vocabulary sheet into the lesson. `language` is the native language its meanings and translations
    * are written in (vi, fr, de). Items already there are updated and go back to draft.
@@ -640,10 +723,16 @@ export type Mutation = {
   requestConversationVoiceover: Array<AudioTrack>;
   /** Editors: start a voice-over of the draft's text for each voice (at most 4 at a time). Runs in the background. */
   requestVoiceovers: Array<AudioTrack>;
+  /** Editors: resume voicing after the credit stop (credits are checked again first). */
+  resumeDictionaryVoicing: Scalars['Boolean']['output'];
   /** Reviewers: send it back to the editor. */
   returnToDraft: EditorialResource;
+  /** Editors: voice words again in the current voices; `all` voices every word again (uses credits). */
+  revoiceDictionaryEntries: Scalars['Int']['output'];
   /** Editors: replace the draft's exercises. Validated as a whole. */
   saveExerciseSets: EditorialResource;
+  /** Editors: the UK and US voices words are said in. */
+  setDictionaryVoices: Scalars['Boolean']['output'];
   /** Editors: a new draft copied from the published revision (exercises included). */
   startDraft: EditorialResource;
   /** Editors: hand the draft to a reviewer. */
@@ -654,7 +743,14 @@ export type Mutation = {
   suggestVocabulary: Scalars['Boolean']['output'];
   /** Editors: translate the draft's sentences that have none yet (redoDrafts: unapproved ones too). In the background. */
   translateDraft: Scalars['Boolean']['output'];
+  /** Editors: correct an entry (every lesson using the word shows the change). */
+  updateDictionaryEntry: DictionaryEntry;
   updateDraft: EditorialResource;
+};
+
+
+export type MutationAddDictionaryWordsFromPublishedArgs = {
+  siteId: Scalars['ID']['input'];
 };
 
 
@@ -801,6 +897,11 @@ export type MutationRequestVoiceoversArgs = {
 };
 
 
+export type MutationResumeDictionaryVoicingArgs = {
+  siteId: Scalars['ID']['input'];
+};
+
+
 export type MutationReturnToDraftArgs = {
   localizationId: Scalars['ID']['input'];
   lockVersion: Scalars['Int']['input'];
@@ -808,10 +909,24 @@ export type MutationReturnToDraftArgs = {
 };
 
 
+export type MutationRevoiceDictionaryEntriesArgs = {
+  all?: InputMaybe<Scalars['Boolean']['input']>;
+  ids?: InputMaybe<Array<Scalars['ID']['input']>>;
+  siteId: Scalars['ID']['input'];
+};
+
+
 export type MutationSaveExerciseSetsArgs = {
   localizationId: Scalars['ID']['input'];
   lockVersion: Scalars['Int']['input'];
   sets: Scalars['ExercisePayload']['input'];
+};
+
+
+export type MutationSetDictionaryVoicesArgs = {
+  siteId: Scalars['ID']['input'];
+  voiceUk: Scalars['String']['input'];
+  voiceUs: Scalars['String']['input'];
 };
 
 
@@ -840,6 +955,13 @@ export type MutationTranslateDraftArgs = {
   locale: Scalars['String']['input'];
   localizationId: Scalars['ID']['input'];
   redoDrafts?: InputMaybe<Scalars['Boolean']['input']>;
+};
+
+
+export type MutationUpdateDictionaryEntryArgs = {
+  id: Scalars['ID']['input'];
+  input: DictionaryEntryInput;
+  siteId: Scalars['ID']['input'];
 };
 
 
@@ -917,6 +1039,12 @@ export type PublicTranslation = {
 
 export type Query = {
   __typename?: 'Query';
+  /** Editors: entries whose word starts with `search` (the newest when empty), at most `first` (100). */
+  dictionaryEntries: Array<DictionaryEntry>;
+  /** A card's entry (public: any word a lesson uses). */
+  dictionaryEntry?: Maybe<DictionaryCard>;
+  /** Editors: the Quick dictionary at a glance. */
+  dictionaryOverview: DictionaryOverview;
   /** Editorial: a resource with its draft and published revisions. Members of its site only. */
   editorialResource?: Maybe<EditorialResource>;
   /** Editorial: a site's resources, newest first (at most 100). */
@@ -941,6 +1069,23 @@ export type Query = {
   viewer?: Maybe<Viewer>;
   /** Editorial: voices to choose from (US and UK, man or woman) and this month's character use. */
   voiceCatalog: VoiceCatalog;
+};
+
+
+export type QueryDictionaryEntriesArgs = {
+  first?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
+  siteId: Scalars['ID']['input'];
+};
+
+
+export type QueryDictionaryEntryArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
+export type QueryDictionaryOverviewArgs = {
+  siteId: Scalars['ID']['input'];
 };
 
 
@@ -1097,6 +1242,8 @@ export type ReadingResource = Resource & {
   /** The same links as learners choose them: one item per word or structure, with key flags and sentences. */
   vocabularyItems: Array<VocabularyItem>;
   wordCount: Scalars['Int']['output'];
+  /** The lesson's words with Quick dictionary cards. */
+  words: Array<LessonWord>;
 };
 
 /** A published lesson or article, as learners see it. Always one exact, frozen revision. */
@@ -1597,6 +1744,11 @@ export type ResolversTypes = {
   CorrectAnswer: ResolverTypeWrapper<ResolversUnionTypes<ResolversTypes>['CorrectAnswer']>;
   CreateResourceInput: CreateResourceInput;
   DateTime: ResolverTypeWrapper<Scalars['DateTime']['output']>;
+  DictionaryCard: ResolverTypeWrapper<DictionaryCard>;
+  DictionaryEntry: ResolverTypeWrapper<DictionaryEntry>;
+  DictionaryEntryInput: DictionaryEntryInput;
+  DictionaryOverview: ResolverTypeWrapper<DictionaryOverview>;
+  DictionaryTranslation: ResolverTypeWrapper<DictionaryTranslation>;
   DraftTranslations: ResolverTypeWrapper<DraftTranslations>;
   EditorialLocalization: ResolverTypeWrapper<EditorialLocalizationModel>;
   EditorialResource: ResolverTypeWrapper<EditorialResourceModel>;
@@ -1623,6 +1775,7 @@ export type ResolversTypes = {
   LessonDownloadFile: LessonDownloadFile;
   LessonDownloadFormat: LessonDownloadFormat;
   LessonPart: LessonPart;
+  LessonWord: ResolverTypeWrapper<LessonWord>;
   LexicalCollectionResource: ResolverTypeWrapper<PublishedResourceModel>;
   LexicalEntry: ResolverTypeWrapper<LexicalEntryModel>;
   LexicalEntryKind: LexicalEntryKind;
@@ -1726,6 +1879,11 @@ export type ResolversParentTypes = {
   CorrectAnswer: ResolversUnionTypes<ResolversParentTypes>['CorrectAnswer'];
   CreateResourceInput: CreateResourceInput;
   DateTime: Scalars['DateTime']['output'];
+  DictionaryCard: DictionaryCard;
+  DictionaryEntry: DictionaryEntry;
+  DictionaryEntryInput: DictionaryEntryInput;
+  DictionaryOverview: DictionaryOverview;
+  DictionaryTranslation: DictionaryTranslation;
   DraftTranslations: DraftTranslations;
   EditorialLocalization: EditorialLocalizationModel;
   EditorialResource: EditorialResourceModel;
@@ -1747,6 +1905,7 @@ export type ResolversParentTypes = {
   JudgementAnswer: JudgementAnswer;
   LessonChecklist: LessonChecklist;
   LessonDownload: LessonDownload;
+  LessonWord: LessonWord;
   LexicalCollectionResource: PublishedResourceModel;
   LexicalEntry: LexicalEntryModel;
   LexicalExample: LexicalExample;
@@ -1895,6 +2054,53 @@ export interface DateTimeScalarConfig extends GraphQLScalarTypeConfig<ResolversT
   name: 'DateTime';
 }
 
+export type DictionaryCardResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['DictionaryCard'] = ResolversParentTypes['DictionaryCard']> = {
+  audioUk?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  audioUs?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  definition?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  ipaUk?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  ipaUs?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  pos?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  translations?: Resolver<Array<ResolversTypes['DictionaryTranslation']>, ParentType, ContextType>;
+  word?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+};
+
+export type DictionaryEntryResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['DictionaryEntry'] = ResolversParentTypes['DictionaryEntry']> = {
+  audioError?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  audioUk?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  audioUs?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  definition?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  ipaUk?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  ipaUs?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  pos?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  translations?: Resolver<Array<ResolversTypes['DictionaryTranslation']>, ParentType, ContextType>;
+  word?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+};
+
+export type DictionaryOverviewResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['DictionaryOverview'] = ResolversParentTypes['DictionaryOverview']> = {
+  charactersLimit?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  charactersUsed?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  entries?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  failedVoices?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  lessonsWithoutWords?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  machineTranslations?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  paused?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  usageCheckedAt?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
+  voiceUk?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  voiceUs?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  waitingVoices?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  warning?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  withoutVietnamese?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+};
+
+export type DictionaryTranslationResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['DictionaryTranslation'] = ResolversParentTypes['DictionaryTranslation']> = {
+  language?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  source?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  text?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+};
+
 export type DraftTranslationsResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['DraftTranslations'] = ResolversParentTypes['DraftTranslations']> = {
   locale?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   sentences?: Resolver<Array<ResolversTypes['TranslationSentence']>, ParentType, ContextType>;
@@ -2000,6 +2206,14 @@ export type LessonDownloadResolvers<ContextType = GraphQLContext, ParentType ext
   file?: Resolver<ResolversTypes['LessonDownloadFile'], ParentType, ContextType>;
   format?: Resolver<ResolversTypes['LessonDownloadFormat'], ParentType, ContextType>;
   url?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+};
+
+export type LessonWordResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['LessonWord'] = ResolversParentTypes['LessonWord']> = {
+  blockId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  end?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  entryId?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  form?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  start?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 };
 
 export type LexicalCollectionResourceResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['LexicalCollectionResource'] = ResolversParentTypes['LexicalCollectionResource']> = {
@@ -2169,6 +2383,7 @@ export type MultipleChoiceQuestionResolvers<ContextType = GraphQLContext, Parent
 };
 
 export type MutationResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['Mutation'] = ResolversParentTypes['Mutation']> = {
+  addDictionaryWordsFromPublished?: Resolver<ResolversTypes['Int'], ParentType, ContextType, RequireFields<MutationAddDictionaryWordsFromPublishedArgs, 'siteId'>>;
   addLexicalSheet?: Resolver<ResolversTypes['LexicalSheetRead'], ParentType, ContextType, RequireFields<MutationAddLexicalSheetArgs, 'language' | 'localizationId' | 'sheet'>>;
   approveAudioTrack?: Resolver<ResolversTypes['AudioTrack'], ParentType, ContextType, RequireFields<MutationApproveAudioTrackArgs, 'id'>>;
   approveLexicalItems?: Resolver<ResolversTypes['Int'], ParentType, ContextType, RequireFields<MutationApproveLexicalItemsArgs, 'items' | 'localizationId'>>;
@@ -2193,13 +2408,17 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   renewJobLease?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationRenewJobLeaseArgs, 'claimToken' | 'jobId'>>;
   requestConversationVoiceover?: Resolver<Array<ResolversTypes['AudioTrack']>, ParentType, ContextType, RequireFields<MutationRequestConversationVoiceoverArgs, 'input'>>;
   requestVoiceovers?: Resolver<Array<ResolversTypes['AudioTrack']>, ParentType, ContextType, RequireFields<MutationRequestVoiceoversArgs, 'localizationId' | 'voiceIds'>>;
+  resumeDictionaryVoicing?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationResumeDictionaryVoicingArgs, 'siteId'>>;
   returnToDraft?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationReturnToDraftArgs, 'localizationId' | 'lockVersion'>>;
+  revoiceDictionaryEntries?: Resolver<ResolversTypes['Int'], ParentType, ContextType, RequireFields<MutationRevoiceDictionaryEntriesArgs, 'all' | 'siteId'>>;
   saveExerciseSets?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationSaveExerciseSetsArgs, 'localizationId' | 'lockVersion' | 'sets'>>;
+  setDictionaryVoices?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationSetDictionaryVoicesArgs, 'siteId' | 'voiceUk' | 'voiceUs'>>;
   startDraft?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationStartDraftArgs, 'localizationId'>>;
   submitForReview?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationSubmitForReviewArgs, 'localizationId' | 'lockVersion'>>;
   suggestQuestions?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationSuggestQuestionsArgs, 'localizationId'>>;
   suggestVocabulary?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationSuggestVocabularyArgs, 'localizationId'>>;
   translateDraft?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationTranslateDraftArgs, 'locale' | 'localizationId' | 'redoDrafts'>>;
+  updateDictionaryEntry?: Resolver<ResolversTypes['DictionaryEntry'], ParentType, ContextType, RequireFields<MutationUpdateDictionaryEntryArgs, 'id' | 'input' | 'siteId'>>;
   updateDraft?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationUpdateDraftArgs, 'input'>>;
 };
 
@@ -2245,6 +2464,9 @@ export type PublicTranslationResolvers<ContextType = GraphQLContext, ParentType 
 };
 
 export type QueryResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['Query'] = ResolversParentTypes['Query']> = {
+  dictionaryEntries?: Resolver<Array<ResolversTypes['DictionaryEntry']>, ParentType, ContextType, RequireFields<QueryDictionaryEntriesArgs, 'first' | 'search' | 'siteId'>>;
+  dictionaryEntry?: Resolver<Maybe<ResolversTypes['DictionaryCard']>, ParentType, ContextType, RequireFields<QueryDictionaryEntryArgs, 'id'>>;
+  dictionaryOverview?: Resolver<ResolversTypes['DictionaryOverview'], ParentType, ContextType, RequireFields<QueryDictionaryOverviewArgs, 'siteId'>>;
   editorialResource?: Resolver<Maybe<ResolversTypes['EditorialResource']>, ParentType, ContextType, RequireFields<QueryEditorialResourceArgs, 'id'>>;
   editorialResources?: Resolver<Array<ResolversTypes['EditorialResource']>, ParentType, ContextType, RequireFields<QueryEditorialResourcesArgs, 'first' | 'siteId'>>;
   editorialSense?: Resolver<Maybe<ResolversTypes['EditorialSense']>, ParentType, ContextType, RequireFields<QueryEditorialSenseArgs, 'id'>>;
@@ -2315,6 +2537,7 @@ export type ReadingResourceResolvers<ContextType = GraphQLContext, ParentType ex
   vocabulary?: Resolver<Array<ResolversTypes['LexicalSense']>, ParentType, ContextType>;
   vocabularyItems?: Resolver<Array<ResolversTypes['VocabularyItem']>, ParentType, ContextType>;
   wordCount?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  words?: Resolver<Array<ResolversTypes['LessonWord']>, ParentType, ContextType>;
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 };
 
@@ -2542,6 +2765,10 @@ export type Resolvers<ContextType = GraphQLContext> = {
   CompletionQuestion?: CompletionQuestionResolvers<ContextType>;
   CorrectAnswer?: CorrectAnswerResolvers<ContextType>;
   DateTime?: GraphQLScalarType;
+  DictionaryCard?: DictionaryCardResolvers<ContextType>;
+  DictionaryEntry?: DictionaryEntryResolvers<ContextType>;
+  DictionaryOverview?: DictionaryOverviewResolvers<ContextType>;
+  DictionaryTranslation?: DictionaryTranslationResolvers<ContextType>;
   DraftTranslations?: DraftTranslationsResolvers<ContextType>;
   EditorialLocalization?: EditorialLocalizationResolvers<ContextType>;
   EditorialResource?: EditorialResourceResolvers<ContextType>;
@@ -2559,6 +2786,7 @@ export type Resolvers<ContextType = GraphQLContext> = {
   JudgementAnswer?: JudgementAnswerResolvers<ContextType>;
   LessonChecklist?: LessonChecklistResolvers<ContextType>;
   LessonDownload?: LessonDownloadResolvers<ContextType>;
+  LessonWord?: LessonWordResolvers<ContextType>;
   LexicalCollectionResource?: LexicalCollectionResourceResolvers<ContextType>;
   LexicalEntry?: LexicalEntryResolvers<ContextType>;
   LexicalExample?: LexicalExampleResolvers<ContextType>;

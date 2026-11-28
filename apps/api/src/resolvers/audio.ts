@@ -9,6 +9,7 @@ import { completeQuestionJob, QUESTIONS_JOB } from "../modules/assessment/sugges
 import { completeSuggestJob, VOCAB_JOB } from "../modules/lexicon/suggestions";
 import { completeTranslateJob, TRANSLATE_JOB } from "../modules/translations/service";
 import { siteOfLocalization } from "../modules/resources/editorial";
+import * as dictionary from "../modules/dictionary/service";
 import type { RichTextDocument } from "../modules/rich-text";
 import { trackLabel } from "../modules/tts/voices";
 
@@ -80,6 +81,24 @@ export const audioResolvers: Resolvers = {
       }
       if (type === TRANSLATE_JOB) {
         return ctx.db.transaction(async (tx) => completeTranslateJob(tx, await heldJob(tx, jobId, claimToken), result));
+      }
+      if (type === dictionary.WORDS_JOB) {
+        // New words are voiced in the site's voices: a site gets its first ones here (outside the transaction).
+        const held = await heldJob(ctx.db, jobId, claimToken);
+        await dictionary.ensureVoices(ctx.db, held.siteId, ctx.voices);
+        return ctx.db.transaction(async (tx) =>
+          dictionary.completeWordsJob(tx, await heldJob(tx, jobId, claimToken), result)
+        );
+      }
+      if (type === dictionary.TRANSLATE_WORDS_JOB) {
+        return ctx.db.transaction(async (tx) =>
+          dictionary.completeTranslateWordsJob(tx, await heldJob(tx, jobId, claimToken), result)
+        );
+      }
+      if (type === dictionary.VOICE_WORDS_JOB) {
+        return ctx.db.transaction(async (tx) =>
+          dictionary.completeVoiceJob(tx, await heldJob(tx, jobId, claimToken), result)
+        );
       }
       if (type === VOCAB_JOB) {
         return ctx.db.transaction(async (tx) => completeSuggestJob(tx, await heldJob(tx, jobId, claimToken), result));

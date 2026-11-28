@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { schema, type Database } from "@english/database";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -6,6 +6,7 @@ import { conflict, invalid, notFound, translateDbErrors } from "../../errors";
 import { one } from "../../rows";
 import { audit } from "../audit";
 import { enqueue, heldJob, markFailed, markSucceeded, type JobRow } from "../jobs/service";
+import { VOICE_WORDS_JOB } from "../dictionary/service";
 import { contentTypeFor, type MediaStorage } from "../media/storage";
 import { blockTexts, type RichTextDocument } from "../rich-text";
 import type { Voice, VoiceCatalog } from "../tts/voices";
@@ -394,6 +395,11 @@ export async function createJobUpload(
 ) {
   const job = await heldJob(db, jobId, claimToken);
   const ext = contentType === "audio/mpeg" ? "mp3" : contentType === "audio/wav" ? "wav" : null;
+  // A Quick dictionary word (ADR 0014): one file per word and accent, named afresh.
+  if (ext && job.type === VOICE_WORDS_JOB) {
+    const objectKey = `${job.siteId}/words/${randomUUID()}.${ext}`;
+    return { objectKey, uploadUrl: storage.uploadUrl(objectKey, contentTypeFor(ext), 900) };
+  }
   if (!ext || job.type !== TTS_JOB) throw invalid("Unsupported upload");
   const trackId = (job.payloadJson as { trackId: string }).trackId;
   const objectKey = `${job.siteId}/audio/${trackId}-${randomBytes(6).toString("hex")}.${ext}`;

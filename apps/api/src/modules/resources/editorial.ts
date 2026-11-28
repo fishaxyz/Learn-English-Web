@@ -11,6 +11,7 @@ import { publishLinkedDrafts } from "../lexicon/service";
 import { dropStaleSuggestions } from "../lexicon/suggestions";
 import { copyTranslations, syncTranslations } from "../translations/service";
 import { copyLexicalItems } from "../lexical-items/service";
+import { queueLessonWords } from "../dictionary/service";
 import { assertComplete, type LessonPart } from "./checklist";
 import { replaceExerciseSets } from "../assessment/service";
 import type { ExerciseSetInput } from "../assessment/schemas";
@@ -393,6 +394,8 @@ export async function publishResource(
         })
         .where(eq(rev.id, draft.id));
       await tx.update(loc).set({ publishedRevisionId: draft.id, draftRevisionId: null }).where(eq(loc.id, l.id));
+      // The Quick dictionary learns the lesson's words (ADR 0014), in the background.
+      await queueLessonWords(tx, { id: draft.id, siteId: l.siteId, richText: draft.richText }, actorUserId);
       await audit(tx, {
         siteId: l.siteId,
         actorUserId,

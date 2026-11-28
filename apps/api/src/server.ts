@@ -5,6 +5,7 @@ import { createApp } from "./app";
 import { loadEnv } from "./env";
 import { createLogger } from "./logger";
 import { createRateLimiter } from "./modules/rate-limit";
+import { wordAudioLookup } from "./modules/dictionary/service";
 import { publishedTrackLookup } from "./modules/media/published";
 import { createLocalStorage } from "./modules/media/storage";
 import { createDownloads } from "./modules/downloads/handler";
@@ -19,6 +20,7 @@ const media = createLocalStorage({
   publicBaseUrl: env.MEDIA_PUBLIC_BASE_URL,
   secret: env.MEDIA_SIGNING_SECRET,
   publishedTrack: publishedTrackLookup(database.db),
+  wordAudio: wordAudioLookup(database.db),
 });
 const downloads = createDownloads({ db: database.db, log });
 const { handler } = createApp(

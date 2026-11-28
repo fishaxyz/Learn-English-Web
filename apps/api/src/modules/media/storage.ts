@@ -19,11 +19,17 @@ export type MediaStorage = {
    * works only while the track belongs to a published lesson version (checked on every request).
    */
   publishedUrl(trackId: string, ext: string): string;
+  /** A lasting link for a Quick dictionary word's audio (ADR 0014), while an entry uses the file. */
+  wordUrl(assetId: string, ext: string): string;
 };
 
 /** Finds the file of a track that's in a currently published lesson version, or null. */
 export type PublishedTrackLookup = (trackId: string) => Promise<string | null>;
 
+/** Finds the file of a word's audio that a Quick dictionary entry uses, or null. */
+export type WordAudioLookup = (assetId: string) => Promise<string | null>;
+
+const WORD_PATH = /^words\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.(mp3|wav)$/;
 const PUBLISHED_PATH = /^published\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.(mp3|wav)$/;
 
 /** Object keys we create: site/kind/name.ext, lowercase, no dots or slashes elsewhere. */
@@ -37,6 +43,8 @@ export function createLocalStorage(options: {
   secret: string;
   /** Serves /media/published/<track>.<ext>; without it those links are 404. */
   publishedTrack?: PublishedTrackLookup;
+  /** Serves /media/words/<asset>.<ext>; without it those links are 404. */
+  wordAudio?: WordAudioLookup;
 }) {
   const root = resolve(options.dir);
   const sign = (method: string, key: string, exp: number, type = "") =>
@@ -74,6 +82,13 @@ export function createLocalStorage(options: {
     if (!key || !OBJECT_KEY.test(key) || !key.endsWith(`.${ext}`)) return void res.writeHead(404).end();
     // Short browser caching: a new version or unpublishing takes effect within minutes.
     await send(req, res, key, "public, max-age=300");
+  }
+
+  async function serveWord(req: IncomingMessage, res: ServerResponse, assetId: string, ext: string) {
+    const key = await options.wordAudio?.(assetId).catch(() => null);
+    if (!key || !OBJECT_KEY.test(key) || !key.endsWith(`.${ext}`)) return void res.writeHead(404).end();
+    // A word's file never changes (voicing again makes a new one): browsers may keep it a day.
+    await send(req, res, key, "public, max-age=86400");
   }
 
   async function send(req: IncomingMessage, res: ServerResponse, key: string, cacheControl: string) {
@@ -141,6 +156,7 @@ export function createLocalStorage(options: {
     uploadUrl: (key, contentType, ttl) => url("PUT", key, ttl, contentType),
     downloadUrl: (key, ttl) => url("GET", key, ttl),
     publishedUrl: (trackId, ext) => `${base}/media/published/${trackId}.${ext}`,
+    wordUrl: (assetId, ext) => `${base}/media/words/${assetId}.${ext}`,
   };
 
   /** Handles /media/<key> for this driver; returns false for other paths. */
@@ -151,6 +167,12 @@ export function createLocalStorage(options: {
     const [, trackId, ext] = PUBLISHED_PATH.exec(key) ?? [];
     if (trackId && ext) {
       if (req.method === "GET" || req.method === "HEAD") void servePublished(req, res, trackId, ext);
+      else res.writeHead(405).end();
+      return true;
+    }
+    const [, wordAsset, wordExt] = WORD_PATH.exec(key) ?? [];
+    if (wordAsset && wordExt) {
+      if (req.method === "GET" || req.method === "HEAD") void serveWord(req, res, wordAsset, wordExt);
       else res.writeHead(405).end();
       return true;
     }
