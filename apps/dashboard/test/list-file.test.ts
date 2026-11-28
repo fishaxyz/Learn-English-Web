@@ -80,6 +80,22 @@ describe("reading a lexical list file", () => {
     ]);
   });
 
+  it("keeps Word's bold as **bold** only when asked (scripts), joining runs Word split apart", async () => {
+    const r = (text: string, b = false) =>
+      `<w:r>${b ? "<w:rPr><w:b/></w:rPr>" : ""}<w:t xml:space="preserve">${text}</w:t></w:r>`;
+    const document = `<w:document><w:body><w:p>${[
+      r("Species came to "),
+      r("rely ", true),
+      r("on", true),
+      r(" darkness, not "),
+      r('<w:b w:val="0"/>'),
+    ].join("")}<w:r><w:rPr><w:b w:val="0"/></w:rPr><w:t>light</w:t></w:r></w:p></w:body></w:document>`;
+    const file = zip({ "word/document.xml": document });
+    expect(await docxText(file, { bold: true })).toContain("Species came to **rely on** darkness, not");
+    expect(await docxText(file, { bold: true })).toMatch(/light$/);
+    expect(await docxText(file)).toContain("Species came to rely on darkness");
+  });
+
   it("reads plain text as it is, and refuses other files, other zips and big files", async () => {
     const file = (name: string, bytes: Uint8Array | string, size?: number) => ({
       name,

@@ -9,7 +9,7 @@ const fixture = (name: string) => ({
   buffer: readFileSync(join(__dirname, "../apps/dashboard/test/fixtures", name)),
 });
 
-// A lesson from its three files (ADR 0012): the script, the questions with their answer key, and the vocabulary
+// A lesson from its three files (ADR 0012): the script (its keywords bold), the questions with their answer key, and the vocabulary
 // sheet. Each is read in the browser into the editor's own fields; the editor checks and saves as usual.
 test("an editor makes a lesson from its script, questions and vocabulary files", async ({ page }) => {
   test.setTimeout(150_000);
@@ -34,6 +34,9 @@ test("an editor makes a lesson from its script, questions and vocabulary files",
   const text = page.getByLabel("Lesson text");
   await expect(text).toContainText("For most of the Earth's history");
   await expect(text).not.toContainText("**");
+  // The keywords the file marks **like this** are bold.
+  await expect(text.locator("strong", { hasText: "rely on" })).toBeVisible();
+  await expect(text.locator("strong")).toHaveCount(25);
   await page.getByRole("button", { name: "Save script" }).click();
   await expect(page.getByRole("button", { name: "Script saved" })).toBeVisible();
 
@@ -60,6 +63,10 @@ test("an editor makes a lesson from its script, questions and vocabulary files",
   page.once("dialog", (d) => void d.accept());
   await page.getByRole("button", { name: "Publish now" }).click();
   await expect(page.getByText(/Published as revision 1\./)).toBeVisible();
+
+  // Learners: the article shows the keywords in bold.
+  await page.goto(`${WEBSITE}/reading/${slug}`);
+  await expect(page.locator("#panel-article strong", { hasText: "disrupted" })).toBeVisible();
 
   // Learners: three sets (4 + 5 + 4 marks); the summary's explanations show after checking.
   await page.goto(`${WEBSITE}/reading/${slug}`);

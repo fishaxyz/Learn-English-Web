@@ -8,31 +8,32 @@ const MAX_XML = 20 * 1024 * 1024;
 
 export class ListFileError extends Error {}
 
-export async function readListFile(file: { name: string; size: number; arrayBuffer(): Promise<ArrayBuffer> }) {
+/** `bold`: keep a .docx's bold words as **bold** (for scripts; lists and questions read plain text). */
+export async function readListFile(
+  file: { name: string; size: number; arrayBuffer(): Promise<ArrayBuffer> },
+  { bold = false }: { bold?: boolean } = {}
+) {
   if (file.size > MAX_LIST_FILE) throw new ListFileError("That file is too big: up to 5 MB.");
   const name = file.name.toLowerCase();
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (name.endsWith(".txt")) return new TextDecoder().decode(bytes);
-  if (name.endsWith(".docx")) return docxText(bytes);
+  if (name.endsWith(".docx")) return docxText(bytes, { bold });
   throw new ListFileError("Choose a .txt or .docx file.");
 }
 
 /**
  * The paragraphs of a .docx, one per line (a tab stays a tab, so "item<tab>note" works). Word's automatic numbering
- * isn't in the text, so it's written back: "1. ", "A. ", "a. " or "- " for a bullet, as Word shows it.
+ * isn't in the text, so it's written back: "1. ", "A. ", "a. " or "- " for a bullet, as Word shows it. With `bold`,
+ * bold words are written **like this**.
  */
-export async function docxText(bytes: Uint8Array): Promise<string> {
+export async function docxText(bytes: Uint8Array, { bold = false }: { bold?: boolean } = {}): Promise<string> {
   const xml = await zipEntry(bytes, "word/document.xml");
   if (xml === null) throw new ListFileError("That isn't a Word document (.docx).");
   const numbering = listFormats((await zipEntry(bytes, "word/numbering.xml")) ?? "");
   const counters = new Map<string, number[]>();
   const lines: string[] = [];
   for (const [, paragraph = ""] of xml.matchAll(/<w:p\b[^>]*>([\s\S]*?)<\/w:p>/g)) {
-    // Text runs, tabs and line breaks in order. Everything else is markup.
-    let text = "";
-    for (const m of paragraph.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>|<w:tab\/>|<w:br\b[^>]*\/>/g)) {
-      text += m[1] !== undefined ? m[1] : m[0] === "<w:tab/>" ? "\t" : "\n";
-    }
+    let text = bold ? boldText(paragraph) : runText(paragraph);
     const numId = /<w:numId w:val="(\d+)"/.exec(paragraph)?.[1];
     const level = Number(/<w:ilvl w:val="(\d+)"/.exec(paragraph)?.[1] ?? 0);
     const format = numId && numId !== "0" ? numbering(numId, level) : null;
@@ -53,6 +54,35 @@ export async function docxText(bytes: Uint8Array): Promise<string> {
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
     .replace(/&amp;/g, "&");
+}
+
+/** Text, tabs and line breaks in order. Everything else is markup. */
+function runText(xml: string) {
+  let text = "";
+  for (const m of xml.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>|<w:tab\/>|<w:br\b[^>]*\/>/g)) {
+    text += m[1] !== undefined ? m[1] : m[0] === "<w:tab/>" ? "\t" : "\n";
+  }
+  return text;
+}
+
+/** A paragraph's runs, bold ones as **bold** (runs Word split apart are joined; spaces stay outside the marks). */
+function boldText(paragraph: string) {
+  const parts: { text: string; bold: boolean }[] = [];
+  for (const [, run = ""] of paragraph.matchAll(/<w:r(?:\s[^>]*)?>([\s\S]*?)<\/w:r>/g)) {
+    const props = /<w:rPr>([\s\S]*?)<\/w:rPr>/.exec(run)?.[1] ?? "";
+    const isBold = /<w:b(?:\s+w:val="(?:1|true|on)")?\s*\/>/.test(props);
+    const text = runText(run);
+    const last = parts.at(-1);
+    if (last && last.bold === isBold) last.text += text;
+    else if (text) parts.push({ text, bold: isBold });
+  }
+  return parts
+    .map(({ text, bold }) => {
+      if (!bold || !text.trim()) return text;
+      const [, before = "", words = "", after = ""] = /^(\s*)([\s\S]*?)(\s*)$/.exec(text) ?? [];
+      return `${before}**${words}**${after}`;
+    })
+    .join("");
 }
 
 /** "1. ", "A. ", "a. " or "- " (a bullet, or a format we don't number). */

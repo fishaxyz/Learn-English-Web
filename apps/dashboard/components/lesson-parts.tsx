@@ -242,7 +242,7 @@ export function ScriptFields({
   async function pickScript(file: File | undefined) {
     if (!file) return;
     try {
-      const read = parseScriptFile(await readListFile(file));
+      const read = parseScriptFile(await readListFile(file, { bold: true }));
       if (!read.paragraphs.length) return setFileMessage({ tone: "bad", text: `“${file.name}” has no paragraphs.` });
       if (!window.confirm(`Replace the lesson text with the ${read.paragraphs.length} paragraphs of “${file.name}”?`)) {
         return;

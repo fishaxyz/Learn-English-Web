@@ -16,8 +16,11 @@ the vocabulary sheet (ADR 0011). Typing them into the editor field by field is s
 - **Script** (`apps/dashboard/lib/script-file.ts`):
   - the first line is the title, and a short second line is the summary;
   - each line after that is a paragraph;
-  - paragraph letters ("A  For most…") and **bold** marks are dropped, because the site letters paragraphs itself
-    and the article stays clean;
+  - paragraph letters ("A  For most…") are dropped, because the site letters paragraphs itself;
+  - the keywords stay **bold**: `**like this**` in a .txt, and Word's own bold in a .docx (for scripts only, so a
+    bold "ANSWER KEY" in a questions file still reads as plain text). Bold is a mark on the text, so the read-along
+    offsets are unchanged. This replaces ADR 0010's clean article: learners see the keywords in the article, and
+    their explanations in the Lexical Vocabulary tab;
   - the file replaces the text after a confirmation;
   - the title and summary only fill empty fields.
 - **Questions** (`apps/dashboard/lib/question-file.ts`):

@@ -3,8 +3,8 @@ import type { JSONContent } from "@tiptap/core";
 /**
  * Reads a lesson's script file (ADR 0012): the first line is the title, a short second line the summary, then one
  * paragraph per line. IELTS paragraph letters at the start of a paragraph ("A  For most…") are dropped (the reading
- * page and matching questions letter paragraphs themselves), and so are **bold** marks: the article stays clean,
- * its vocabulary lives in the vocabulary sheet.
+ * page and matching questions letter paragraphs themselves). **Bold** words (the lesson's keywords) stay bold: in a
+ * .txt they're marked **like this**, and a .docx's own bold is read the same way.
  */
 export type ScriptFile = { title: string | null; summary: string | null; paragraphs: string[] };
 
@@ -13,10 +13,11 @@ const SMALL = new Set(["a", "an", "the", "of", "and", "or", "in", "on", "at", "t
 
 const tidy = (s: string) =>
   s
-    .replace(/\*\*(.+?)\*\*/g, "$1")
-    .replace(/__(.+?)__/g, "$1")
+    .replace(/__(.+?)__/g, "**$1**")
     .replace(/\s+/g, " ")
     .trim();
+/** Without the bold marks, for the title and summary. */
+const plain = (s: string) => tidy(s).replace(/\*\*/g, "");
 
 /** "THE VANISHING DARK" → "The Vanishing Dark"; a title that isn't all capitals stays as it is. */
 function titleCase(s: string) {
@@ -40,11 +41,29 @@ export function parseScriptFile(text: string): ScriptFile {
   let summary: string | null = null;
   // A title (and a summary) only when the text has paragraphs after them.
   if (lines.length > 1 && isHeading(lines[0] ?? "")) {
-    title = titleCase(tidy(lines.shift() ?? ""));
-    if (lines.length > 1 && isHeading(lines[0] ?? "")) summary = tidy(lines.shift() ?? "");
+    title = titleCase(plain(lines.shift() ?? ""));
+    if (lines.length > 1 && isHeading(lines[0] ?? "")) summary = plain(lines.shift() ?? "");
   }
   const paragraphs = lines.map((l) => tidy(l.replace(LETTER, ""))).filter(Boolean);
   return { title, summary, paragraphs };
+}
+
+/** A paragraph's text runs: **bold** parts get the bold mark; a stray ** is dropped. */
+function textRuns(paragraph: string): JSONContent[] {
+  const runs: JSONContent[] = [];
+  let last = 0;
+  const add = (text: string, bold: boolean) => {
+    const clean = text.replace(/ ?\*\* ?/g, " ").replace(/ {2,}/g, " ");
+    if (clean)
+      runs.push(bold ? { type: "text", text: clean, marks: [{ type: "bold" }] } : { type: "text", text: clean });
+  };
+  for (const m of paragraph.matchAll(/\*\*(.+?)\*\*/g)) {
+    add(paragraph.slice(last, m.index), false);
+    add(m[1] ?? "", true);
+    last = m.index + m[0].length;
+  }
+  add(paragraph.slice(last), false);
+  return runs;
 }
 
 /** The paragraphs as the editor's document, each with its own block id (as the editor gives new paragraphs). */
@@ -52,6 +71,6 @@ export function scriptDocument(paragraphs: string[]): JSONContent {
   const id = () => `b${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
   return {
     type: "doc",
-    content: paragraphs.map((text) => ({ type: "paragraph", attrs: { id: id() }, content: [{ type: "text", text }] })),
+    content: paragraphs.map((text) => ({ type: "paragraph", attrs: { id: id() }, content: textRuns(text) })),
   };
 }

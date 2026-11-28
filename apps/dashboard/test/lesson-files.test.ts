@@ -6,14 +6,22 @@ import { parseScriptFile, scriptDocument } from "../lib/script-file";
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
 
 describe("a script file", () => {
-  it("reads the title, the summary and the paragraphs, without IELTS letters or bold marks", () => {
+  it("reads the title, the summary and the paragraphs, without IELTS letters, keeping the bold keywords", () => {
     const read = parseScriptFile(fixture("vanishing-dark-reading.txt"));
     expect(read.title).toBe("The Vanishing Dark");
     expect(read.summary).toBe("How artificial light at night is reshaping the natural world");
     expect(read.paragraphs).toHaveLength(7);
     expect(read.paragraphs[0]).toMatch(/^For most of the Earth's history/);
-    expect(read.paragraphs[0]).toContain("many species came to rely on darkness");
-    expect(read.paragraphs.join(" ")).not.toMatch(/\*\*/);
+    expect(read.paragraphs[0]).toContain("many species came to **rely on** darkness");
+    const doc = scriptDocument(read.paragraphs);
+    const bold = (doc.content ?? []).flatMap((p) =>
+      (p.content ?? []).filter((t) => t.marks?.some((m) => m.type === "bold")).map((t) => t.text)
+    );
+    expect(bold.slice(0, 3)).toEqual(["rely on", "disrupted", "Only recently have"]);
+    expect(bold).toContain("separate");
+    expect(bold).toContain("from"); // "**separate** the effects … **from**": both parts
+    // The text itself is unchanged (no marks left in it): read-along offsets still line up.
+    expect(doc.content?.[0]?.content?.map((t) => t.text).join("")).not.toContain("*");
     expect(read.paragraphs[6]).toMatch(/^Public attitudes/);
   });
 
@@ -24,6 +32,11 @@ describe("a script file", () => {
       paragraphs: ["A dog barked.", "The end came."],
     });
     expect(parseScriptFile("Just one line").paragraphs).toEqual(["Just one line"]);
+    const read = parseScriptFile("__Bold__ words and a lone ** mark.");
+    expect(scriptDocument(read.paragraphs).content?.[0]?.content).toEqual([
+      { type: "text", text: "Bold", marks: [{ type: "bold" }] },
+      { type: "text", text: " words and a lone mark." },
+    ]);
     const doc = scriptDocument(["One.", "Two."]);
     expect(doc.content?.map((p) => [p.type, p.content?.[0]?.text])).toEqual([
       ["paragraph", "One."],
