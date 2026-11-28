@@ -20,6 +20,19 @@
   --color-tag-blue-soft: #e3ecfa;
   --color-tag-amber: #7a4a0a;
   --color-tag-amber-soft: #fbeed6;
+  /* Lexical vocabulary, by kind: a soft card background and a darker ink for its label. */
+  --color-kind-keyword: #eaf1fb;
+  --color-kind-keyword-ink: #1f4e8c;
+  --color-kind-collocation: #e7f4ea;
+  --color-kind-collocation-ink: #1d6b35;
+  --color-kind-phrasal: #f1ebfa;
+  --color-kind-phrasal-ink: #5b3a96;
+  --color-kind-idiom: #fdf1dc;
+  --color-kind-idiom-ink: #7a4a0a;
+  --color-kind-structure: #fbeaf0;
+  --color-kind-structure-ink: #8c2a4e;
+  --color-kind-paraphrase: #e2f3f1;
+  --color-kind-paraphrase-ink: #0d5a50;
 
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-literata), Georgia, "Times New Roman", serif;
@@ -45,6 +58,18 @@
     --color-tag-blue-soft: #1c2a40;
     --color-tag-amber: #f1c886;
     --color-tag-amber-soft: #3a2c14;
+    --color-kind-keyword: #172437;
+    --color-kind-keyword-ink: #a9c6f2;
+    --color-kind-collocation: #16291d;
+    --color-kind-collocation-ink: #8fd6a2;
+    --color-kind-phrasal: #231c35;
+    --color-kind-phrasal-ink: #c8b2f0;
+    --color-kind-idiom: #312610;
+    --color-kind-idiom-ink: #f1c886;
+    --color-kind-structure: #331a24;
+    --color-kind-structure-ink: #f0a9c2;
+    --color-kind-paraphrase: #12302c;
+    --color-kind-paraphrase-ink: #7dd6c7;
     color-scheme: dark;
   }
 }

@@ -6,13 +6,44 @@ import { useState, type ReactNode } from "react";
 type Lesson = Extract<NonNullable<ReadingLessonQuery["resourceBySlug"]>, { lexicalItems: unknown }>;
 export type LexicalItem = Lesson["lexicalItems"][number];
 
-const KIND: Record<LexicalItemKind, { one: string; many: string }> = {
-  KEYWORD: { one: "Keyword", many: "Keywords" },
-  COLLOCATION: { one: "Collocation", many: "Collocations" },
-  IDIOM: { one: "Idiom", many: "Idioms" },
-  PHRASAL_VERB: { one: "Phrasal verb", many: "Phrasal verbs" },
-  STRUCTURE: { one: "Sentence structure", many: "Sentence structures" },
-  PARAPHRASE: { one: "Paraphrase", many: "Paraphrases" },
+/** Each kind's name and colours: a soft card background, and a darker ink for its label and dot. */
+const KIND: Record<LexicalItemKind, { one: string; many: string; card: string; ink: string; dot: string }> = {
+  KEYWORD: {
+    one: "Keyword",
+    many: "Keywords",
+    card: "bg-kind-keyword",
+    ink: "text-kind-keyword-ink",
+    dot: "bg-kind-keyword-ink",
+  },
+  COLLOCATION: {
+    one: "Collocation",
+    many: "Collocations",
+    card: "bg-kind-collocation",
+    ink: "text-kind-collocation-ink",
+    dot: "bg-kind-collocation-ink",
+  },
+  IDIOM: { one: "Idiom", many: "Idioms", card: "bg-kind-idiom", ink: "text-kind-idiom-ink", dot: "bg-kind-idiom-ink" },
+  PHRASAL_VERB: {
+    one: "Phrasal verb",
+    many: "Phrasal verbs",
+    card: "bg-kind-phrasal",
+    ink: "text-kind-phrasal-ink",
+    dot: "bg-kind-phrasal-ink",
+  },
+  STRUCTURE: {
+    one: "Sentence structure",
+    many: "Sentence structures",
+    card: "bg-kind-structure",
+    ink: "text-kind-structure-ink",
+    dot: "bg-kind-structure-ink",
+  },
+  PARAPHRASE: {
+    one: "Paraphrase",
+    many: "Paraphrases",
+    card: "bg-kind-paraphrase",
+    ink: "text-kind-paraphrase-ink",
+    dot: "bg-kind-paraphrase-ink",
+  },
 };
 const ORDER = Object.keys(KIND) as LexicalItemKind[];
 
@@ -63,14 +94,14 @@ function Card({
   };
   const body = `item-${item.id}-body`;
   return (
-    <article aria-labelledby={`item-${item.id}`} className="rounded-2xl border border-line bg-surface">
+    <article aria-labelledby={`item-${item.id}`} className={`rounded-2xl border border-line ${KIND[item.kind].card}`}>
       <h3 id={`item-${item.id}`}>
         <button
           type="button"
           aria-expanded={open}
           aria-controls={body}
           onClick={onToggle}
-          className="flex w-full flex-col gap-1 rounded-2xl p-5 text-left hover:bg-paper/60 focus-visible:outline-2 focus-visible:outline-accent"
+          className="flex w-full flex-col gap-1 rounded-2xl p-5 text-left hover:bg-surface/40 focus-visible:outline-2 focus-visible:outline-accent"
         >
           <span className="flex w-full flex-wrap items-baseline gap-x-2 gap-y-1">
             <span className="text-lg font-semibold">{item.text}</span>
@@ -78,11 +109,11 @@ function Card({
             {item.pronunciation ? <span className="text-sm text-muted">{item.pronunciation}</span> : null}
             <span className="ml-auto flex items-center gap-1.5">
               {item.question ? (
-                <span className="rounded-full bg-tag-blue-soft px-2 py-0.5 text-xs font-semibold text-tag-blue">
+                <span className="rounded-full bg-surface/80 px-2 py-0.5 text-xs font-semibold text-ink">
                   {item.question}
                 </span>
               ) : null}
-              <span className="rounded-full bg-tag-amber-soft px-2 py-0.5 text-xs font-semibold text-tag-amber">
+              <span className={`rounded-full bg-surface/80 px-2 py-0.5 text-xs font-semibold ${KIND[item.kind].ink}`}>
                 {KIND[item.kind].one}
               </span>
               <span aria-hidden="true" className={`text-muted transition-transform ${open ? "rotate-180" : ""}`}>
@@ -111,7 +142,7 @@ function Card({
 
         {item.pairedWith ? (
           // The heading is the text's words; the question rewords them.
-          <div className="flex flex-col gap-1 rounded-xl bg-paper px-3 py-2">
+          <div className="flex flex-col gap-1 rounded-xl bg-surface/70 px-3 py-2">
             <p className={label}>In the question</p>
             <p>{item.pairedWith}</p>
           </div>
@@ -120,7 +151,7 @@ function Card({
         {item.usage ? (
           <div className="flex flex-col gap-1">
             <p className={label}>How to use it</p>
-            <p className="rounded-xl bg-paper px-3 py-2 font-mono text-sm">{item.usage}</p>
+            <p className="rounded-xl bg-surface/70 px-3 py-2 font-mono text-sm">{item.usage}</p>
           </div>
         ) : null}
 
@@ -145,9 +176,7 @@ function Card({
                 const translation = translationIn(language, s.translations);
                 return (
                   <li key={s.text} className="text-sm">
-                    <span className="rounded-full bg-tag-blue-soft px-2.5 py-0.5 font-semibold text-tag-blue">
-                      {s.text}
-                    </span>
+                    <span className="rounded-full bg-surface/80 px-2.5 py-0.5 font-semibold text-ink">{s.text}</span>
                     {s.note ? <span className="text-muted"> {s.note}</span> : null}
                     {translation ? (
                       <span lang={language} className="text-muted">
@@ -163,7 +192,7 @@ function Card({
         ) : null}
 
         {own?.notes.length ? (
-          <ul className="flex flex-col gap-2 rounded-xl bg-accent-soft px-3 py-2 text-sm text-ink">
+          <ul className="flex flex-col gap-2 rounded-xl bg-surface/70 px-3 py-2 text-sm text-ink">
             {own.notes.map((n) => (
               <li key={n.text} lang={language}>
                 <span className="font-semibold">Note: </span>
@@ -228,7 +257,14 @@ export function LexicalPanel({ items, language }: { items: LexicalItem[]; langua
             All ({items.length})
           </button>
           {kinds.map((k) => (
-            <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)} className={chip}>
+            <button
+              key={k}
+              type="button"
+              aria-pressed={kind === k}
+              onClick={() => setKind(k)}
+              className={`${chip} inline-flex items-center gap-1.5`}
+            >
+              <span aria-hidden="true" className={`size-2.5 rounded-full ${KIND[k].dot}`} />
               {KIND[k].many} ({items.filter((i) => i.kind === k).length})
             </button>
           ))}
