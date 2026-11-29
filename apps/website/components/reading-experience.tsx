@@ -399,33 +399,41 @@ export function ReadingExperience({
 
   return (
     <div ref={top} className="flex scroll-mt-4 flex-col gap-6">
-      <div className="sticky top-0 z-30 -mx-4 flex flex-wrap items-center gap-3 border-b border-line bg-paper/95 px-4 py-3 font-sans backdrop-blur">
-        <div role="tablist" aria-label="Lesson parts" onKeyDown={onTabKey} className="flex flex-wrap gap-1">
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              id={`tab-${t.id}`}
-              type="button"
-              role="tab"
-              aria-selected={tab === t.id}
-              aria-controls={`panel-${t.id}`}
-              tabIndex={tab === t.id ? 0 : -1}
-              onClick={() => choose(t.id)}
-              className="flex items-center gap-2 rounded-full border border-line bg-surface px-4 py-1.5 text-sm font-semibold text-ink hover:border-accent aria-selected:border-ink aria-selected:bg-ink aria-selected:text-paper"
-            >
-              {t.label}
-              {t.count !== undefined ? (
-                <span className="rounded-full bg-paper px-1.5 text-xs font-bold text-muted">{t.count}</span>
-              ) : null}
-            </button>
-          ))}
+      {/* The lesson's parts and its voice-over stay at the top of the screen while the learner scrolls. */}
+      <div className="sticky top-0 z-30 -mx-4 flex flex-col gap-3 border-b border-line bg-paper/95 px-4 py-3 font-sans backdrop-blur">
+        {/* One line, so the pinned bar stays short on a phone: the tabs scroll sideways if they don't fit. */}
+        <div className="flex items-center gap-3">
+          <div
+            role="tablist"
+            aria-label="Lesson parts"
+            onKeyDown={onTabKey}
+            className="-my-1 flex w-0 min-w-0 flex-1 gap-1 overflow-x-auto py-1 [scrollbar-width:none]"
+          >
+            {tabs.map((t) => (
+              <button
+                key={t.id}
+                id={`tab-${t.id}`}
+                type="button"
+                role="tab"
+                aria-selected={tab === t.id}
+                aria-controls={`panel-${t.id}`}
+                tabIndex={tab === t.id ? 0 : -1}
+                onClick={() => choose(t.id)}
+                className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-line bg-surface px-4 py-1.5 text-sm font-semibold text-ink hover:border-accent aria-selected:border-ink aria-selected:bg-ink aria-selected:text-paper"
+              >
+                {t.label}
+                {t.count !== undefined ? (
+                  <span className="rounded-full bg-paper px-1.5 text-xs font-bold text-muted">{t.count}</span>
+                ) : null}
+              </button>
+            ))}
+          </div>
+          <DownloadMenu downloads={downloads} language={prefs.language} />
         </div>
-        <DownloadMenu downloads={downloads} language={prefs.language} />
+        {tracks.length ? (
+          <AudioPlayer ref={player} tracks={tracks} text={text} settings={<ReadingSettingsControls />} />
+        ) : null}
       </div>
-
-      {tracks.length ? (
-        <AudioPlayer ref={player} tracks={tracks} text={text} settings={<ReadingSettingsControls />} />
-      ) : null}
 
       <div
         id="panel-article"

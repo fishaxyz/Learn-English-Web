@@ -39,7 +39,7 @@ export function DownloadMenu({ downloads, language }: { downloads: LessonDownloa
   const button =
     "rounded-full border border-line px-2.5 py-0.5 text-xs font-semibold hover:border-accent hover:text-accent";
   return (
-    <details ref={menu} className="relative ml-auto">
+    <details ref={menu} className="relative ml-auto shrink-0">
       <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-full border border-line bg-surface px-4 py-1.5 text-sm font-semibold text-ink hover:border-accent [&::-webkit-details-marker]:hidden">
         <span aria-hidden="true">⤓</span> Download
       </summary>

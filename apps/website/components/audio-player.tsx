@@ -33,8 +33,8 @@ const FOLLOW_BUTTON: Record<FollowAlong, string> = {
 };
 const WORD = "read-along";
 const SENTENCE = "read-along-sentence";
-/** The bar's height, so auto-scroll keeps the spoken sentence above it. */
-const BAR_SPACE = 120;
+/** Room kept below the spoken sentence when auto-scroll checks it's in view. */
+const BOTTOM_SPACE = 40;
 
 const clock = (ms: number) => {
   const s = Math.max(0, Math.floor(ms / 1000));
@@ -52,7 +52,7 @@ const clearHighlights = () => {
 };
 
 /**
- * The lesson's voice-overs, in a bar fixed to the bottom of the screen: play, seek, speed, highlight style,
+ * The lesson's voice-overs, in a bar at the top of the lesson that stays on screen while the learner scrolls: play, seek, speed, highlight style,
  * repeat, and a choice of voice ("Woman · UK"). While it plays, the word being spoken, its sentence, or both (the
  * learner's choice) are highlighted in the text with the browser's highlight API, so the text isn't re-rendered;
  * with auto-scroll on, the page follows the voice. No autoplay; nothing loads until the learner presses play
@@ -68,6 +68,7 @@ export const AudioPlayer = forwardRef<
   }
 >(function AudioPlayer({ tracks, text, settings }, ref) {
   const audio = useRef<HTMLAudioElement>(null);
+  const bar = useRef<HTMLElement>(null);
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [now, setNow] = useState(0);
@@ -151,8 +152,10 @@ export const AudioPlayer = forwardRef<
       const key = word && sentence ? `${word.blockId}:${sentence.start}` : null;
       if (following && autoScroll && sentenceRange && key !== lastSentence.current) {
         const r = sentenceRange.getBoundingClientRect();
-        if (r.top < 80 || r.bottom > window.innerHeight - BAR_SPACE) {
-          window.scrollBy({ top: r.top - window.innerHeight / 3, behavior: "smooth" });
+        // The lesson's bar (tabs and this player) stays at the top: keep the sentence below it.
+        const below = (bar.current?.closest(".sticky") ?? bar.current)?.getBoundingClientRect().bottom ?? 0;
+        if (r.top < below + 16 || r.bottom > window.innerHeight - BOTTOM_SPACE) {
+          window.scrollBy({ top: r.top - Math.max(below + 24, window.innerHeight / 3), behavior: "smooth" });
         }
       }
       lastSentence.current = key;
@@ -167,14 +170,6 @@ export const AudioPlayer = forwardRef<
   }, [highlight]);
 
   useEffect(() => clearHighlights, []);
-
-  // The bar covers the bottom of the page: leave room for it.
-  useEffect(() => {
-    document.body.style.paddingBottom = `${BAR_SPACE}px`;
-    return () => {
-      document.body.style.paddingBottom = "";
-    };
-  }, []);
 
   useImperativeHandle(ref, () => ({
     playSpan(blockId, start, end) {
@@ -206,10 +201,7 @@ export const AudioPlayer = forwardRef<
     "shrink-0 rounded-xl px-3 py-2 text-sm font-medium text-ink hover:bg-paper aria-pressed:bg-accent-soft aria-pressed:text-accent";
 
   return (
-    <section
-      aria-label="Listen to the text"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 font-sans shadow-[0_-4px_24px_rgba(0,0,0,0.06)] backdrop-blur"
-    >
+    <section ref={bar} aria-label="Listen to the text" className="rounded-2xl border border-line bg-surface font-sans">
       <audio
         ref={audio}
         src={track.url ?? undefined}
@@ -248,7 +240,7 @@ export const AudioPlayer = forwardRef<
           highlight(ms, true);
         }}
       />
-      <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
+      <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2">
         <button
           type="button"
           aria-label={playing ? "Pause" : "Listen"}
@@ -260,7 +252,7 @@ export const AudioPlayer = forwardRef<
             if (el.paused) void el.play();
             else el.pause();
           }}
-          className="grid size-12 shrink-0 place-items-center rounded-full bg-accent text-lg text-on-accent hover:bg-accent-strong"
+          className="grid size-10 shrink-0 place-items-center rounded-full bg-accent text-lg text-on-accent hover:bg-accent-strong"
         >
           <span aria-hidden="true">{playing ? "❚❚" : "▶"}</span>
         </button>
@@ -352,15 +344,12 @@ export const AudioPlayer = forwardRef<
         </div>
       </div>
       {track.wordTimings.length ? null : (
-        <p className="mx-auto max-w-6xl px-4 pb-2 text-sm text-muted">
+        <p className="px-3 pb-2 text-sm text-muted">
           This voice has no word timings, so the text isn&apos;t highlighted.
         </p>
       )}
       {settings && sheet ? (
-        <div
-          id="player-settings"
-          className="mx-auto max-h-[60vh] max-w-6xl overflow-y-auto border-t border-line px-4 py-4 lg:hidden"
-        >
+        <div id="player-settings" className="max-h-[50vh] overflow-y-auto border-t border-line px-3 py-3 lg:hidden">
           {settings}
         </div>
       ) : null}
