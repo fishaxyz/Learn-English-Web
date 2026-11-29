@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { DASHBOARD, EDITOR, makeTestVoiceover, saveAndEdit, signIn, WEBSITE } from "./helpers";
 
 const API = process.env.API_URL ?? "http://localhost:4400";
@@ -22,6 +22,30 @@ async function wordCount(slug: string) {
   });
   const body = (await res.json()) as { data?: { resourceBySlug?: { words: unknown[] } | null } };
   return body.data?.resourceBySlug?.words.length ?? 0;
+}
+
+/** Clicks the middle of `word` inside the article's text `context` (a word in running text has no element). */
+async function clickText(page: Page, context: string, word: string) {
+  const box = await page.evaluate(
+    ({ context, word }) => {
+      const root = document.querySelector("#panel-article");
+      const walker = document.createTreeWalker(root ?? document.body, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const at = node.textContent?.indexOf(context) ?? -1;
+        if (at < 0) continue;
+        const range = document.createRange();
+        const start = at + context.indexOf(word);
+        range.setStart(node, start);
+        range.setEnd(node, start + word.length);
+        const r = range.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      }
+      return null;
+    },
+    { context, word }
+  );
+  if (!box) throw new Error(`"${context}" isn't in the article`);
+  await page.mouse.click(box.x, box.y);
 }
 
 // The Quick dictionary (ADR 0014): publishing a lesson adds its words (the test stack's worker drafts stand-in
@@ -79,6 +103,21 @@ test("a published lesson's words get Quick dictionary cards, and editors can cor
   await expect(card.getByRole("button", { name: "🌐 Translate sentence" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(card).toBeHidden();
+
+  // A phrase is one card (ADR 0018): "carried out" opens "carry out", from either of its words.
+  for (const part of ["carried", "out"]) {
+    await clickText(page, "carried out over short periods", part);
+    const phrase = page.getByRole("dialog", { name: "carried out: Quick dictionary" });
+    await expect(phrase).toBeVisible();
+    await expect(phrase.getByText("(phrasal v)")).toBeVisible();
+    await expect(phrase.getByText(/^past (participle|tense) of carry out$/)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(phrase).toBeHidden();
+  }
+  // And a bold one: "rely on".
+  await page.locator("#panel-article strong", { hasText: "rely on" }).click();
+  await expect(page.getByRole("dialog", { name: "rely on: Quick dictionary" })).toBeVisible();
+  await page.keyboard.press("Escape");
 
   // The switch turns it off: a tap on the word no longer opens a card.
   await page.getByRole("switch", { name: "Quick dictionary (tap a word)" }).first().click();

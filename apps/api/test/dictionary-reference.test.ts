@@ -3,7 +3,13 @@ import { testDatabaseUrl } from "@english/database/testing";
 import { asc } from "drizzle-orm";
 import { Readable } from "node:stream";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { importReference, ipaDict, referenceRow, type WiktionaryEntry } from "../src/modules/dictionary/reference";
+import {
+  importReference,
+  ipaDict,
+  phraseIpa,
+  referenceRow,
+  type WiktionaryEntry,
+} from "../src/modules/dictionary/reference";
 import { createHarness, type Harness } from "./helpers";
 
 // The Quick dictionary's reference data (ADR 0014): what a card needs, read from Wiktionary's English extract.
@@ -96,7 +102,26 @@ describe("a Wiktionary entry", () => {
     );
   });
 
-  it("leaves out forms, names, phrases and other languages", () => {
+  it("keeps phrases of up to four words, but not nouns (ADR 0018)", () => {
+    const gloss = (word: string, pos: string) => referenceRow({ word, pos, senses: [{ glosses: ["x"] }] })?.word;
+    expect(gloss("rely on", "verb")).toBe("rely on");
+    expect(gloss("look forward to", "verb")).toBe("look forward to");
+    expect(gloss("in terms of", "prep_phrase")).toBe("in terms of");
+    expect(referenceRow({ word: "at the end of", pos: "phrase", senses: [{ glosses: ["x"] }] })?.pos).toBe("phrase");
+    expect(gloss("climate change", "noun")).toBeUndefined();
+    expect(gloss("it is what it is", "phrase")).toBeUndefined(); // five words
+  });
+
+  it("makes a phrase's IPA from its words' when Wiktionary has none", () => {
+    const ipa = new Map([
+      ["rely", "/rɪˈlaɪ/"],
+      ["on", "/ɒn/"],
+    ]);
+    expect(phraseIpa("rely on", ipa)).toBe("/rɪˈlaɪ ɒn/");
+    expect(phraseIpa("rely upon", ipa)).toBeNull();
+  });
+
+  it("leaves out forms, names, noun phrases and other languages", () => {
     const form = { word: "disrupted", pos: "verb", senses: [{ glosses: ["simple past of disrupt"], form_of: [{}] }] };
     expect(referenceRow(form)).toBeNull();
     expect(referenceRow({ word: "London", pos: "name", senses: [{ glosses: ["A city."] }] })).toBeNull();

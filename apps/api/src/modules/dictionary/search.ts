@@ -10,9 +10,14 @@ const { dictionaryReference: reference, dictionaryEntries: entries } = schema;
 type DictionaryTranslation = (typeof entries.$inferSelect)["translations"][string];
 const MAX_FIRST = 50;
 
-/** Base forms a typed word may come from ("disrupted" → disrupt, "studies" → study), tried as exact matches. */
+/**
+ * Base forms a typed word may come from ("disrupted" → disrupt, "studies" → study), tried as exact matches. For a
+ * phrase, its first word's ("relied on" → rely on).
+ */
 export function baseForms(word: string): string[] {
-  const w = word.toLowerCase();
+  const [head = "", ...rest] = word.toLowerCase().split(/\s+/);
+  if (rest.length) return baseForms(head).map((b) => [b, ...rest].join(" "));
+  const w = head;
   const out = new Set<string>();
   const add = (s: string) => s.length > 1 && s !== w && out.add(s);
   if (w.endsWith("ies") || w.endsWith("ied")) add(`${w.slice(0, -3)}y`);
@@ -64,7 +69,7 @@ export async function searchDictionary(
   query: string,
   options: { ours?: boolean; first?: number } = {}
 ) {
-  const q = query.trim().toLowerCase().slice(0, 60);
+  const q = query.trim().toLowerCase().replace(/\s+/g, " ").slice(0, 60);
   if (!/\p{L}/u.test(q)) return [];
   const first = Math.min(Math.max(options.first ?? 30, 1), MAX_FIRST);
   const pattern = `${q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;

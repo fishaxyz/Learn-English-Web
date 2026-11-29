@@ -418,6 +418,8 @@ export type LessonWord = {
   entryId: Scalars['ID']['output'];
   /** How the written form relates to the entry ("past tense of"), or null for the base form. */
   form?: Maybe<Scalars['String']['output']>;
+  /** For a phrase's part, where the phrase's first part starts: a split phrase's parts ("took … away") share it. Null for a single word. */
+  phraseStart?: Maybe<Scalars['Int']['output']>;
   start: Scalars['Int']['output'];
 };
 
@@ -2281,6 +2283,7 @@ export type LessonWordResolvers<ContextType = GraphQLContext, ParentType extends
   end?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   entryId?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
   form?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  phraseStart?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   start?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 };
 

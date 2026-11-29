@@ -80,7 +80,9 @@ function EntryRow({
     <li className="flex flex-col gap-2 rounded-2xl border border-line bg-surface p-4">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className="text-lg font-semibold">{entry.word}</span>
-        <span className="text-sm text-muted">({POS[entry.pos] ?? entry.pos})</span>
+        <span className="text-sm text-muted">
+          ({entry.word.includes(" ") ? (entry.pos === "verb" ? "phrasal v" : "phrase") : (POS[entry.pos] ?? entry.pos)})
+        </span>
         <span className="text-sm">UK {entry.ipaUk ?? "—"}</span>
         <span className="text-sm">US {entry.ipaUs ?? "—"}</span>
         <span className="ml-auto flex gap-1.5">
@@ -336,8 +338,10 @@ export function DictionaryAdmin({
         <section className={`${card} md:flex-row md:items-center`} aria-label="Published lessons">
           <p className="flex-1 text-sm">
             {number(overview.lessonsWithoutWords)} published lesson{overview.lessonsWithoutWords === 1 ? "" : "s"} were
-            published before the Quick dictionary: {overview.lessonsWithoutWords === 1 ? "its" : "their"} words aren’t
-            in it yet. Adding them voices the new words, which uses ElevenLabs characters.
+            published before the Quick dictionary, or before it knew phrases (“relied on”, “took … away”):{" "}
+            {overview.lessonsWithoutWords === 1 ? "its" : "their"} words aren’t all in it yet. Adding them voices the
+            new words and phrases (words already in the dictionary aren’t voiced again), which uses ElevenLabs
+            characters.
           </p>
           <button
             type="button"

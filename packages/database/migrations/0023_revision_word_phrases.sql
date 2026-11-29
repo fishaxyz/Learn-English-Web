@@ -1,0 +1,1 @@
+ALTER TABLE "revision_words" ADD COLUMN "phrase_start" integer;

@@ -5,7 +5,7 @@ import httpx
 from test_jobs import FakeApi
 
 from content_engine.dictionary.translate import fake_word_translations, translate_words
-from content_engine.dictionary.words import lesson_words
+from content_engine.dictionary.words import lesson_phrases, lesson_words
 from content_engine.jobs import JobRunner
 from content_engine.tts.providers import ProviderError, SilentFake, Speech
 from content_engine.vocab.llm import LanguageModelError
@@ -37,6 +37,28 @@ def test_offsets_are_code_points() -> None:
     text = "Café 😀 owners suffered."
     [*_, suffered] = lesson_words([{"blockId": "p1", "text": text}])
     assert text[suffered["start"] : suffered["end"]] == "suffered"
+
+
+def test_lesson_phrases_find_verbs_with_their_particles_even_split_and_runs_of_words() -> None:
+    text = "Birds relied on the dark. The light took it away. We look forward to it, in terms of cost."
+    phrases = lesson_phrases([{"blockId": "p1", "text": text}])
+    verbs = {p["lemma"]: p for p in phrases if p["pos"] == "verb"}
+    took, away = text.index("took"), text.index("away")
+    assert verbs["take away"] == {
+        "blockId": "p1",
+        "parts": [{"start": took, "end": took + 4}, {"start": away, "end": away + 4}],
+        "surface": "took … away",
+        "lemma": "take away",
+        "pos": "verb",
+        "form": "past tense of",
+    }
+    relied = text.index("relied on")
+    assert verbs["rely on"]["parts"] == [{"start": relied, "end": relied + len("relied on")}]
+    assert verbs["rely on"]["form"] == "past tense of"
+    runs = {p["lemma"] for p in phrases}
+    assert {"look forward to", "in terms of"} <= runs
+    # Never across punctuation.
+    assert "dark the" not in runs and "it in" not in runs
 
 
 class Model:

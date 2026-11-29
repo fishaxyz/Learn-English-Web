@@ -27,7 +27,7 @@ export const dictionaryReference = pgTable(
   {
     /** As Wiktionary spells it (lowercase for common words). */
     word: text().notNull(),
-    /** noun, verb, adj, adv, prep, conj, pron, det, intj, num, particle. */
+    /** noun, verb, adj, adv, prep, conj, pron, det, intj, num, particle, phrase. A phrase has up to 4 words. */
     pos: text().notNull(),
     ipaUk: text(),
     ipaUs: text(),
@@ -102,6 +102,11 @@ export const revisionWords = pgTable(
       .references(() => dictionaryEntries.id, { onDelete: "cascade" }),
     /** "past tense of", "plural of"…, or null when the word is written in its base form. */
     form: text(),
+    /**
+     * For a phrase (ADR 0018), where its first part starts: the parts of a split phrase ("took … away") share it and
+     * open one card. Null for a single word.
+     */
+    phraseStart: integer(),
   },
   (t) => [
     primaryKey({ name: "revision_words_pk", columns: [t.revisionId, t.blockId, t.start] }),

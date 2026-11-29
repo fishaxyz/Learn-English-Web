@@ -15,6 +15,7 @@ describe("base forms of a typed word", () => {
     expect(baseForms("running")).toEqual(expect.arrayContaining(["run"]));
     expect(baseForms("stopped")).toEqual(expect.arrayContaining(["stop"]));
     expect(baseForms("used")).toEqual(expect.arrayContaining(["use"]));
+    expect(baseForms("relied on")).toEqual(expect.arrayContaining(["rely on"]));
   });
 });
 

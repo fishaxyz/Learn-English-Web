@@ -8,6 +8,8 @@ type LessonWord {
   entryId: ID!
   "How the written form relates to the entry (\"past tense of\"), or null for the base form."
   form: String
+  "For a phrase's part, where the phrase's first part starts: a split phrase's parts (\"took … away\") share it. Null for a single word."
+  phraseStart: Int
 }
 
 extend type ReadingResource {

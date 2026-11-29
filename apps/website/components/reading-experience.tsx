@@ -179,11 +179,16 @@ export function ReadingExperience({
   const timers = useRef<{ open?: number; close?: number }>({});
   const hoveredWord = useRef<string | null>(null);
 
+  /**
+   * The word (or phrase: "relied on", "took … away", ADR 0018) under the pointer: its first part, its parts' ranges
+   * (all underlined together), the text as written, where it is on screen, and its sentence.
+   */
   function wordUnder(x: number, y: number) {
     const container = text.current;
     const at = container ? pointInText(container, x, y) : null;
     if (!container || !at) return null;
-    const word = wordsByBlock.get(at.blockId)?.find((w) => w.start <= at.offset && at.offset <= w.end);
+    const inBlock = wordsByBlock.get(at.blockId) ?? [];
+    const word = inBlock.find((w) => w.start <= at.offset && at.offset <= w.end);
     const range = word ? rangeForSpan(container, word.blockId, word.start, word.end) : null;
     // The caret lands on the nearest letter: make sure the pointer is really over the word.
     const rect = range
@@ -193,18 +198,31 @@ export function ReadingExperience({
       : null;
     const block = blockById(container, at.blockId);
     if (!word || !range || !rect || !block) return null;
+    const parts =
+      word.phraseStart == null
+        ? [word]
+        : inBlock.filter((w) => w.phraseStart === word.phraseStart && w.entryId === word.entryId);
+    const ranges = parts.flatMap((p) => (p === word ? [range] : [rangeForSpan(container, p.blockId, p.start, p.end)]));
     const whole = blockText(block);
-    const surface = [...whole].slice(word.start, word.end).join("");
-    const span = sentenceAt(whole, word.start);
-    return { word, surface, rect, range, sentence: span ? { ...span, blockText: whole } : null };
+    const letters = [...whole];
+    const surface = parts.map((p) => letters.slice(p.start, p.end).join("")).join(" … ");
+    const first = parts[0] ?? word;
+    const span = sentenceAt(whole, first.start);
+    return {
+      word: first,
+      surface,
+      rect,
+      ranges: ranges.filter((r): r is Range => r !== null),
+      sentence: span ? { ...span, blockText: whole } : null,
+    };
   }
 
-  function markWord(range: Range | null, key: string | null) {
+  function markWord(ranges: Range[] | null, key: string | null) {
     if (key === hoveredWord.current) return;
     hoveredWord.current = key;
     const registry = highlightRegistry();
     const Highlight = (window as unknown as { Highlight?: new (...r: Range[]) => unknown }).Highlight;
-    if (registry && Highlight && range) registry.set(WORD_HIGHLIGHT, new Highlight(range));
+    if (registry && Highlight && ranges?.length) registry.set(WORD_HIGHLIGHT, new Highlight(...ranges));
     else registry?.delete(WORD_HIGHLIGHT);
   }
   useEffect(() => () => highlightRegistry()?.delete(WORD_HIGHLIGHT), []);
@@ -252,7 +270,7 @@ export function ReadingExperience({
     const found = dictionaryOn ? wordUnder(e.clientX, e.clientY) : null;
     if (found) {
       const key = `${found.word.blockId}:${found.word.start}`;
-      markWord(found.range, key);
+      markWord(found.ranges, key);
       showHover(null);
       window.clearTimeout(timers.current.close);
       if (openWord && `${openWord.word.blockId}:${openWord.word.start}` === key) return;

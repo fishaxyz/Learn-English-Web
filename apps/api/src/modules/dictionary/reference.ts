@@ -49,6 +49,8 @@ const POS: Record<string, string> = {
   intj: "intj",
   num: "num",
   particle: "particle",
+  phrase: "phrase",
+  prep_phrase: "phrase",
 };
 /** Meanings a learner shouldn't see first. */
 const SKIP_SENSE = new Set([
@@ -71,6 +73,20 @@ const US_TAGS = ["General-American", "US"];
 const REGIONAL = ["dialectal", "Northern-England", "Scotland", "Ireland", "Wales", "obsolete", "archaic"];
 /** Lowercase words, hyphens and apostrophes ("well-being", "o'clock"): names and acronyms are left out. */
 const WORD = /^[a-z][a-z'-]{0,39}$/;
+/**
+ * Phrases of two to four such words ("rely on", "take away", "in terms of"), which a lesson's words may make together
+ * (ADR 0018). Not nouns ("climate change"): hovering "change" keeps its own card.
+ */
+const PHRASE = /^[a-z][a-z'-]*( [a-z][a-z'-]*){1,3}$/;
+const PHRASE_POS = new Set(["verb", "phrase", "prep", "conj", "adv", "adj"]);
+const isWord = (word: string, pos: string) =>
+  WORD.test(word) || (word.length <= 60 && PHRASE.test(word) && PHRASE_POS.has(pos));
+
+/** A phrase's IPA from its words' ("rely on" → /rɪˈlaɪ ɒn/), when ipa-dict has every one of them. */
+export function phraseIpa(phrase: string, ipa: Map<string, string>) {
+  const words = phrase.split(" ").map((w) => ipa.get(w)?.replace(/^\/|\/$/g, ""));
+  return words.every(Boolean) ? `/${words.join(" ")}/` : null;
+}
 
 /** A meaning short enough for a card: its first clause when it's long. */
 function short(gloss: string) {
@@ -124,7 +140,7 @@ function translationsOf(meanings: Translation[][], list: Translation[]) {
 export function referenceRow(entry: WiktionaryEntry): ReferenceRow | null {
   const word = entry.word ?? "";
   const pos = POS[entry.pos ?? ""];
-  if (!pos || !WORD.test(word) || (entry.lang_code && entry.lang_code !== "en")) return null;
+  if (!pos || !isWord(word, pos) || (entry.lang_code && entry.lang_code !== "en")) return null;
   const senses = (entry.senses ?? []).filter(
     (s) => s.glosses?.length && !s.form_of && !s.alt_of && !s.tags?.some((t) => SKIP_SENSE.has(t))
   );
@@ -190,8 +206,8 @@ export async function importReference(
       }
       const row = referenceRow(entry);
       if (!row) continue;
-      row.ipaUk ??= ipa.uk.get(row.word) ?? null;
-      row.ipaUs ??= ipa.us.get(row.word) ?? null;
+      row.ipaUk ??= ipa.uk.get(row.word) ?? phraseIpa(row.word, ipa.uk);
+      row.ipaUs ??= ipa.us.get(row.word) ?? phraseIpa(row.word, ipa.us);
       batch.push(row);
       kept++;
       if (batch.length >= 2000) await flush();

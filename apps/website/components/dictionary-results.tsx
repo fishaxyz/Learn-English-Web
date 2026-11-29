@@ -3,23 +3,11 @@
 import type { DictionarySearchQuery } from "@english/graphql";
 import Link from "next/link";
 import { languageName } from "../lib/languages";
+import { posLabel } from "../lib/part-of-speech";
 import { TRANSLATION_LANGUAGES, useReadingPrefs } from "../lib/reading-prefs";
 import { entryUrl } from "./wiktionary-credit";
 
 type Word = DictionarySearchQuery["dictionarySearch"][number];
-const POS: Record<string, string> = {
-  noun: "n",
-  verb: "v",
-  adj: "adj",
-  adv: "adv",
-  prep: "prep",
-  conj: "conj",
-  pron: "pron",
-  det: "det",
-  intj: "interj",
-  num: "num",
-  particle: "particle",
-};
 
 function Sound({ url, label, word }: { url: string | null | undefined; label: string; word: string }) {
   if (!url) return null;
@@ -67,7 +55,7 @@ export function DictionaryResults({ words }: { words: Word[] }) {
                 <div className="flex items-baseline gap-2">
                   <h2 id={`w-${w.word}-${w.pos}`} className="flex-1 text-lg">
                     <span className="font-semibold">{w.word}</span>{" "}
-                    <span className="text-sm text-muted">({POS[w.pos] ?? w.pos})</span>
+                    <span className="text-sm text-muted">({posLabel(w.word, w.pos)})</span>
                   </h2>
                   {/* Each word's source (CC BY-SA 4.0 attribution; the page's credit names the licence). */}
                   <a

@@ -34,9 +34,16 @@ const TRANSLATE_BATCH = 40;
 const VOICE_BATCH = 25; // entries, so up to 50 files
 const RECHECK_HOURS = 24;
 const POS = ["noun", "verb", "adj", "adv"] as const;
-const POS_ORDER: readonly string[] = [...POS, "prep", "conj", "pron", "det", "intj", "num", "particle"];
+const POS_ORDER: readonly string[] = [...POS, "prep", "conj", "pron", "det", "intj", "num", "particle", "phrase"];
+/** Which entry a phrase run as written ("in terms of") takes when the dictionary has it under several. */
+const PHRASE_ORDER: readonly string[] = ["verb", "phrase", "prep", "conj", "adv", "adj"];
 
-const wordsKey = (revisionId: string) => `dictionary-words:${revisionId}`;
+/**
+ * A lesson's words job key. "2": with phrases (ADR 0018); lessons done before them are found again by "add words from
+ * published lessons" (only new entries are voiced).
+ */
+const WORDS_KEY = "dictionary-words:2:";
+const wordsKey = (revisionId: string) => `${WORDS_KEY}${revisionId}`;
 const translateKey = (siteId: string) => `dictionary-translate:${siteId}:`;
 const voiceKey = (siteId: string) => `dictionary-voice:${siteId}:`;
 
@@ -121,7 +128,67 @@ const wordsResult = z.strictObject({
       })
     )
     .max(20_000),
+  phrases: z
+    .array(
+      z.strictObject({
+        blockId: z.string().min(1).max(200),
+        parts: z
+          .array(z.strictObject({ start: z.number().int().min(0), end: z.number().int().min(1) }))
+          .min(1)
+          .max(4),
+        surface: z.string().min(1).max(200),
+        lemma: z.string().min(1).max(100),
+        pos: z.enum(["verb", "any"]),
+        form: z.string().max(60).nullable(),
+      })
+    )
+    .max(100_000)
+    .default([]),
 });
+type Phrase = z.infer<typeof wordsResult>["phrases"][number];
+
+const overlaps = (a: { start: number; end: number }, b: { start: number; end: number }) =>
+  a.start < b.end && b.start < a.end;
+
+/**
+ * The phrases a lesson's words make (ADR 0018): the worker's candidates the dictionary has, the one with the most words
+ * first wherever they overlap ("look forward to" over "look … to"); a phrase's words then share its card.
+ */
+async function lessonPhrases(tx: Tx, candidates: Phrase[]) {
+  const lemmas = [...new Set(candidates.map((p) => p.lemma.toLowerCase()).filter((l) => l.includes(" ")))];
+  const refs: Reference[] = [];
+  for (let i = 0; i < lemmas.length; i += 2000) {
+    refs.push(
+      ...(await tx
+        .select()
+        .from(reference)
+        .where(inArray(reference.word, lemmas.slice(i, i + 2000))))
+    );
+  }
+  const byWord = new Map<string, Reference[]>();
+  for (const r of refs.filter((r) => PHRASE_ORDER.includes(r.pos))) {
+    byWord.set(r.word, [...(byWord.get(r.word) ?? []), r]);
+  }
+  const matched = candidates.flatMap((p) => {
+    const options = (byWord.get(p.lemma.toLowerCase()) ?? []).sort(
+      (a, b) => PHRASE_ORDER.indexOf(a.pos) - PHRASE_ORDER.indexOf(b.pos)
+    );
+    const ref = p.pos === "verb" ? options.find((r) => r.pos === "verb") : options[0];
+    if (!ref || p.parts.some((x) => x.end <= x.start)) return [];
+    const written = p.parts.length === 1 && p.surface.toLowerCase() === ref.word;
+    return [{ ...p, ref, form: written ? null : p.form }];
+  });
+  const size = (p: (typeof matched)[number]) => p.ref.word.split(" ").length;
+  const span = (p: Phrase) => p.parts.reduce((n, x) => n + x.end - x.start, 0);
+  matched.sort((a, b) => size(b) - size(a) || span(b) - span(a) || a.parts.length - b.parts.length);
+  const taken = new Map<string, { start: number; end: number }[]>();
+  return matched.filter((p) => {
+    const used = taken.get(p.blockId) ?? [];
+    if (p.parts.some((x) => used.some((u) => overlaps(x, u)))) return false;
+    taken.set(p.blockId, [...used, ...p.parts]);
+    return true;
+  });
+}
 
 type Reference = typeof reference.$inferSelect;
 const fromReference = (r: Reference): Omit<typeof entries.$inferInsert, "siteId"> => ({
@@ -141,7 +208,8 @@ const fromReference = (r: Reference): Omit<typeof entries.$inferInsert, "siteId"
 /**
  * The worker's words: each is matched to the reference data by its base form and part of speech (or another part of
  * speech of the same word, or the word as written when the base form isn't a word: "specie", "instal"). New base
- * words become entries; the lesson's word map is saved; then translating and voicing go on in the background.
+ * words become entries; the lesson's word map is saved; then translating and voicing go on in the background. Phrases
+ * the dictionary has ("relied on", "took … away") take the place of their words (ADR 0018).
  */
 export async function completeWordsJob(tx: Tx, job: JobRow, raw: unknown) {
   const parsed = wordsResult.safeParse(raw);
@@ -155,7 +223,10 @@ export async function completeWordsJob(tx: Tx, job: JobRow, raw: unknown) {
     await markSucceeded(tx, job, { stale: true });
     return true;
   }
-  const found = parsed.data.words.filter((w) => w.end > w.start);
+  const phrasesFound = await lessonPhrases(tx, parsed.data.phrases);
+  const inPhrase = (w: { blockId: string; start: number; end: number }) =>
+    phrasesFound.some((p) => p.blockId === w.blockId && p.parts.some((x) => overlaps(x, w)));
+  const found = parsed.data.words.filter((w) => w.end > w.start && !inPhrase(w));
   const candidates = [...new Set(found.flatMap((w) => [w.lemma.toLowerCase(), w.surface.toLowerCase()]))];
   const refs = candidates.length ? await tx.select().from(reference).where(inArray(reference.word, candidates)) : [];
   const exact = new Map(refs.map((r) => [`${r.word}|${r.pos}`, r]));
@@ -174,7 +245,7 @@ export async function completeWordsJob(tx: Tx, job: JobRow, raw: unknown) {
   });
 
   const siteId = job.siteId;
-  const wanted = [...new Map(matched.map((m) => [`${m.ref.word}|${m.ref.pos}`, m.ref])).values()];
+  const wanted = [...new Map([...matched, ...phrasesFound].map((m) => [`${m.ref.word}|${m.ref.pos}`, m.ref])).values()];
   let added = 0;
   for (let i = 0; i < wanted.length; i += 500) {
     const made = await tx
@@ -201,12 +272,29 @@ export async function completeWordsJob(tx: Tx, job: JobRow, raw: unknown) {
     ).map((e) => [`${e.word}|${e.pos}`, e.id])
   );
   await tx.delete(words).where(eq(words.revisionId, revisionId));
-  const rows = matched.flatMap((m) => {
+  const rows: (typeof words.$inferInsert)[] = matched.flatMap((m) => {
     const entryId = ids.get(`${m.ref.word}|${m.ref.pos}`);
     return entryId
       ? [{ revisionId, siteId, blockId: m.blockId, start: m.start, end: m.end, entryId, form: m.form }]
       : [];
   });
+  for (const p of phrasesFound) {
+    const entryId = ids.get(`${p.ref.word}|${p.ref.pos}`);
+    const phraseStart = p.parts[0]?.start;
+    if (!entryId || phraseStart === undefined) continue;
+    for (const x of p.parts) {
+      rows.push({
+        revisionId,
+        siteId,
+        blockId: p.blockId,
+        start: x.start,
+        end: x.end,
+        entryId,
+        form: p.form,
+        phraseStart,
+      });
+    }
+  }
   for (let i = 0; i < rows.length; i += 1000) {
     await tx
       .insert(words)
@@ -507,10 +595,20 @@ export async function lessonOfRevision(db: Db, revisionId: string) {
   return row ?? null;
 }
 
-/** A published lesson's words with cards: where each is, its entry, and how its form relates to it. */
+/**
+ * A published lesson's words with cards: where each is, its entry, and how its form relates to it. A phrase's parts
+ * share their `phraseStart`.
+ */
 export async function lessonWords(db: Db, revisionId: string) {
   return db
-    .select({ blockId: words.blockId, start: words.start, end: words.end, entryId: words.entryId, form: words.form })
+    .select({
+      blockId: words.blockId,
+      start: words.start,
+      end: words.end,
+      entryId: words.entryId,
+      form: words.form,
+      phraseStart: words.phraseStart,
+    })
     .from(words)
     .where(eq(words.revisionId, revisionId))
     .orderBy(asc(words.blockId), asc(words.start));
@@ -635,7 +733,7 @@ export async function overview(db: Database, siteId: string) {
         eq(schema.resourceLocalizations.siteId, siteId),
         isNull(schema.resources.archivedAt),
         sql`${schema.resourceLocalizations.publishedRevisionId} is not null`,
-        sql`not exists (select 1 from jobs j where j.site_id = ${schema.resourceLocalizations.siteId} and j.idempotency_key = 'dictionary-words:' || ${schema.resourceLocalizations.publishedRevisionId})`
+        sql`not exists (select 1 from jobs j where j.site_id = ${schema.resourceLocalizations.siteId} and j.idempotency_key = ${WORDS_KEY} || ${schema.resourceLocalizations.publishedRevisionId})`
       )
     );
   const [phraseCounts] = await db
@@ -694,7 +792,7 @@ export async function addWordsFromPublished(db: Database, actorUserId: string | 
         and(
           eq(schema.resourceLocalizations.siteId, siteId),
           isNull(schema.resources.archivedAt),
-          sql`not exists (select 1 from jobs j where j.site_id = ${schema.resourceRevisions.siteId} and j.idempotency_key = 'dictionary-words:' || ${schema.resourceRevisions.id})`
+          sql`not exists (select 1 from jobs j where j.site_id = ${schema.resourceRevisions.siteId} and j.idempotency_key = ${WORDS_KEY} || ${schema.resourceRevisions.id})`
         )
       );
     let queued = 0;

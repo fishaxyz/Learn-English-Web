@@ -23,7 +23,7 @@ const COMPLETE = `mutation($job: ID!, $token: String!, $result: JobPayload!) {
 const UPLOAD = `mutation($job: ID!, $token: String!, $type: String!) {
   createJobUpload(jobId: $job, claimToken: $token, contentType: $type) { objectKey uploadUrl } }`;
 const LESSON = `query($slug: String!) { resourceBySlug(kind: READING, slug: $slug) { ... on ReadingResource {
-  words { blockId start end entryId form } } } }`;
+  words { blockId start end entryId form phraseStart } } } }`;
 const CARD = `query($id: ID!) { dictionaryEntry(id: $id) { id word pos ipaUk ipaUs definition
   translations { language text source } audioUk audioUs } }`;
 const OVERVIEW = `query($site: ID!) { dictionaryOverview(siteId: $site) { entries waitingVoices machineTranslations
@@ -46,7 +46,14 @@ const doc = (...paragraphs: string[]): RichTextDocument => ({
 });
 
 type Job = { id: string; type: string; claimToken: string; payload: Record<string, unknown> };
-type Word = { blockId: string; start: number; end: number; entryId: string; form: string | null };
+type Word = {
+  blockId: string;
+  start: number;
+  end: number;
+  entryId: string;
+  form: string | null;
+  phraseStart: number | null;
+};
 
 describe.skipIf(!testDatabaseUrl)("the Quick dictionary", () => {
   let h: Harness;
@@ -401,5 +408,54 @@ describe.skipIf(!testDatabaseUrl)("the Quick dictionary", () => {
     // And the test stack never replaces real voices it doesn't know.
     await ensureVoices(h.t.db, h.a.siteId, { ...real, provider: "fake", voices: async () => [] });
     expect(await overview()).toMatchObject({ voiceUk: "real-uk", voiceUs: "real-us" });
+  });
+  it("makes one card of a phrase the dictionary has, even split, the longest one first (ADR 0018)", async () => {
+    await h.t.db.insert(schema.dictionaryReference).values([
+      { word: "rely", pos: "verb", definition: "To trust." },
+      { word: "rely on", pos: "verb", ipaUk: "/rɪˈlaɪ ɒn/", definition: "To depend on." },
+      { word: "take away", pos: "verb", definition: "To remove." },
+      { word: "look to", pos: "verb", definition: "To expect from." },
+      { word: "look forward to", pos: "verb", definition: "To anticipate with pleasure." },
+    ]);
+    const text = "Birds relied on it. The light took it away. We look forward to dawn.";
+    await publish("phrases", text);
+    const at = (s: string) => ({ start: text.indexOf(s), end: text.indexOf(s) + s.length });
+    const word = (surface: string, lemma: string, form: string | null = null) => ({
+      blockId: "para-1",
+      ...at(surface),
+      surface,
+      lemma,
+      pos: "verb",
+      form,
+    });
+    const phrase = (parts: string[], lemma: string, pos: "verb" | "any", form: string | null = null) => ({
+      blockId: "para-1",
+      parts: parts.map(at),
+      surface: parts.join(" … "),
+      lemma,
+      pos,
+      form,
+    });
+    await complete((await claim("dictionary.words"))!, {
+      words: [word("relied", "rely", "past tense of"), word("took", "take", "past tense of"), word("look", "look")],
+      phrases: [
+        phrase(["relied on"], "rely on", "verb", "past tense of"),
+        phrase(["took", "away"], "take away", "verb", "past tense of"),
+        phrase(["look", "to"], "look to", "verb"),
+        phrase(["look forward to"], "look forward to", "any"),
+        phrase(["The light"], "the light", "any"), // not in the dictionary: no card
+      ],
+    });
+    const got = ((await h.gql(LESSON, { slug: "phrases" })).data?.resourceBySlug as { words: Word[] }).words;
+    const cards = await Promise.all(
+      got.map(async (w) => ((await h.gql(CARD, { id: w.entryId })).data?.dictionaryEntry as { word: string }).word)
+    );
+    const took = at("took").start;
+    expect(got.map((w, i) => [cards[i], w.start, w.end, w.form, w.phraseStart])).toEqual([
+      ["rely on", ...Object.values(at("relied on")), "past tense of", at("relied on").start],
+      ["take away", ...Object.values(at("took")), "past tense of", took],
+      ["take away", ...Object.values(at("away")), "past tense of", took],
+      ["look forward to", ...Object.values(at("look forward to")), null, at("look forward to").start],
+    ]);
   });
 });

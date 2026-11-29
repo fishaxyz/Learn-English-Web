@@ -3,6 +3,7 @@
 import type { ReadingLessonQuery } from "@english/graphql";
 import { useEffect, useRef, useState } from "react";
 import { lookupWord, type DictionaryCard } from "../app/reading/[slug]/actions";
+import { posLabel } from "../lib/part-of-speech";
 import { WiktionaryCredit } from "./wiktionary-credit";
 
 type Lesson = Extract<NonNullable<ReadingLessonQuery["resourceBySlug"]>, { words: unknown }>;
@@ -18,7 +19,6 @@ export type OpenWord = {
   sentence: { start: number; end: number; blockText: string } | null;
 };
 
-const POS: Record<string, string> = { noun: "n", verb: "v", adj: "adj", adv: "adv" };
 const WIDTH = 320;
 const PHONE = 640;
 
@@ -143,7 +143,7 @@ export function QuickDictionaryCard({
       <div className="flex items-start gap-2">
         <p className="flex-1 text-base">
           <strong className="font-semibold">{open.surface}</strong>{" "}
-          {card ? <span className="text-muted">({POS[card.pos] ?? card.pos})</span> : null}
+          {card ? <span className="text-muted">({posLabel(card.word, card.pos)})</span> : null}
         </p>
         {phone || open.pinned ? (
           <button

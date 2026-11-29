@@ -10,7 +10,7 @@ import httpx
 from pydantic import BaseModel, Field, ValidationError
 
 from .dictionary.translate import fake_word_translations, translate_words
-from .dictionary.words import lesson_words
+from .dictionary.words import lesson_phrases, lesson_words
 from .graphql_client import GraphQLResponseError, GraphQLTransportError
 from .questions.draft import draft_questions
 from .translations.translate import fake_translate, translate
@@ -266,7 +266,8 @@ class JobRunner:
 
     def _dictionary_words(self, job: Claimed) -> None:
         payload = DictionaryWordsPayload.model_validate(job.payload)
-        result = {"words": lesson_words([b.model_dump() for b in payload.blocks])}
+        blocks = [b.model_dump() for b in payload.blocks]
+        result = {"words": lesson_words(blocks), "phrases": lesson_phrases(blocks)}
         self._client.execute(COMPLETE, {"job": job.id, "token": job.claimToken, "result": result})
 
     def _dictionary_translate(self, job: Claimed) -> None:

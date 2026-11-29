@@ -162,6 +162,13 @@
       "when": 1795926069908,
       "tag": "0022_dictionary_prefix_index",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1795938100846,
+      "tag": "0023_revision_word_phrases",
+      "breakpoints": true
     }
   ]
 }
