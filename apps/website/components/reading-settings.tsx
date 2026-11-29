@@ -91,6 +91,7 @@ export function ReadingSettingsControls() {
           ))}
         </select>
       </div>
+      <Switch label="Translation" on={prefs.translate} onChange={(translate) => update({ translate })} />
       <Switch
         label="Quick dictionary (tap a word)"
         on={prefs.quickDictionary}

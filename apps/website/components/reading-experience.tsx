@@ -13,9 +13,9 @@ import {
 } from "react";
 import { EXAMPLE_TRANSLATIONS } from "../lib/example-translations";
 import { languageName } from "../lib/languages";
-import { DISPLAY_LABEL, TRANSLATION_LANGUAGES, useReadingPrefs, type DisplayMode } from "../lib/reading-prefs";
+import { useReadingPrefs } from "../lib/reading-prefs";
 import { blockById, blockText, pointInText, rangeForSpan, sentenceAt, sentencesOf } from "../lib/text-spans";
-import { ReadingSettingsControls, Switch } from "./reading-settings";
+import { ReadingSettingsControls } from "./reading-settings";
 import { AudioPlayer, type PlayerHandle, type Track } from "./audio-player";
 import { LexicalPanel, type LexicalItem } from "./lexical-panel";
 import { DownloadMenu, type LessonDownload } from "./download-menu";
@@ -37,8 +37,6 @@ type Tab = "article" | "questions" | "vocabulary";
 /** Sentence translations by language, then by `${blockId}:${start}` of the sentence. */
 export type Translations = Record<string, Record<string, string>>;
 
-const shortLanguage = (locale: string) => (locale.split("-")[0] ?? locale).toUpperCase();
-
 /** For reviewing the layout before lessons have translations: an example translation, or a marked stand-in. */
 function example(language: string, text: string, span: { start: number; end: number }) {
   const sentence = [...text].slice(span.start, span.end).join("").replace(/\s+/g, " ");
@@ -51,52 +49,19 @@ function placeholder(language: string, sentence: string) {
   return `[${languageName(language)} translation of “${start}”]`;
 }
 
-function TranslationToolbar({ available, preview }: { available: boolean; preview: boolean }) {
-  const [prefs, update] = useReadingPrefs();
-  const select = "cursor-pointer rounded-lg bg-transparent py-1 pl-1 font-medium text-accent hover:bg-accent-soft";
-  return (
-    <div className="flex flex-col gap-2 font-sans">
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-2xl border border-line bg-surface px-4 py-2 text-sm">
-        <span className="font-semibold text-accent">EN ↔ {shortLanguage(prefs.language)}</span>
-        <label className="flex items-center">
-          <span className="sr-only">Translation language</span>
-          <select value={prefs.language} onChange={(e) => update({ language: e.target.value })} className={select}>
-            {TRANSLATION_LANGUAGES.map((l) => (
-              <option key={l} value={l}>
-                {languageName(l)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex items-center">
-          <span className="sr-only">Display mode</span>
-          <select
-            value={prefs.display}
-            onChange={(e) => update({ display: e.target.value as DisplayMode, translate: true })}
-            className={select}
-          >
-            {(Object.keys(DISPLAY_LABEL) as DisplayMode[]).map((d) => (
-              <option key={d} value={d}>
-                {DISPLAY_LABEL[d]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <span className="ml-auto">
-          <Switch label="Translation" on={prefs.translate} onChange={(translate) => update({ translate })} />
-        </span>
-      </div>
-      {prefs.translate && preview ? (
-        <p className="text-sm text-muted">
-          Preview: example translations. Sentences without an example show a stand-in in brackets.
-        </p>
-      ) : prefs.translate && !available ? (
-        <p className="text-sm text-muted">There’s no {languageName(prefs.language)} translation for this lesson yet.</p>
-      ) : prefs.translate && prefs.display === "on-demand" ? (
-        <p className="text-sm text-muted">Tap a sentence to see its translation.</p>
-      ) : null}
-    </div>
-  );
+/** What the learner should know about the translation they turned on (in Reading settings). */
+function TranslationNote({ available, preview }: { available: boolean; preview: boolean }) {
+  const [prefs] = useReadingPrefs();
+  const note = !prefs.translate
+    ? null
+    : preview
+      ? "Preview: example translations. Sentences without an example show a stand-in in brackets."
+      : !available
+        ? `There’s no ${languageName(prefs.language)} translation for this lesson yet.`
+        : prefs.display === "on-demand"
+          ? "Tap a sentence to see its translation."
+          : null;
+  return note ? <p className="font-sans text-sm text-muted">{note}</p> : null;
 }
 
 /**
@@ -139,6 +104,7 @@ export function ReadingExperience({
   const [shown, setShown] = useState<Set<string>>(() => new Set());
   const top = useRef<HTMLDivElement>(null);
   const [tab, setTab] = useState<Tab>("article");
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const text = useRef<HTMLDivElement>(null);
   const player = useRef<PlayerHandle>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -428,11 +394,28 @@ export function ReadingExperience({
               </button>
             ))}
           </div>
+
           <DownloadMenu downloads={downloads} language={prefs.language} />
+          <button
+            type="button"
+            aria-expanded={settingsOpen}
+            aria-controls="reading-settings-sheet"
+            onClick={() => setSettingsOpen((o) => !o)}
+            className="shrink-0 rounded-full border border-line bg-surface px-3 py-1.5 text-sm font-semibold text-ink hover:border-accent aria-expanded:border-ink lg:hidden"
+          >
+            Settings
+          </button>
         </div>
-        {tracks.length ? (
-          <AudioPlayer ref={player} tracks={tracks} text={text} settings={<ReadingSettingsControls />} />
+        {/* Phones have no side panel: the reading settings open here. */}
+        {settingsOpen ? (
+          <div
+            id="reading-settings-sheet"
+            className="max-h-[50vh] overflow-y-auto rounded-2xl border border-line bg-surface p-4 lg:hidden"
+          >
+            <ReadingSettingsControls />
+          </div>
         ) : null}
+        {tracks.length ? <AudioPlayer ref={player} tracks={tracks} text={text} /> : null}
       </div>
 
       <div
@@ -442,7 +425,7 @@ export function ReadingExperience({
         hidden={tab !== "article"}
         className="flex flex-col gap-6"
       >
-        <TranslationToolbar available={hasTranslations} preview={previewTranslations} />
+        <TranslationNote available={hasTranslations} preview={previewTranslations} />
 
         {canHearSentences || dictionaryOn ? (
           <p className="font-sans text-sm text-muted">

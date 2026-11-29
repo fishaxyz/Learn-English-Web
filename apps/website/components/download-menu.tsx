@@ -40,8 +40,12 @@ export function DownloadMenu({ downloads, language }: { downloads: LessonDownloa
     "rounded-full border border-line px-2.5 py-0.5 text-xs font-semibold hover:border-accent hover:text-accent";
   return (
     <details ref={menu} className="relative ml-auto shrink-0">
-      <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-full border border-line bg-surface px-4 py-1.5 text-sm font-semibold text-ink hover:border-accent [&::-webkit-details-marker]:hidden">
-        <span aria-hidden="true">⤓</span> Download
+      {/* Just the icon on a phone, so the lesson's tabs keep their room. */}
+      <summary
+        title="Download"
+        className="flex cursor-pointer list-none items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1.5 text-sm font-semibold text-ink hover:border-accent sm:px-4 [&::-webkit-details-marker]:hidden"
+      >
+        <span aria-hidden="true">⤓</span> <span className="sr-only sm:not-sr-only">Download</span>
       </summary>
       <ul className="absolute right-0 z-40 mt-2 flex w-72 flex-col gap-1 rounded-2xl border border-line bg-surface p-2 shadow-lg">
         {FILES.map(({ file, name, note }) => {

@@ -4,16 +4,7 @@ import type { ReadingLessonQuery } from "@english/graphql";
 import { FOLLOW_LABEL, REPEAT_LABEL, useReadingPrefs, type FollowAlong } from "../lib/reading-prefs";
 import { blockById, blockText, rangeForSpan, sentenceAt } from "../lib/text-spans";
 import { VoiceTags } from "./voice-tags";
-import {
-  forwardRef,
-  useCallback,
-  useEffect,
-  useImperativeHandle,
-  useRef,
-  useState,
-  type ReactNode,
-  type RefObject,
-} from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type RefObject } from "react";
 
 type Lesson = Extract<NonNullable<ReadingLessonQuery["resourceBySlug"]>, { __typename: "ReadingResource" }>;
 export type Track = Lesson["audioTracks"][number];
@@ -63,10 +54,8 @@ export const AudioPlayer = forwardRef<
   {
     tracks: Track[];
     text: RefObject<HTMLElement | null>;
-    /** The reading settings, for phones (the side panel is hidden there). */
-    settings?: ReactNode;
   }
->(function AudioPlayer({ tracks, text, settings }, ref) {
+>(function AudioPlayer({ tracks, text }, ref) {
   const audio = useRef<HTMLAudioElement>(null);
   const bar = useRef<HTMLElement>(null);
   const [index, setIndex] = useState(0);
@@ -74,7 +63,6 @@ export const AudioPlayer = forwardRef<
   const [now, setNow] = useState(0);
   const [speed, setSpeed] = useState<Speed>(1);
   const [repeat, setRepeat] = useState(false);
-  const [sheet, setSheet] = useState(false);
   const [prefs, update] = useReadingPrefs();
   const stopAt = useRef<number | null>(null);
   const lastSentence = useRef<string | null>(null);
@@ -307,17 +295,6 @@ export const AudioPlayer = forwardRef<
           >
             {repeat && repeatSentence ? "Repeat sentence" : "Repeat"}
           </button>
-          {settings ? (
-            <button
-              type="button"
-              aria-expanded={sheet}
-              aria-controls="player-settings"
-              onClick={() => setSheet(!sheet)}
-              className={`${button} lg:hidden`}
-            >
-              Settings
-            </button>
-          ) : null}
           {tracks.length > 1 ? (
             <div role="group" aria-label="Voice" className="flex flex-wrap gap-1">
               {tracks.map((t, i) => (
@@ -348,11 +325,6 @@ export const AudioPlayer = forwardRef<
           This voice has no word timings, so the text isn&apos;t highlighted.
         </p>
       )}
-      {settings && sheet ? (
-        <div id="player-settings" className="max-h-[50vh] overflow-y-auto border-t border-line px-3 py-3 lg:hidden">
-          {settings}
-        </div>
-      ) : null}
     </section>
   );
 });
