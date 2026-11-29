@@ -1,4 +1,5 @@
 import { schema, type Database } from "@english/database";
+import { titleCase } from "@english/config/title-case";
 import { and, eq, isNull } from "drizzle-orm";
 import { exerciseSetsForEditing } from "../assessment/service";
 import type { ExerciseSetInput } from "../assessment/schemas";
@@ -50,7 +51,8 @@ export async function publishedLesson(db: Database, revisionId: string): Promise
     .map(([blockId, text]) => ({ text, analyses: analyses.filter((a) => a.blockId === blockId) }));
   return {
     slug: row.slug,
-    title: r.title,
+    // Shown as learners see it on the site (ADR 0013): title case.
+    title: titleCase(r.title),
     summary: r.summary,
     paragraphs: [...blockTexts(r.richText as RichTextDocument).values()].map((t) => t.trim()).filter(Boolean),
     sets,

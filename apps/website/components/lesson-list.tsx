@@ -1,4 +1,5 @@
 import type { LessonCardFragment } from "@english/graphql";
+import { titleCase } from "@english/config/title-case";
 import { LevelBadge, minutes } from "@english/ui";
 import Link from "next/link";
 
@@ -28,7 +29,9 @@ function LessonCard({ lesson }: { lesson: LessonCardFragment }) {
           ))}
         </p>
       ) : null}
-      <h3 className="text-xl font-extrabold tracking-tight text-ink group-hover:text-accent">{lesson.title}</h3>
+      <h3 className="text-xl font-extrabold tracking-tight text-ink group-hover:text-accent">
+        {titleCase(lesson.title)}
+      </h3>
       {lesson.summary ? <p className="text-muted">{lesson.summary}</p> : null}
       {lesson.topics.length ? (
         <p className="mt-auto text-sm text-muted">{lesson.topics.map((t) => t.name).join(" · ")}</p>

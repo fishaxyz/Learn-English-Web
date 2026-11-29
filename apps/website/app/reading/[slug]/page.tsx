@@ -1,4 +1,5 @@
 import { ReadingLessonDocument } from "@english/graphql";
+import { titleCase } from "@english/config/title-case";
 import { ExerciseRenderer, LessonLayout, minutes } from "@english/ui";
 import { ReadingExperience } from "../../../components/reading-experience";
 import { ReadingSettings } from "../../../components/reading-settings";
@@ -36,10 +37,10 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   const lesson = await getLesson((await params).slug);
   if (!lesson) return { title: "Lesson not found", robots: { index: false } };
   return {
-    title: lesson.title,
+    title: titleCase(lesson.title),
     description: lesson.summary ?? `A ${lesson.cefrLevel ?? ""} English reading lesson.`.replace("  ", " "),
     alternates: { canonical: `/reading/${lesson.slug}` },
-    openGraph: { type: "article", title: lesson.title, description: lesson.summary ?? undefined },
+    openGraph: { type: "article", title: titleCase(lesson.title), description: lesson.summary ?? undefined },
   };
 }
 
@@ -60,7 +61,7 @@ export default async function ReadingLessonPage({
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "LearningResource",
-    name: lesson.title,
+    name: titleCase(lesson.title),
     description: lesson.summary ?? undefined,
     learningResourceType: "Reading",
     educationalLevel: lesson.cefrLevel ? `CEFR ${lesson.cefrLevel}` : undefined,
@@ -80,7 +81,7 @@ export default async function ReadingLessonPage({
       <LessonLayout
         kind="READING"
         level={lesson.cefrLevel}
-        title={lesson.title}
+        title={titleCase(lesson.title)}
         meta={
           <>
             <span>{minutes(lesson.estimatedReadingSeconds)}</span>

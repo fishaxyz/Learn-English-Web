@@ -1,6 +1,7 @@
 "use client";
 
 import type { DictionarySearchQuery } from "@english/graphql";
+import { titleCase } from "@english/config/title-case";
 import Link from "next/link";
 import { languageName } from "../lib/languages";
 import { posLabel } from "../lib/part-of-speech";
@@ -101,7 +102,7 @@ export function DictionaryResults({ words }: { words: Word[] }) {
                       <span key={l.slug}>
                         {i ? ", " : ""}
                         <Link href={`/reading/${l.slug}`} className="font-medium text-accent hover:underline">
-                          {l.title}
+                          {titleCase(l.title)}
                         </Link>
                       </span>
                     ))}

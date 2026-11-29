@@ -6,7 +6,8 @@
   "exports": {
     "./env": "./src/env.ts",
     "./tsconfig.base.json": "./tsconfig.base.json",
-    "./tsconfig.next.json": "./tsconfig.next.json"
+    "./tsconfig.next.json": "./tsconfig.next.json",
+    "./title-case": "./src/title-case.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

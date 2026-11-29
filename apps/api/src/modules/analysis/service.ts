@@ -1,5 +1,5 @@
 import { schema, type Database } from "@english/database";
-import { and, desc, eq, inArray, like } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, like } from "drizzle-orm";
 import { z } from "zod";
 import { conflict, invalid, notFound } from "../../errors";
 import type { RevisionModel } from "../../models";
@@ -158,7 +158,8 @@ export async function approvedAnalyses(db: Database, revisionId: string) {
   return db
     .select({ blockId: rows.blockId, start: rows.start, end: rows.end, parts: rows.parts, clauses: rows.clauses })
     .from(rows)
-    .where(and(eq(rows.revisionId, revisionId), eq(rows.status, "APPROVED")));
+    .where(and(eq(rows.revisionId, revisionId), eq(rows.status, "APPROVED")))
+    .orderBy(asc(rows.blockId), asc(rows.start));
 }
 
 const span = { start: z.number().int().min(0), end: z.number().int().min(1) };

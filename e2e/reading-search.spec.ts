@@ -29,11 +29,11 @@ test("a learner searches the Reading page for a lesson", async ({ page }) => {
   await search.press("Enter");
   await expect(page).toHaveURL(/\/reading\?q=/);
   await expect(page.getByRole("status")).toContainText(`Lessons matching “able ${slug.slice(7)}”`);
-  await expect(page.getByRole("link", { name: new RegExp(title) })).toBeVisible();
+  await expect(page.getByRole("link", { name: new RegExp(title, "i") })).toBeVisible();
   // A word in the text.
   await search.fill("hummingbirds");
   await page.getByRole("button", { name: "Search" }).click();
-  await expect(page.getByRole("link", { name: new RegExp(title) })).toBeVisible();
+  await expect(page.getByRole("link", { name: new RegExp(title, "i") })).toBeVisible();
   // The level is kept with the search (this lesson has none, so C2 finds nothing).
   await page.getByRole("navigation", { name: "Filter by level" }).getByRole("link", { name: "C2" }).click();
   await expect(page).toHaveURL(/level=C2/);
