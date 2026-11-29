@@ -342,19 +342,19 @@ export function ReadingExperience({
         };
 
   /**
-   * Each tab's own colour (the theme's pastels): the pastel with a thin outline when closed, and a deep fill of the
+   * Each tab's own colour (the theme's pastels): the pastel, with no outline, when closed, and a deep fill of the
    * same hue with light text when open, so both stand out from the page.
    * Classes are written out whole so Tailwind finds them.
    */
   const TAB_TINT: Record<Tab, string> = {
     article:
-      "border-pastel-lilac-ink/25 bg-pastel-lilac text-pastel-lilac-ink aria-selected:border-pastel-lilac-ink aria-selected:bg-pastel-lilac-ink",
+      "border-transparent bg-pastel-lilac text-pastel-lilac-ink aria-selected:border-pastel-lilac-ink aria-selected:bg-pastel-lilac-ink",
     questions:
-      "border-pastel-sky-ink/25 bg-pastel-sky text-pastel-sky-ink aria-selected:border-pastel-sky-ink aria-selected:bg-pastel-sky-ink",
+      "border-transparent bg-pastel-sky text-pastel-sky-ink aria-selected:border-pastel-sky-ink aria-selected:bg-pastel-sky-ink",
     vocabulary:
-      "border-pastel-mint-ink/25 bg-pastel-mint text-pastel-mint-ink aria-selected:border-pastel-mint-ink aria-selected:bg-pastel-mint-ink",
+      "border-transparent bg-pastel-mint text-pastel-mint-ink aria-selected:border-pastel-mint-ink aria-selected:bg-pastel-mint-ink",
     downloads:
-      "border-pastel-butter-ink/25 bg-pastel-butter text-pastel-butter-ink aria-selected:border-pastel-butter-ink aria-selected:bg-pastel-butter-ink",
+      "border-transparent bg-pastel-butter text-pastel-butter-ink aria-selected:border-pastel-butter-ink aria-selected:bg-pastel-butter-ink",
   };
   /** Each tab's icon, its name, and a shorter one where a phone needs it ("Vocabulary"). */
   const tabs: { id: Tab; icon: string; label: string; short?: string; count?: number }[] = [
