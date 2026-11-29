@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
-import { DASHBOARD, EDITOR, makeTestVoiceover, saveAndEdit, signIn, WEBSITE } from "./helpers";
+import { expect, test } from "@playwright/test";
+import { clickText, DASHBOARD, EDITOR, makeTestVoiceover, saveAndEdit, signIn, WEBSITE } from "./helpers";
 
 const API = process.env.API_URL ?? "http://localhost:4400";
 const fixture = (name: string) => ({
@@ -22,36 +22,6 @@ async function wordCount(slug: string) {
   });
   const body = (await res.json()) as { data?: { resourceBySlug?: { words: unknown[] } | null } };
   return body.data?.resourceBySlug?.words.length ?? 0;
-}
-
-/** Clicks the middle of `word` inside the article's text `context` (a word in running text has no element). */
-async function clickText(page: Page, context: string, word: string) {
-  const measure = (scroll: boolean) =>
-    page.evaluate(
-      ({ context, word, scroll }) => {
-        const root = document.querySelector("#panel-article");
-        const walker = document.createTreeWalker(root ?? document.body, NodeFilter.SHOW_TEXT);
-        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-          const at = node.textContent?.indexOf(context) ?? -1;
-          if (at < 0) continue;
-          const range = document.createRange();
-          const start = at + context.indexOf(word);
-          range.setStart(node, start);
-          range.setEnd(node, start + word.length);
-          if (scroll) node.parentElement?.scrollIntoView({ block: "center" });
-          const r = range.getBoundingClientRect();
-          return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-        }
-        return null;
-      },
-      { context, word, scroll }
-    );
-  // Scroll first and let it settle: a computer's card closes when the page scrolls.
-  if (!(await measure(true))) throw new Error(`"${context}" isn't in the article`);
-  await page.waitForTimeout(300);
-  const box = await measure(false);
-  if (!box) throw new Error(`"${context}" isn't in the article`);
-  await page.mouse.click(box.x, box.y);
 }
 
 // The Quick dictionary (ADR 0014): publishing a lesson adds its words (the test stack's worker drafts stand-in

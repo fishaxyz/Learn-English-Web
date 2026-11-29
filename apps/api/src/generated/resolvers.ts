@@ -29,6 +29,29 @@ export type Scalars = {
   RichText: { input: unknown; output: unknown; }
 };
 
+export type AnalysisApproval = {
+  clauses: Array<SentenceClauseInput>;
+  id: Scalars['ID']['input'];
+  /** The parts and clauses to keep: the drafted ones, or the editor's corrections. */
+  parts: Array<SentencePartInput>;
+};
+
+/** One sentence of a draft's script (code-point offsets into its block), with its analysis if it has one. */
+export type AnalysisSentence = {
+  __typename?: 'AnalysisSentence';
+  analysis?: Maybe<SentenceAnalysis>;
+  blockId: Scalars['String']['output'];
+  end: Scalars['Int']['output'];
+  source: Scalars['String']['output'];
+  start: Scalars['Int']['output'];
+};
+
+export type AnalysisStatus =
+  /** Checked by an editor: learners see it once the lesson is published. */
+  | 'APPROVED'
+  /** Drafted from the grammar, waiting for an editor. */
+  | 'DRAFT';
+
 export type ArticleResource = Resource & {
   __typename?: 'ArticleResource';
   body: Scalars['RichText']['output'];
@@ -105,6 +128,14 @@ export type ClaimedJob = {
   payload: Scalars['JobPayload']['output'];
   type: Scalars['String']['output'];
 };
+
+export type ClauseKind =
+  /** Works as an Adverbial (because, when, although…). */
+  | 'ADVERBIAL'
+  /** Works as a noun: a Subject or an Object (that…, what…, how…). */
+  | 'NOUN'
+  /** Describes a noun (who, which, that…). */
+  | 'RELATIVE';
 
 /** Complete the sentences, summary or notes: one mark per gap, answers within the word limit. */
 export type CompletionQuestion = Question & {
@@ -247,6 +278,13 @@ export type DictionaryWord = {
   pos: Scalars['String']['output'];
   translations: Array<DictionaryTranslation>;
   word: Scalars['String']['output'];
+};
+
+export type DraftAnalysis = {
+  __typename?: 'DraftAnalysis';
+  sentences: Array<AnalysisSentence>;
+  /** The latest analysis job: same states as vocabulary suggestions. */
+  state: VocabularySuggestionsState;
 };
 
 export type DraftTranslations = {
@@ -710,6 +748,8 @@ export type Mutation = {
    * are written in (vi, fr, de). Items already there are updated and go back to draft.
    */
   addLexicalSheet: LexicalSheetRead;
+  /** Editors: approve sentences' analyses, with their corrections. Returns how many were approved. */
+  approveAnalyses: Scalars['Int']['output'];
   /** Editors: keep a finished voice-over; only approved ones go live. */
   approveAudioTrack: AudioTrack;
   /** Editors: approve items (with the kind chosen). Returns how many were approved. */
@@ -730,6 +770,8 @@ export type Mutation = {
   deleteAudioTrack: Scalars['Boolean']['output'];
   /** Editors: remove items from the lesson. Returns how many were removed. */
   deleteLexicalItems: Scalars['Int']['output'];
+  /** Editors: draft the analysis of the sentences that have none (redoDrafts: unapproved ones too). In the background. */
+  draftAnalysis: Scalars['Boolean']['output'];
   failJob: Scalars['Boolean']['output'];
   /** Grades answers on the server. Nothing is stored: practice is anonymous in the MVP. */
   gradePractice: PracticeResult;
@@ -784,6 +826,12 @@ export type MutationAddLexicalSheetArgs = {
   language: Scalars['String']['input'];
   localizationId: Scalars['ID']['input'];
   sheet: Scalars['String']['input'];
+};
+
+
+export type MutationApproveAnalysesArgs = {
+  items: Array<AnalysisApproval>;
+  localizationId: Scalars['ID']['input'];
 };
 
 
@@ -855,6 +903,12 @@ export type MutationDeleteAudioTrackArgs = {
 export type MutationDeleteLexicalItemsArgs = {
   ids: Array<Scalars['ID']['input']>;
   localizationId: Scalars['ID']['input'];
+};
+
+
+export type MutationDraftAnalysisArgs = {
+  localizationId: Scalars['ID']['input'];
+  redoDrafts?: InputMaybe<Scalars['Boolean']['input']>;
 };
 
 
@@ -1054,6 +1108,16 @@ export type PublicLexicalItem = LexicalItemContent & {
   synonyms: Array<LexicalItemSynonym>;
   text: Scalars['String']['output'];
   usage?: Maybe<Scalars['String']['output']>;
+};
+
+/** An approved analysis of one sentence of a published lesson. */
+export type PublicSentenceAnalysis = {
+  __typename?: 'PublicSentenceAnalysis';
+  blockId: Scalars['String']['output'];
+  clauses: Array<SentenceClause>;
+  end: Scalars['Int']['output'];
+  parts: Array<SentencePart>;
+  start: Scalars['Int']['output'];
 };
 
 /** An approved translation of one sentence of a published lesson. */
@@ -1261,6 +1325,8 @@ export type QuestionType =
 
 export type ReadingResource = Resource & {
   __typename?: 'ReadingResource';
+  /** Approved sentence analyses, for Analysis Mode. */
+  analysis: Array<PublicSentenceAnalysis>;
   /** Approved voice-overs, each with its voice tags and word timings. */
   audioTracks: Array<AudioTrack>;
   body: Scalars['RichText']['output'];
@@ -1336,6 +1402,8 @@ export type ResourceKind =
 
 export type Revision = {
   __typename?: 'Revision';
+  /** Editorial: the draft's sentences with their analyses (Analysis Mode). */
+  analysis: DraftAnalysis;
   /** Every voice-over of this revision, in any state. */
   audioTracks: Array<AudioTrack>;
   body: Scalars['RichText']['output'];
@@ -1396,6 +1464,58 @@ export type SenseRevision = {
   translations: Array<Translation>;
   usageNote?: Maybe<Scalars['String']['output']>;
 };
+
+export type SentenceAnalysis = {
+  __typename?: 'SentenceAnalysis';
+  clauses: Array<SentenceClause>;
+  id: Scalars['ID']['output'];
+  parts: Array<SentencePart>;
+  status: AnalysisStatus;
+  /** The draft's parse looked doubtful: check it first. */
+  unsure: Scalars['Boolean']['output'];
+};
+
+/** A subordinate clause (code points into its block) and the part it plays in the clause around it, if any. */
+export type SentenceClause = {
+  __typename?: 'SentenceClause';
+  end: Scalars['Int']['output'];
+  kind: ClauseKind;
+  role?: Maybe<SentenceRole>;
+  start: Scalars['Int']['output'];
+};
+
+export type SentenceClauseInput = {
+  end: Scalars['Int']['input'];
+  kind: ClauseKind;
+  role?: InputMaybe<SentenceRole>;
+  start: Scalars['Int']['input'];
+};
+
+/** A part of a sentence (code points into its block). */
+export type SentencePart = {
+  __typename?: 'SentencePart';
+  end: Scalars['Int']['output'];
+  role: SentenceRole;
+  start: Scalars['Int']['output'];
+};
+
+export type SentencePartInput = {
+  end: Scalars['Int']['input'];
+  role: SentenceRole;
+  start: Scalars['Int']['input'];
+};
+
+export type SentenceRole =
+  /** Adverbial: when, where, how or why. */
+  | 'A'
+  /** Complement: describes the subject or the object. */
+  | 'C'
+  /** Object: who or what receives the action. */
+  | 'O'
+  /** Subject: who or what does the action. */
+  | 'S'
+  /** Verb: the action or state, with its helpers. */
+  | 'V';
 
 export type SentenceTranslation = {
   __typename?: 'SentenceTranslation';
@@ -1778,6 +1898,9 @@ export type ResolversInterfaceTypes<_RefType extends Record<string, unknown>> = 
 
 /** Mapping between all available schema types and the resolvers types */
 export type ResolversTypes = {
+  AnalysisApproval: AnalysisApproval;
+  AnalysisSentence: ResolverTypeWrapper<AnalysisSentence>;
+  AnalysisStatus: AnalysisStatus;
   ArticleResource: ResolverTypeWrapper<PublishedResourceModel>;
   AudioTrack: ResolverTypeWrapper<AudioTrackModel>;
   AudioTrackStatus: AudioTrackStatus;
@@ -1786,6 +1909,7 @@ export type ResolversTypes = {
   ChoiceAnswer: ResolverTypeWrapper<ChoiceAnswer>;
   ChoicesAnswer: ResolverTypeWrapper<ChoicesAnswer>;
   ClaimedJob: ResolverTypeWrapper<ClaimedJobModel>;
+  ClauseKind: ClauseKind;
   CompletionQuestion: ResolverTypeWrapper<QuestionModel>;
   CompletionVariant: CompletionVariant;
   ConversationHostInput: ConversationHostInput;
@@ -1800,6 +1924,7 @@ export type ResolversTypes = {
   DictionaryOverview: ResolverTypeWrapper<DictionaryOverview>;
   DictionaryTranslation: ResolverTypeWrapper<DictionaryTranslation>;
   DictionaryWord: ResolverTypeWrapper<DictionaryWord>;
+  DraftAnalysis: ResolverTypeWrapper<DraftAnalysis>;
   DraftTranslations: ResolverTypeWrapper<DraftTranslations>;
   EditorialLocalization: ResolverTypeWrapper<EditorialLocalizationModel>;
   EditorialResource: ResolverTypeWrapper<EditorialResourceModel>;
@@ -1862,6 +1987,7 @@ export type ResolversTypes = {
   Pronunciation: ResolverTypeWrapper<Pronunciation>;
   PronunciationInput: PronunciationInput;
   PublicLexicalItem: ResolverTypeWrapper<PublicLexicalItem>;
+  PublicSentenceAnalysis: ResolverTypeWrapper<PublicSentenceAnalysis>;
   PublicTranslation: ResolverTypeWrapper<PublicTranslation>;
   Query: ResolverTypeWrapper<Record<PropertyKey, never>>;
   Question: ResolverTypeWrapper<QuestionModel>;
@@ -1880,6 +2006,12 @@ export type ResolversTypes = {
   RevisionStatus: RevisionStatus;
   RichText: ResolverTypeWrapper<Scalars['RichText']['output']>;
   SenseRevision: ResolverTypeWrapper<SenseRevisionModel>;
+  SentenceAnalysis: ResolverTypeWrapper<SentenceAnalysis>;
+  SentenceClause: ResolverTypeWrapper<SentenceClause>;
+  SentenceClauseInput: SentenceClauseInput;
+  SentencePart: ResolverTypeWrapper<SentencePart>;
+  SentencePartInput: SentencePartInput;
+  SentenceRole: SentenceRole;
   SentenceTranslation: ResolverTypeWrapper<SentenceTranslation>;
   ShortAnswerQuestion: ResolverTypeWrapper<QuestionModel>;
   SingleChoiceQuestion: ResolverTypeWrapper<QuestionModel>;
@@ -1918,6 +2050,8 @@ export type ResolversTypes = {
 
 /** Mapping between all available schema types and the resolvers parents */
 export type ResolversParentTypes = {
+  AnalysisApproval: AnalysisApproval;
+  AnalysisSentence: AnalysisSentence;
   ArticleResource: PublishedResourceModel;
   AudioTrack: AudioTrackModel;
   Boolean: Scalars['Boolean']['output'];
@@ -1937,6 +2071,7 @@ export type ResolversParentTypes = {
   DictionaryOverview: DictionaryOverview;
   DictionaryTranslation: DictionaryTranslation;
   DictionaryWord: DictionaryWord;
+  DraftAnalysis: DraftAnalysis;
   DraftTranslations: DraftTranslations;
   EditorialLocalization: EditorialLocalizationModel;
   EditorialResource: EditorialResourceModel;
@@ -1990,6 +2125,7 @@ export type ResolversParentTypes = {
   Pronunciation: Pronunciation;
   PronunciationInput: PronunciationInput;
   PublicLexicalItem: PublicLexicalItem;
+  PublicSentenceAnalysis: PublicSentenceAnalysis;
   PublicTranslation: PublicTranslation;
   Query: Record<PropertyKey, never>;
   Question: QuestionModel;
@@ -2004,6 +2140,11 @@ export type ResolversParentTypes = {
   Revision: RevisionModel;
   RichText: Scalars['RichText']['output'];
   SenseRevision: SenseRevisionModel;
+  SentenceAnalysis: SentenceAnalysis;
+  SentenceClause: SentenceClause;
+  SentenceClauseInput: SentenceClauseInput;
+  SentencePart: SentencePart;
+  SentencePartInput: SentencePartInput;
   SentenceTranslation: SentenceTranslation;
   ShortAnswerQuestion: QuestionModel;
   SingleChoiceQuestion: QuestionModel;
@@ -2031,6 +2172,14 @@ export type ResolversParentTypes = {
   VoiceCatalog: VoiceCatalog;
   WordTiming: WordTiming;
   YesNoNotGivenQuestion: QuestionModel;
+};
+
+export type AnalysisSentenceResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['AnalysisSentence'] = ResolversParentTypes['AnalysisSentence']> = {
+  analysis?: Resolver<Maybe<ResolversTypes['SentenceAnalysis']>, ParentType, ContextType>;
+  blockId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  end?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  source?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  start?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 };
 
 export type ArticleResourceResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['ArticleResource'] = ResolversParentTypes['ArticleResource']> = {
@@ -2169,6 +2318,11 @@ export type DictionaryWordResolvers<ContextType = GraphQLContext, ParentType ext
   pos?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   translations?: Resolver<Array<ResolversTypes['DictionaryTranslation']>, ParentType, ContextType>;
   word?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+};
+
+export type DraftAnalysisResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['DraftAnalysis'] = ResolversParentTypes['DraftAnalysis']> = {
+  sentences?: Resolver<Array<ResolversTypes['AnalysisSentence']>, ParentType, ContextType>;
+  state?: Resolver<ResolversTypes['VocabularySuggestionsState'], ParentType, ContextType>;
 };
 
 export type DraftTranslationsResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['DraftTranslations'] = ResolversParentTypes['DraftTranslations']> = {
@@ -2456,6 +2610,7 @@ export type MultipleChoiceQuestionResolvers<ContextType = GraphQLContext, Parent
 export type MutationResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['Mutation'] = ResolversParentTypes['Mutation']> = {
   addDictionaryWordsFromPublished?: Resolver<ResolversTypes['Int'], ParentType, ContextType, RequireFields<MutationAddDictionaryWordsFromPublishedArgs, 'siteId'>>;
   addLexicalSheet?: Resolver<ResolversTypes['LexicalSheetRead'], ParentType, ContextType, RequireFields<MutationAddLexicalSheetArgs, 'language' | 'localizationId' | 'sheet'>>;
+  approveAnalyses?: Resolver<ResolversTypes['Int'], ParentType, ContextType, RequireFields<MutationApproveAnalysesArgs, 'items' | 'localizationId'>>;
   approveAudioTrack?: Resolver<ResolversTypes['AudioTrack'], ParentType, ContextType, RequireFields<MutationApproveAudioTrackArgs, 'id'>>;
   approveLexicalItems?: Resolver<ResolversTypes['Int'], ParentType, ContextType, RequireFields<MutationApproveLexicalItemsArgs, 'items' | 'localizationId'>>;
   approveQuestionSuggestions?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationApproveQuestionSuggestionsArgs, 'ids' | 'localizationId' | 'lockVersion'>>;
@@ -2468,6 +2623,7 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   createResource?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationCreateResourceArgs, 'input'>>;
   deleteAudioTrack?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDeleteAudioTrackArgs, 'id'>>;
   deleteLexicalItems?: Resolver<ResolversTypes['Int'], ParentType, ContextType, RequireFields<MutationDeleteLexicalItemsArgs, 'ids' | 'localizationId'>>;
+  draftAnalysis?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDraftAnalysisArgs, 'localizationId' | 'redoDrafts'>>;
   failJob?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationFailJobArgs, 'claimToken' | 'error' | 'jobId' | 'retryable'>>;
   gradePractice?: Resolver<ResolversTypes['PracticeResult'], ParentType, ContextType, RequireFields<MutationGradePracticeArgs, 'input'>>;
   manageLexicalSense?: Resolver<ResolversTypes['EditorialSense'], ParentType, ContextType, RequireFields<MutationManageLexicalSenseArgs, 'input'>>;
@@ -2526,6 +2682,14 @@ export type PublicLexicalItemResolvers<ContextType = GraphQLContext, ParentType 
   text?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   usage?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
+};
+
+export type PublicSentenceAnalysisResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['PublicSentenceAnalysis'] = ResolversParentTypes['PublicSentenceAnalysis']> = {
+  blockId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  clauses?: Resolver<Array<ResolversTypes['SentenceClause']>, ParentType, ContextType>;
+  end?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  parts?: Resolver<Array<ResolversTypes['SentencePart']>, ParentType, ContextType>;
+  start?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 };
 
 export type PublicTranslationResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['PublicTranslation'] = ResolversParentTypes['PublicTranslation']> = {
@@ -2590,6 +2754,7 @@ export type QuestionSuggestionsResolvers<ContextType = GraphQLContext, ParentTyp
 };
 
 export type ReadingResourceResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['ReadingResource'] = ResolversParentTypes['ReadingResource']> = {
+  analysis?: Resolver<Array<ResolversTypes['PublicSentenceAnalysis']>, ParentType, ContextType>;
   audioTracks?: Resolver<Array<ResolversTypes['AudioTrack']>, ParentType, ContextType>;
   body?: Resolver<ResolversTypes['RichText'], ParentType, ContextType>;
   cefrLevel?: Resolver<Maybe<ResolversTypes['CefrLevel']>, ParentType, ContextType>;
@@ -2626,6 +2791,7 @@ export type ResourceConnectionResolvers<ContextType = GraphQLContext, ParentType
 };
 
 export type RevisionResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['Revision'] = ResolversParentTypes['Revision']> = {
+  analysis?: Resolver<ResolversTypes['DraftAnalysis'], ParentType, ContextType>;
   audioTracks?: Resolver<Array<ResolversTypes['AudioTrack']>, ParentType, ContextType>;
   body?: Resolver<ResolversTypes['RichText'], ParentType, ContextType>;
   cefrLevel?: Resolver<Maybe<ResolversTypes['CefrLevel']>, ParentType, ContextType>;
@@ -2668,6 +2834,27 @@ export type SenseRevisionResolvers<ContextType = GraphQLContext, ParentType exte
   status?: Resolver<ResolversTypes['RevisionStatus'], ParentType, ContextType>;
   translations?: Resolver<Array<ResolversTypes['Translation']>, ParentType, ContextType>;
   usageNote?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+};
+
+export type SentenceAnalysisResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['SentenceAnalysis'] = ResolversParentTypes['SentenceAnalysis']> = {
+  clauses?: Resolver<Array<ResolversTypes['SentenceClause']>, ParentType, ContextType>;
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  parts?: Resolver<Array<ResolversTypes['SentencePart']>, ParentType, ContextType>;
+  status?: Resolver<ResolversTypes['AnalysisStatus'], ParentType, ContextType>;
+  unsure?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+};
+
+export type SentenceClauseResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['SentenceClause'] = ResolversParentTypes['SentenceClause']> = {
+  end?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  kind?: Resolver<ResolversTypes['ClauseKind'], ParentType, ContextType>;
+  role?: Resolver<Maybe<ResolversTypes['SentenceRole']>, ParentType, ContextType>;
+  start?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+};
+
+export type SentencePartResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['SentencePart'] = ResolversParentTypes['SentencePart']> = {
+  end?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  role?: Resolver<ResolversTypes['SentenceRole'], ParentType, ContextType>;
+  start?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 };
 
 export type SentenceTranslationResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['SentenceTranslation'] = ResolversParentTypes['SentenceTranslation']> = {
@@ -2832,6 +3019,7 @@ export type YesNoNotGivenQuestionResolvers<ContextType = GraphQLContext, ParentT
 };
 
 export type Resolvers<ContextType = GraphQLContext> = {
+  AnalysisSentence?: AnalysisSentenceResolvers<ContextType>;
   ArticleResource?: ArticleResourceResolvers<ContextType>;
   AudioTrack?: AudioTrackResolvers<ContextType>;
   ChoiceAnswer?: ChoiceAnswerResolvers<ContextType>;
@@ -2846,6 +3034,7 @@ export type Resolvers<ContextType = GraphQLContext> = {
   DictionaryOverview?: DictionaryOverviewResolvers<ContextType>;
   DictionaryTranslation?: DictionaryTranslationResolvers<ContextType>;
   DictionaryWord?: DictionaryWordResolvers<ContextType>;
+  DraftAnalysis?: DraftAnalysisResolvers<ContextType>;
   DraftTranslations?: DraftTranslationsResolvers<ContextType>;
   EditorialLocalization?: EditorialLocalizationResolvers<ContextType>;
   EditorialResource?: EditorialResourceResolvers<ContextType>;
@@ -2889,6 +3078,7 @@ export type Resolvers<ContextType = GraphQLContext> = {
   PracticeResult?: PracticeResultResolvers<ContextType>;
   Pronunciation?: PronunciationResolvers<ContextType>;
   PublicLexicalItem?: PublicLexicalItemResolvers<ContextType>;
+  PublicSentenceAnalysis?: PublicSentenceAnalysisResolvers<ContextType>;
   PublicTranslation?: PublicTranslationResolvers<ContextType>;
   Query?: QueryResolvers<ContextType>;
   Question?: QuestionResolvers<ContextType>;
@@ -2902,6 +3092,9 @@ export type Resolvers<ContextType = GraphQLContext> = {
   Revision?: RevisionResolvers<ContextType>;
   RichText?: GraphQLScalarType;
   SenseRevision?: SenseRevisionResolvers<ContextType>;
+  SentenceAnalysis?: SentenceAnalysisResolvers<ContextType>;
+  SentenceClause?: SentenceClauseResolvers<ContextType>;
+  SentencePart?: SentencePartResolvers<ContextType>;
   SentenceTranslation?: SentenceTranslationResolvers<ContextType>;
   ShortAnswerQuestion?: ShortAnswerQuestionResolvers<ContextType>;
   SingleChoiceQuestion?: SingleChoiceQuestionResolvers<ContextType>;

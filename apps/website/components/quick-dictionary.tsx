@@ -3,6 +3,7 @@
 import type { ReadingLessonQuery } from "@english/graphql";
 import { useEffect, useRef, useState } from "react";
 import { lookupWord, type DictionaryCard } from "../app/reading/[slug]/actions";
+import { CLAUSES, clauseLabel, ROLES, type Clause, type Role } from "@english/ui";
 import { posLabel } from "../lib/part-of-speech";
 import { WiktionaryCredit } from "./wiktionary-credit";
 
@@ -64,6 +65,7 @@ export function QuickDictionaryCard({
   onPointerLeave,
   sentenceTranslation,
   onPlaySentence,
+  analysisPart,
 }: {
   open: OpenWord;
   language: string;
@@ -74,6 +76,8 @@ export function QuickDictionaryCard({
   sentenceTranslation?: string | null;
   /** Plays the word's sentence (lessons with a voice-over). */
   onPlaySentence?: () => void;
+  /** With Analysis Mode on (ADR 0019): the part of the sentence the word is in, and its clause. */
+  analysisPart?: { role: Role | null; clause: Pick<Clause, "kind" | "role"> | null } | null;
 }) {
   const [card, setCard] = useState<DictionaryCard | null | undefined>(undefined);
   const [translating, setTranslating] = useState(false);
@@ -172,6 +176,27 @@ export function QuickDictionaryCard({
             {ipa("US", card.ipaUs, card.audioUs)}
           </p>
           {card.definition ? <p>{card.definition}</p> : null}
+          {analysisPart ? (
+            <p className="rounded-lg bg-paper px-2 py-1 text-xs">
+              {analysisPart.role ? (
+                <>
+                  <span
+                    className={`rounded px-1 font-bold ${ROLES[analysisPart.role].mark} ${ROLES[analysisPart.role].letter}`}
+                  >
+                    {analysisPart.role}
+                  </span>{" "}
+                  <strong className="font-semibold">{ROLES[analysisPart.role].name}</strong>{" "}
+                  <span className="text-muted">– {ROLES[analysisPart.role].meaning}</span>
+                </>
+              ) : null}
+              {analysisPart.clause ? (
+                <span className="block text-muted">
+                  Inside a {clauseLabel(analysisPart.clause).replace(/^./, (c) => c.toLowerCase())}:{" "}
+                  {CLAUSES[analysisPart.clause.kind].meaning}
+                </span>
+              ) : null}
+            </p>
+          ) : null}
           {translation ? (
             <p lang={language} className="font-semibold text-accent">
               {translation.text}

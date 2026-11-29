@@ -1,6 +1,6 @@
 "use client";
 
-import { RichTextRenderer, type BlockExtras, type SpeakerNames } from "@english/ui";
+import { AnalysisLegend, RichTextRenderer, type BlockExtras, type SpeakerNames } from "@english/ui";
 import {
   useCallback,
   useEffect,
@@ -15,7 +15,14 @@ import { EXAMPLE_TRANSLATIONS } from "../lib/example-translations";
 import { languageName } from "../lib/languages";
 import { useReadingPrefs } from "../lib/reading-prefs";
 import { blockById, blockText, pointInText, rangeForSpan, sentenceAt, sentencesOf } from "../lib/text-spans";
-import { ReadingSettingsControls } from "./reading-settings";
+import { ReadingSettingsControls, Switch } from "./reading-settings";
+import {
+  analysisInserts,
+  countSentences,
+  partAt,
+  useAnalysisHighlights,
+  type SentenceAnalysis,
+} from "./analysis-marks";
 import { AudioPlayer, type PlayerHandle, type Track } from "./audio-player";
 import { LexicalPanel, type LexicalItem } from "./lexical-panel";
 import { DownloadMenu, type LessonDownload } from "./download-menu";
@@ -82,6 +89,7 @@ export function ReadingExperience({
   questionCount = 0,
   translations = {},
   previewTranslations = false,
+  analysis = [],
 }: {
   body: unknown;
   lexicalItems: LexicalItem[];
@@ -99,8 +107,10 @@ export function ReadingExperience({
   translations?: Translations;
   /** Shows marked stand-ins where translations will go, to review the layout. */
   previewTranslations?: boolean;
+  /** Approved sentence analyses, for Analysis Mode (ADR 0019). */
+  analysis?: SentenceAnalysis[];
 }) {
-  const [prefs] = useReadingPrefs();
+  const [prefs, update] = useReadingPrefs();
   const [shown, setShown] = useState<Set<string>>(() => new Set());
   const top = useRef<HTMLDivElement>(null);
   const [tab, setTab] = useState<Tab>("article");
@@ -290,29 +300,46 @@ export function ReadingExperience({
   const translationOf = (blockId: string, text: string, span: { start: number; end: number }) =>
     byLanguage[`${blockId}:${span.start}`] ?? (previewTranslations ? example(prefs.language, text, span) : null);
   const lang = prefs.language;
-  const extras: BlockExtras | undefined = !prefs.translate
-    ? undefined
-    : {
-        insertAfter: (blockId, text) => {
-          const out = new Map<number, ReactNode>();
-          for (const span of sentencesOf(text)) {
-            if (prefs.display === "on-demand" && !shown.has(`${blockId}:${span.start}`)) continue;
-            const t = translationOf(blockId, text, span);
-            if (t)
-              out.set(
-                span.end,
-                <span
-                  data-extra=""
-                  lang={lang}
-                  className="my-2 block border-l-2 border-accent/40 pl-3 font-sans text-base leading-relaxed text-muted"
-                >
-                  {t}
-                </span>
-              );
-          }
-          return out;
-        },
-      };
+  // Analysis Mode (ADR 0019): the parts' letters and the clauses' brackets go in the text, their colours on top.
+  const analysisOn = prefs.analysis && analysis.length > 0;
+  const sentenceCount = useMemo(() => countSentences(body), [body]);
+  const analysisByBlock = useMemo(() => {
+    const map = new Map<string, SentenceAnalysis[]>();
+    for (const a of analysis) map.set(a.blockId, [...(map.get(a.blockId) ?? []), a]);
+    return map;
+  }, [analysis]);
+  useAnalysisHighlights(text, analysis, analysisOn && tab === "article", [prefs.translate, prefs.display, shown, lang]);
+  const extras: BlockExtras | undefined =
+    !prefs.translate && !analysisOn
+      ? undefined
+      : {
+          insertAfter: (blockId, text) => {
+            const out = new Map<number, ReactNode>();
+            if (analysisOn) {
+              for (const [at, nodes] of analysisInserts(analysisByBlock.get(blockId) ?? [])) out.set(at, nodes);
+            }
+            if (!prefs.translate) return out;
+            for (const span of sentencesOf(text)) {
+              if (prefs.display === "on-demand" && !shown.has(`${blockId}:${span.start}`)) continue;
+              const t = translationOf(blockId, text, span);
+              if (t)
+                out.set(
+                  span.end,
+                  <>
+                    {out.get(span.end)}
+                    <span
+                      data-extra=""
+                      lang={lang}
+                      className="my-2 block border-l-2 border-accent/40 pl-3 font-sans text-base leading-relaxed text-muted"
+                    >
+                      {t}
+                    </span>
+                  </>
+                );
+            }
+            return out;
+          },
+        };
 
   const tabs: { id: Tab; label: string; count?: number }[] = [
     { id: "article", label: "Article" },
@@ -371,6 +398,12 @@ export function ReadingExperience({
             ))}
           </div>
 
+          {analysis.length && tab === "article" ? (
+            // On a phone the tabs need this room: the switch sits above the article instead.
+            <span className="ml-auto hidden shrink-0 whitespace-nowrap sm:block">
+              <Switch label="Analysis Mode" on={prefs.analysis} onChange={(on) => update({ analysis: on })} />
+            </span>
+          ) : null}
           <DownloadMenu downloads={downloads} language={prefs.language} />
           <button
             type="button"
@@ -402,6 +435,24 @@ export function ReadingExperience({
         className="flex flex-col gap-6"
       >
         <TranslationNote available={hasTranslations} preview={previewTranslations} />
+
+        {analysis.length ? (
+          <span className="self-start font-sans sm:hidden">
+            <Switch label="Analysis Mode" on={prefs.analysis} onChange={(on) => update({ analysis: on })} />
+          </span>
+        ) : null}
+
+        {analysisOn ? (
+          <details open className="rounded-2xl border border-line bg-surface px-4 py-3 font-sans text-sm">
+            <summary className="font-semibold">Analysis Mode: what the colours mean</summary>
+            <AnalysisLegend className="mt-2" />
+            {analysis.length < sentenceCount ? (
+              <p className="mt-2 text-muted">
+                {analysis.length} of {sentenceCount} sentences are analysed so far.
+              </p>
+            ) : null}
+          </details>
+        ) : null}
 
         {canHearSentences || dictionaryOn ? (
           <p className="font-sans text-sm text-muted">
@@ -435,6 +486,7 @@ export function ReadingExperience({
             language={prefs.language}
             onClose={closeCard}
             sentenceTranslation={sentenceTranslationOf(openWord)}
+            analysisPart={analysisOn ? partAt(analysis, openWord.word.blockId, openWord.word.start) : null}
             onPlaySentence={canHearSentences && openWord.sentence ? playOpenSentence : undefined}
             onPointerEnter={() => window.clearTimeout(timers.current.close)}
             onPointerLeave={() => {

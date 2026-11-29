@@ -25,3 +25,20 @@
   text-decoration: underline dotted 2px var(--color-accent);
   text-underline-offset: 4px;
 }
+
+/* Analysis Mode (ADR 0019): each part of a sentence in its own colour (its letter is shown too). */
+::highlight(analysis-s) {
+  background-color: var(--color-role-s);
+}
+::highlight(analysis-v) {
+  background-color: var(--color-role-v);
+}
+::highlight(analysis-o) {
+  background-color: var(--color-role-o);
+}
+::highlight(analysis-c) {
+  background-color: var(--color-role-c);
+}
+::highlight(analysis-a) {
+  background-color: var(--color-role-a);
+}

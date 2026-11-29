@@ -169,6 +169,13 @@
       "when": 1795938100846,
       "tag": "0023_revision_word_phrases",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1795946896387,
+      "tag": "0024_sentence_analyses",
+      "breakpoints": true
     }
   ]
 }

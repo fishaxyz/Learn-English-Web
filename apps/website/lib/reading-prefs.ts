@@ -19,6 +19,8 @@ export type ReadingPrefs = {
   autoScroll: boolean;
   /** Tapping (or hovering) a word opens its Quick dictionary card (ADR 0014). */
   quickDictionary: boolean;
+  /** Analysis Mode (ADR 0019): the article's sentences coloured by their parts, clauses in brackets. */
+  analysis: boolean;
 };
 
 /** Translation languages offered (BCP 47 codes). */
@@ -48,6 +50,7 @@ const DEFAULTS: ReadingPrefs = {
   display: "sentence",
   autoScroll: true,
   quickDictionary: true,
+  analysis: false,
 };
 const listeners = new Set<() => void>();
 let cache: ReadingPrefs | null = null;
@@ -70,6 +73,7 @@ function read(): ReadingPrefs {
       display: oneOf(stored?.display, DISPLAY_LABEL, DEFAULTS.display),
       autoScroll: typeof stored?.autoScroll === "boolean" ? stored.autoScroll : DEFAULTS.autoScroll,
       quickDictionary: typeof stored?.quickDictionary === "boolean" ? stored.quickDictionary : DEFAULTS.quickDictionary,
+      analysis: typeof stored?.analysis === "boolean" ? stored.analysis : DEFAULTS.analysis,
     };
   } catch {
     cache = DEFAULTS; // storage blocked (private mode) or corrupt: the defaults, never a crash

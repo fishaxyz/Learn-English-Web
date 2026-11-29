@@ -54,6 +54,22 @@ query ReadingLesson($slug: String!) {
         form
         phraseStart
       }
+      analysis {
+        blockId
+        start
+        end
+        parts {
+          role
+          start
+          end
+        }
+        clauses {
+          kind
+          role
+          start
+          end
+        }
+      }
       downloads {
         file
         format

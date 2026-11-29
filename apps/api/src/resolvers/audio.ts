@@ -7,6 +7,7 @@ import * as audio from "../modules/audio/service";
 import { claimJob, heldJob, jobTypeOf, renewLease } from "../modules/jobs/service";
 import { completeQuestionJob, QUESTIONS_JOB } from "../modules/assessment/suggestions";
 import { completeSuggestJob, VOCAB_JOB } from "../modules/lexicon/suggestions";
+import { ANALYSE_JOB, completeAnalyseJob } from "../modules/analysis/service";
 import { completeTranslateJob, TRANSLATE_JOB } from "../modules/translations/service";
 import { siteOfLocalization } from "../modules/resources/editorial";
 import * as dictionary from "../modules/dictionary/service";
@@ -82,6 +83,9 @@ export const audioResolvers: Resolvers = {
       }
       if (type === TRANSLATE_JOB) {
         return ctx.db.transaction(async (tx) => completeTranslateJob(tx, await heldJob(tx, jobId, claimToken), result));
+      }
+      if (type === ANALYSE_JOB) {
+        return ctx.db.transaction(async (tx) => completeAnalyseJob(tx, await heldJob(tx, jobId, claimToken), result));
       }
       if (type === dictionary.WORDS_JOB) {
         // New words are voiced in the site's voices: a site gets its first ones here (outside the transaction).

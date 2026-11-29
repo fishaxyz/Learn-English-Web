@@ -9,6 +9,7 @@ import { copyTracks, parseSpeakerNames, prepareTracksForPublish } from "../audio
 import { dropStaleQuestionSuggestions } from "../assessment/suggestions";
 import { publishLinkedDrafts } from "../lexicon/service";
 import { dropStaleSuggestions } from "../lexicon/suggestions";
+import { copyAnalyses, syncAnalyses } from "../analysis/service";
 import { copyTranslations, syncTranslations } from "../translations/service";
 import { copyLexicalItems } from "../lexical-items/service";
 import { queueLessonPhrases, queueLessonWords } from "../dictionary/service";
@@ -239,6 +240,7 @@ export async function startDraft(db: Database, actorUserId: string | null, local
       await copyExerciseSets(tx, p.siteId, p.id, d.id);
       await copyTracks(tx, p.id, d.id);
       await copyTranslations(tx, p.id, d.id);
+      await copyAnalyses(tx, p.id, d.id);
       await copyLexicalItems(tx, p.id, d.id);
       await tx.update(loc).set({ draftRevisionId: d.id }).where(eq(loc.id, l.id));
       await audit(tx, {
@@ -292,6 +294,8 @@ export async function updateDraft(db: Database, actorUserId: string | null, inpu
         await dropStaleQuestionSuggestions(tx, draft.id, body);
         // Translations follow the script: changed sentences are translated again, as drafts to check.
         await syncTranslations(tx, draft, body, actorUserId);
+        // So does Analysis Mode (ADR 0019): changed sentences are drafted again.
+        await syncAnalyses(tx, draft, body, actorUserId);
       }
       await audit(tx, {
         siteId: l.siteId,

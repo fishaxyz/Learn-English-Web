@@ -1,0 +1,102 @@
+import { expect, test } from "@playwright/test";
+import {
+  addQuestion,
+  clickText,
+  DASHBOARD,
+  EDITOR,
+  linkWord,
+  makeTestVoiceover,
+  saveAndEdit,
+  signIn,
+  WEBSITE,
+} from "./helpers";
+
+const API = process.env.API_URL ?? "http://localhost:4400";
+
+/** The lesson's words with Quick dictionary cards (the worker adds them after publishing). */
+async function wordCount(slug: string) {
+  const res = await fetch(`${API}/graphql`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      query: `query($slug: String!) { resourceBySlug(kind: READING, slug: $slug) { ... on ReadingResource { words { entryId } } } }`,
+      variables: { slug },
+    }),
+  });
+  const body = (await res.json()) as { data?: { resourceBySlug?: { words: unknown[] } | null } };
+  return body.data?.resourceBySlug?.words.length ?? 0;
+}
+
+// Analysis Mode (ADR 0019): the grammar tool drafts each sentence's parts and clauses, an editor corrects and
+// approves them, and learners turn Analysis Mode on to see the article coloured by part, clauses in brackets.
+test("an editor approves a lesson's analysis, and learners see it in Analysis Mode", async ({ page }) => {
+  test.setTimeout(180_000);
+  const slug = `analysis-${Date.now().toString(36)}`;
+  const title = `Analysis ${slug.slice(9)}`;
+  await signIn(page, EDITOR);
+  await page.goto(`${DASHBOARD}/lessons/new`);
+  await page.getByLabel("Title").fill(title);
+  await page.getByLabel("Web address").fill(slug);
+  await saveAndEdit(page, title);
+  await page.getByLabel("Lesson text").click();
+  await page.keyboard.type("Her commute is long. She reads books when it is quiet.");
+  await linkWord(page, "commute");
+  await page.getByRole("button", { name: "Save script" }).click();
+  await expect(page.getByRole("button", { name: "Script saved" })).toBeVisible();
+
+  const section = page.locator("#analysis");
+  await expect(section.getByText("Optional · sentence parts and clauses")).toBeVisible();
+  await section.getByRole("button", { name: "Draft the analysis" }).click();
+  await expect(section.getByText(/0 approved · 2 to check/)).toBeVisible({ timeout: 60_000 });
+  const first = section.getByRole("listitem", { name: "Sentence: Her commute is long." });
+  const second = section.getByRole("listitem", { name: "Sentence: She reads books when it is quiet." });
+  await expect(second.getByText("Adverbial clause · A")).toBeVisible();
+
+  // The editor corrects a part: "long" loses its part, then is marked as the Complement again.
+  await first.getByRole("button", { name: "Correct" }).click();
+  const long = first.getByRole("button", { name: "long", exact: true });
+  await long.click();
+  await long.click();
+  await first.getByRole("button", { name: "No part" }).click();
+  await expect(first.getByText("Edited")).toBeVisible();
+  await long.click();
+  await long.click();
+  await first.getByRole("button", { name: "C · Complement" }).click();
+  await first.getByRole("button", { name: "✓ Approve" }).click();
+  await expect(section.getByText("Approved 1 sentence.")).toBeVisible();
+  await section.getByRole("button", { name: "✓ Approve all drafts (1)" }).click();
+  await expect(section.getByText(/2 approved · 0 to check/)).toBeVisible();
+
+  await makeTestVoiceover(page);
+  await addQuestion(page, "She reads on the bus.", "FALSE");
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Publish now" }).click();
+  await expect(page.getByText(/Published as revision 1\./)).toBeVisible();
+  await expect.poll(() => wordCount(slug), { timeout: 60_000 }).toBeGreaterThan(0);
+
+  // Learners: off by default; the switch colours the article and shows the legend.
+  await page.goto(`${WEBSITE}/reading/${slug}`);
+  const article = page.locator("#panel-article");
+  await expect(article.locator("sup")).toHaveCount(0);
+  await page.getByRole("switch", { name: "Analysis Mode" }).click();
+  await expect(page.getByText("Analysis Mode: what the colours mean")).toBeVisible();
+  await expect(article.locator("sup", { hasText: /^S$/ }).first()).toBeVisible();
+  await expect(article.getByText("Adverbial clause · A")).toBeVisible();
+  const coloured = await page.evaluate(() => {
+    const h = (CSS as unknown as { highlights?: Map<string, Set<Range>> }).highlights;
+    return ["s", "v", "o", "c"].map((r) => [...(h?.get(`analysis-${r}`) ?? [])].map((range) => range.toString()));
+  });
+  expect(coloured).toEqual([["Her commute", "She", "it"], ["is", "reads", "is"], ["books"], ["long", "quiet"]]);
+
+  // A word's card says which part it is.
+  await clickText(page, "books", "books"); // the part letters split the sentence: the word alone
+  const card = page.getByRole("dialog", { name: "books: Quick dictionary" });
+  await expect(card.getByText("Object", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // The choice is remembered, and turning it off removes the colours.
+  await page.reload();
+  await expect(page.getByText("Analysis Mode: what the colours mean")).toBeVisible();
+  await page.getByRole("switch", { name: "Analysis Mode" }).click();
+  await expect(article.locator("sup")).toHaveCount(0);
+});

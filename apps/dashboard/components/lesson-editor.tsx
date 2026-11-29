@@ -30,6 +30,7 @@ import {
 } from "./lesson-parts";
 import { QuestionSuggestions } from "./question-suggestions";
 import { emptyTranslations, translationSummary, TranslationsPanel } from "./translations-panel";
+import { AnalysisPanel, analysisSummary, emptyAnalysis } from "./analysis-panel";
 import { lexicalCounts, LexicalItemsPanel } from "./lexical-items-panel";
 import { VocabularySuggestions } from "./vocabulary-suggestions";
 import { VoiceoverPanel } from "./voiceover-panel";
@@ -158,6 +159,8 @@ export function LessonEditor({
   const [translations, setTranslations] = useState(() => emptyTranslations("vi"));
   const [lexical, setLexical] = useState<LexicalItemFieldsFragment[]>([]);
   const translationPart = translationSummary(translations);
+  const [analysis, setAnalysis] = useState(emptyAnalysis);
+  const analysisPart = analysisSummary(analysis);
   const sections = useCollapsed();
   const parts = sectionStates({
     words,
@@ -369,6 +372,27 @@ export function LessonEditor({
               paragraphs={paragraphs(savedBody)}
               data={translations}
               onData={setTranslations}
+            />
+          </EditorSection>
+
+          <EditorSection
+            id="analysis"
+            step={5}
+            title="Analysis Mode"
+            summary={analysisPart.summary}
+            state={analysisPart.state}
+            tint="bg-sun"
+          >
+            <AnalysisPanel
+              resourceId={lesson.id}
+              localizationId={localization.id}
+              lockVersion={lockVersion}
+              editable={editable}
+              saved={!dirty}
+              hasScript={words > 0}
+              ensureSaved={ensureSaved}
+              data={analysis}
+              onData={setAnalysis}
             />
           </EditorSection>
         </>

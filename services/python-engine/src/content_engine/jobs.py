@@ -9,6 +9,7 @@ from urllib.parse import urlsplit, urlunsplit
 import httpx
 from pydantic import BaseModel, Field, ValidationError
 
+from .analysis.sentences import analyse_sentences
 from .dictionary.translate import fake_word_translations, translate_words
 from .dictionary.words import lesson_phrases, lesson_words
 from .graphql_client import GraphQLResponseError, GraphQLTransportError
@@ -37,6 +38,7 @@ JOB_TYPES = [
     "dictionary.words",
     "dictionary.translate",
     "dictionary.voice",
+    "analysis.draft",
 ]
 
 
@@ -118,6 +120,19 @@ class TranslatePayload(BaseModel):
 class TextBlock(BaseModel):
     blockId: str = Field(min_length=1, max_length=200)
     text: str = Field(max_length=100_000)
+
+
+class AnalysisSentence(BaseModel):
+    blockId: str = Field(min_length=1, max_length=200)
+    start: int = Field(ge=0)
+    text: str = Field(min_length=1, max_length=4000)
+
+
+class AnalysisPayload(BaseModel):
+    """A draft's sentences, to draft their parts and clauses for Analysis Mode (ADR 0019)."""
+
+    revisionId: str
+    sentences: list[AnalysisSentence] = Field(max_length=5000)
 
 
 class DictionaryWordsPayload(BaseModel):
@@ -208,6 +223,8 @@ class JobRunner:
                 self._dictionary_translate(job)
             elif job.type == "dictionary.voice":
                 self._dictionary_voice(job)
+            elif job.type == "analysis.draft":
+                self._analysis(job)
             else:
                 raise ProviderError(f"unknown job type {job.type}", retryable=False)
             self._log.info("job done", extra=log)
@@ -262,6 +279,11 @@ class JobRunner:
             self._client.execute(COMPLETE, {"job": job.id, "token": job.claimToken, "result": result})
             return
         result = translate(paragraphs, payload.locale, self._model, self._log, keep_alive=renew)
+        self._client.execute(COMPLETE, {"job": job.id, "token": job.claimToken, "result": result})
+
+    def _analysis(self, job: Claimed) -> None:
+        payload = AnalysisPayload.model_validate(job.payload)
+        result = {"sentences": analyse_sentences([s.model_dump() for s in payload.sentences])}
         self._client.execute(COMPLETE, {"job": job.id, "token": job.claimToken, "result": result})
 
     def _dictionary_words(self, job: Claimed) -> None:

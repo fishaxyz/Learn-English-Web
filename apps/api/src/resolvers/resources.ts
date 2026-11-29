@@ -1,6 +1,7 @@
 import * as questionDrafts from "../modules/assessment/suggestions";
 import * as suggestions from "../modules/lexicon/suggestions";
 import * as translations from "../modules/translations/service";
+import * as analysis from "../modules/analysis/service";
 import * as lexicalItems from "../modules/lexical-items/service";
 import { lessonDownloads } from "../modules/downloads/links";
 import { itemAudio } from "../modules/dictionary/service";
@@ -22,6 +23,14 @@ import { publicTracks } from "./audio";
 import { readingSeconds, wordCount } from "../modules/rich-text";
 import { invalid } from "../errors";
 import { present } from "../rows";
+
+// Analysis Mode (ADR 0019): clause kinds are upper case in GraphQL, lower case in the database.
+type ClauseKind = "relative" | "adverbial" | "noun";
+const toClause = <T extends { kind: ClauseKind }>(c: T) => ({
+  ...c,
+  kind: c.kind.toUpperCase() as "RELATIVE" | "ADVERBIAL" | "NOUN",
+});
+const fromKind = (kind: "RELATIVE" | "ADVERBIAL" | "NOUN") => kind.toLowerCase() as ClauseKind;
 
 const TYPE_BY_KIND = {
   READING: "ReadingResource",
@@ -212,6 +221,27 @@ export const resourceResolvers: Resolvers = {
       const userId = await onLocalization(ctx, localizationId, "content.write");
       return translations.approveTranslations(ctx.db, userId, localizationId, items);
     },
+    draftAnalysis: async (_, { localizationId, redoDrafts }, ctx) => {
+      const userId = await onLocalization(ctx, localizationId, "content.write");
+      return analysis.draftAnalysis(ctx.db, userId, localizationId, redoDrafts ?? false);
+    },
+    approveAnalyses: async (_, { localizationId, items }, ctx) => {
+      const userId = await onLocalization(ctx, localizationId, "content.write");
+      return analysis.approveAnalyses(
+        ctx.db,
+        userId,
+        localizationId,
+        items.map((i) => ({
+          id: i.id,
+          parts: i.parts.map((p) => ({ ...p })),
+          clauses: i.clauses.map((c) => ({
+            ...c,
+            kind: fromKind(c.kind),
+            role: c.role === "V" ? null : (c.role ?? null),
+          })),
+        }))
+      );
+    },
     addLexicalSheet: async (_, { localizationId, sheet, language }, ctx) => {
       const userId = await onLocalization(ctx, localizationId, "content.write");
       return lexicalItems.addLexicalSheet(ctx.db, userId, localizationId, sheet, language);
@@ -244,6 +274,8 @@ export const resourceResolvers: Resolvers = {
     vocabularyItems: (p, _, ctx) => vocabularyItems(ctx, p.revision),
     speakerNames: (p) => speakerNames(p.revision.speakerNames),
     translations: (p, _, ctx) => translations.approvedTranslations(ctx.db, p.revision.id),
+    analysis: async (p, _, ctx) =>
+      (await analysis.approvedAnalyses(ctx.db, p.revision.id)).map((a) => ({ ...a, clauses: a.clauses.map(toClause) })),
     lexicalItems: async (p, _, ctx) => {
       const items = await lexicalItems.approvedLexicalItems(ctx.db, p.revision);
       // Each item's sound (ADR 0015): its word's Quick dictionary entry, or its spoken phrase.
@@ -284,6 +316,16 @@ export const resourceResolvers: Resolvers = {
           translation: s.translation
             ? { ...s.translation, status: s.translation.status as "DRAFT" | "APPROVED" }
             : null,
+        })),
+      };
+    },
+    analysis: async (r, _, ctx) => {
+      const found = await analysis.analysesFor(ctx.db, r);
+      return {
+        ...found,
+        sentences: found.sentences.map((s) => ({
+          ...s,
+          analysis: s.analysis ? { ...s.analysis, clauses: s.analysis.clauses.map(toClause) } : null,
         })),
       };
     },

@@ -1,0 +1,115 @@
+# --- Analysis Mode (ADR 0019): each sentence's parts (SVOCA) and subordinate clauses, coloured for learners.
+
+enum SentenceRole {
+  "Subject: who or what does the action."
+  S
+  "Verb: the action or state, with its helpers."
+  V
+  "Object: who or what receives the action."
+  O
+  "Complement: describes the subject or the object."
+  C
+  "Adverbial: when, where, how or why."
+  A
+}
+
+enum ClauseKind {
+  "Describes a noun (who, which, that…)."
+  RELATIVE
+  "Works as an Adverbial (because, when, although…)."
+  ADVERBIAL
+  "Works as a noun: a Subject or an Object (that…, what…, how…)."
+  NOUN
+}
+
+"A part of a sentence (code points into its block)."
+type SentencePart {
+  role: SentenceRole!
+  start: Int!
+  end: Int!
+}
+
+"A subordinate clause (code points into its block) and the part it plays in the clause around it, if any."
+type SentenceClause {
+  kind: ClauseKind!
+  role: SentenceRole
+  start: Int!
+  end: Int!
+}
+
+enum AnalysisStatus {
+  "Drafted from the grammar, waiting for an editor."
+  DRAFT
+  "Checked by an editor: learners see it once the lesson is published."
+  APPROVED
+}
+
+type SentenceAnalysis {
+  id: ID!
+  parts: [SentencePart!]!
+  clauses: [SentenceClause!]!
+  "The draft's parse looked doubtful: check it first."
+  unsure: Boolean!
+  status: AnalysisStatus!
+}
+
+"One sentence of a draft's script (code-point offsets into its block), with its analysis if it has one."
+type AnalysisSentence {
+  blockId: String!
+  start: Int!
+  end: Int!
+  source: String!
+  analysis: SentenceAnalysis
+}
+
+type DraftAnalysis {
+  "The latest analysis job: same states as vocabulary suggestions."
+  state: VocabularySuggestionsState!
+  sentences: [AnalysisSentence!]!
+}
+
+extend type Revision {
+  "Editorial: the draft's sentences with their analyses (Analysis Mode)."
+  analysis: DraftAnalysis!
+}
+
+"An approved analysis of one sentence of a published lesson."
+type PublicSentenceAnalysis {
+  blockId: String!
+  start: Int!
+  end: Int!
+  parts: [SentencePart!]!
+  clauses: [SentenceClause!]!
+}
+
+extend type ReadingResource {
+  "Approved sentence analyses, for Analysis Mode."
+  analysis: [PublicSentenceAnalysis!]!
+}
+
+input SentencePartInput {
+  role: SentenceRole!
+  start: Int!
+  end: Int!
+}
+
+input SentenceClauseInput {
+  kind: ClauseKind!
+  role: SentenceRole
+  start: Int!
+  end: Int!
+}
+
+input AnalysisApproval {
+  id: ID!
+  "The parts and clauses to keep: the drafted ones, or the editor's corrections."
+  parts: [SentencePartInput!]!
+  clauses: [SentenceClauseInput!]!
+}
+
+extend type Mutation {
+  "Editors: draft the analysis of the sentences that have none (redoDrafts: unapproved ones too). In the background."
+  draftAnalysis(localizationId: ID!, redoDrafts: Boolean = false): Boolean!
+  "Editors: approve sentences' analyses, with their corrections. Returns how many were approved."
+  approveAnalyses(localizationId: ID!, items: [AnalysisApproval!]!): Int!
+}

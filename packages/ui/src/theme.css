@@ -33,6 +33,17 @@
   --color-kind-structure-ink: #8c2a4e;
   --color-kind-paraphrase: #e2f3f1;
   --color-kind-paraphrase-ink: #0d5a50;
+  /* Analysis Mode (ADR 0019): a sentence's parts, each a soft background and a darker ink for its letter. */
+  --color-role-s: #dce9fb;
+  --color-role-s-ink: #1f4e8c;
+  --color-role-v: #fbdde0;
+  --color-role-v-ink: #9b2333;
+  --color-role-o: #d9f1df;
+  --color-role-o-ink: #1d6b35;
+  --color-role-c: #eadffa;
+  --color-role-c-ink: #5b3a96;
+  --color-role-a: #fcebc9;
+  --color-role-a-ink: #7a4a0a;
 
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-literata), Georgia, "Times New Roman", serif;
@@ -70,6 +81,16 @@
     --color-kind-structure-ink: #f0a9c2;
     --color-kind-paraphrase: #12302c;
     --color-kind-paraphrase-ink: #7dd6c7;
+    --color-role-s: #1c2c45;
+    --color-role-s-ink: #a9c6f2;
+    --color-role-v: #3d1c22;
+    --color-role-v-ink: #f2a7b0;
+    --color-role-o: #173022;
+    --color-role-o-ink: #8fd6a2;
+    --color-role-c: #2a2040;
+    --color-role-c-ink: #c8b2f0;
+    --color-role-a: #3a2c12;
+    --color-role-a-ink: #f1c886;
     color-scheme: dark;
   }
 }

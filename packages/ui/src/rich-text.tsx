@@ -23,7 +23,10 @@ export type SpeakerNames = { host1?: string | null; host2?: string | null } | nu
  * `data-extra`, so code-point offsets into the block (read-along, vocabulary links) still line up.
  */
 export type BlockExtras = {
-  /** Nodes to place inside the block right after these code-point offsets of its text (e.g. sentence ends). */
+  /**
+   * Nodes to place inside the block right after these code-point offsets of its text (e.g. sentence ends), so
+   * before the character at that offset; 0 is the block's start.
+   */
   insertAfter?: (blockId: string, text: string) => Map<number, ReactNode> | null;
   /** Wraps the whole block, e.g. to put a translation after it or beside it. */
   wrap?: (blockId: string, text: string, block: ReactNode) => ReactNode;
@@ -103,7 +106,10 @@ function renderInline(
     }
     const chars = [...(child.text ?? "")];
     const cuts = inserts
-      ? [...inserts.keys()].filter((at) => at > offset && at <= offset + chars.length).sort((a, b) => a - b)
+      ? [...inserts.keys()]
+          // Offset 0 is the block's very start (e.g. Analysis Mode's letter for a first word).
+          .filter((at) => (at > offset || at === 0) && at >= offset && at <= offset + chars.length)
+          .sort((a, b) => a - b)
       : [];
     let start = 0;
     for (const at of cuts) {

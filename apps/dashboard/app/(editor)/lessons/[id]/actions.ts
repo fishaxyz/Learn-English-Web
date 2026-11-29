@@ -11,6 +11,11 @@ import {
   ApproveVocabularySuggestionsDocument,
   ApproveQuestionSuggestionsDocument,
   ApproveTranslationsDocument,
+  ApproveAnalysesDocument,
+  DraftAnalysisDocument,
+  DraftAnalysisJobDocument,
+  type AnalysisApproval,
+  type DraftAnalysisFieldsFragment,
   DraftTranslationsDocument,
   TranslateDraftDocument,
   type DraftTranslationsFieldsFragment,
@@ -306,6 +311,44 @@ export async function approveTranslations(
   try {
     const r = await editorMutation(ApproveTranslationsDocument, { localizationId, items });
     return { ok: true, count: r.approveTranslations };
+  } catch (error) {
+    return { ok: false, message: explain(error) };
+  }
+}
+
+/** Analysis Mode (ADR 0019): the draft's sentences with their analyses. */
+export async function draftAnalysis(
+  resourceId: string
+): Promise<{ ok: true; analysis: DraftAnalysisFieldsFragment } | { ok: false; message: string }> {
+  try {
+    const r = await editorQuery(DraftAnalysisDocument, { id: resourceId });
+    const draft = r.editorialResource?.localizations[0]?.draft;
+    if (!draft) return { ok: false, message: "There's no draft." };
+    return { ok: true, analysis: draft.analysis };
+  } catch (error) {
+    return { ok: false, message: explain(error) };
+  }
+}
+
+export async function startAnalysis(
+  localizationId: string,
+  redoDrafts: boolean
+): Promise<{ ok: boolean; message?: string }> {
+  try {
+    await editorMutation(DraftAnalysisJobDocument, { localizationId, redoDrafts });
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, message: explain(error) };
+  }
+}
+
+export async function approveAnalyses(
+  localizationId: string,
+  items: AnalysisApproval[]
+): Promise<{ ok: true; count: number } | { ok: false; message: string }> {
+  try {
+    const r = await editorMutation(ApproveAnalysesDocument, { localizationId, items });
+    return { ok: true, count: r.approveAnalyses };
   } catch (error) {
     return { ok: false, message: explain(error) };
   }

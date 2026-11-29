@@ -19,8 +19,8 @@ import { RichTextEditor } from "./rich-text-editor";
 export const LEVELS: CefrLevel[] = ["A1", "A2", "B1", "B2", "C1", "C2"];
 export const SECTION_IDS = ["script", "voice", "vocabulary", "questions"] as const;
 export type SectionId = (typeof SECTION_IDS)[number];
-/** Every section that folds, the optional ones too (Translation isn't needed to publish). */
-const FOLDING_IDS = [...SECTION_IDS, "translation"] as const;
+/** Every section that folds, the optional ones too (Translation and Analysis aren't needed to publish). */
+const FOLDING_IDS = [...SECTION_IDS, "translation", "analysis"] as const;
 export const TITLES = ["Script", "Voice-over", "Lexical vocabulary", "Questions & quizzes"];
 export const smallButton = "rounded-full border border-line px-3 py-1 hover:border-ink";
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
