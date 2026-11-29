@@ -91,6 +91,13 @@ describe.skipIf(!testDatabaseUrl)("Phase 1 API", () => {
       expect((bySearch.data?.publishedResources as { nodes: { slug: string }[] }).nodes.map((n) => n.slug)).toEqual([
         "a-morning-commute",
       ]);
+      // Part of a title finds it too; "%" is a character, not a wildcard.
+      const byTitle = await h.gql(LIST, { first: 10, filter: { search: "mornin" } });
+      expect((byTitle.data?.publishedResources as { nodes: { slug: string }[] }).nodes.map((n) => n.slug)).toContain(
+        "a-morning-commute"
+      );
+      const literal = await h.gql(LIST, { first: 10, filter: { search: "%" } });
+      expect((literal.data?.publishedResources as { nodes: unknown[] }).nodes).toEqual([]);
     });
 
     it("caps page size at 50", async () => {

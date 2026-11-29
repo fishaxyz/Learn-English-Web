@@ -52,7 +52,13 @@ export async function publishedResources(
             .where(and(eq(schema.revisionTopics.revisionId, rev.id), eq(schema.topics.slug, filter.topicSlug)))
         )
       : undefined,
-    search ? sql`${rev.search} @@ websearch_to_tsquery('english', ${search})` : undefined,
+    // Whole words anywhere (titles, summaries, text), or any part of the title ("vani" finds The Vanishing Dark).
+    search
+      ? or(
+          sql`${rev.search} @@ websearch_to_tsquery('english', ${search})`,
+          sql`${rev.title} ilike ${`%${search.replace(/[%_\\]/g, (c) => `\\${c}`)}%`}`
+        )
+      : undefined,
     cursor
       ? or(lt(rev.publishedAt, cursor.publishedAt), and(eq(rev.publishedAt, cursor.publishedAt), lt(rev.id, cursor.id)))
       : undefined,

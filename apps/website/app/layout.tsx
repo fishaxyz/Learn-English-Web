@@ -3,7 +3,6 @@ import { Literata, Nunito } from "next/font/google";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { siteUrl } from "../lib/env";
-import { LEVELS } from "../lib/levels";
 import "./globals.css";
 
 // A rounded, friendly sans for the interface (SIL Open Font License); the lesson text keeps Literata.
@@ -30,11 +29,11 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         >
           Skip to content
         </a>
-        {/* A floating white bar: the logo tile, the sections, and the levels as small chips. */}
-        <header className="px-4 pt-4">
+        {/* The logo tile and the sections, straight on the page (no bar around them). */}
+        <header className="pt-4">
           <nav
             aria-label="Main"
-            className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-3xl border border-line/70 bg-surface/85 px-4 py-3 shadow-soft backdrop-blur sm:px-5"
+            className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-2"
           >
             <Link href="/" className="flex items-center gap-2.5 text-xl font-extrabold tracking-tight text-ink">
               <span
@@ -55,17 +54,6 @@ export default function RootLayout({ children }: { children: ReactNode }) {
                 <Link href="/dictionary" className="rounded-full px-4 py-2 hover:bg-accent-soft hover:text-accent">
                   Dictionary
                 </Link>
-              </li>
-              <li className="flex items-center gap-1 pl-1" aria-label="Levels">
-                {LEVELS.map((level) => (
-                  <Link
-                    key={level}
-                    href={`/levels/${level.toLowerCase()}`}
-                    className="rounded-full px-2.5 py-1 text-sm text-muted hover:bg-accent-soft hover:text-accent"
-                  >
-                    {level}
-                  </Link>
-                ))}
               </li>
             </ul>
           </nav>
