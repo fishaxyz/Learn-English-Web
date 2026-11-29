@@ -33,7 +33,7 @@ export default async function TopicPage({ params }: { params: Params }) {
     <div className="flex flex-col gap-8">
       <header className="flex flex-col gap-3">
         <p className="text-sm font-semibold uppercase tracking-wider text-accent">Topic</p>
-        <h1 className="font-display text-4xl font-semibold">{topic.name}</h1>
+        <h1 className="text-4xl font-extrabold tracking-tight">{topic.name}</h1>
         {topic.description ? <p className="max-w-2xl text-lg text-muted">{topic.description}</p> : null}
       </header>
       <LessonList lessons={data.publishedResources.nodes} empty="No lessons on this topic yet." />

@@ -51,7 +51,7 @@ export default async function DictionaryPage({
     <div className="flex flex-col gap-8">
       <header className="flex flex-col gap-2">
         <p className="font-sans text-sm font-semibold uppercase tracking-wide text-accent">Dictionary</p>
-        <h1 className="font-display text-4xl font-semibold tracking-tight sm:text-5xl">Look up a word</h1>
+        <h1 className="text-4xl font-extrabold tracking-tight tracking-tight sm:text-5xl">Look up a word</h1>
         <p className="max-w-2xl text-muted">
           Pronunciation, a short meaning and a translation for any English word. Words from our lessons can be heard in
           UK and US English, and link to the lessons that use them.

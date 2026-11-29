@@ -48,7 +48,7 @@ export default async function ReadingIndex({ searchParams }: { searchParams: Sea
   return (
     <div className="flex flex-col gap-8">
       <header className="flex flex-col gap-3">
-        <h1 className="font-display text-4xl font-semibold">Reading</h1>
+        <h1 className="text-4xl font-extrabold tracking-tight">Reading</h1>
         <p className="max-w-2xl text-lg text-muted">
           Short texts with the words you need explained in place, and questions to check your understanding.
         </p>
@@ -57,7 +57,7 @@ export default async function ReadingIndex({ searchParams }: { searchParams: Sea
         <Link
           href="/reading"
           aria-current={!level ? "page" : undefined}
-          className="rounded-full border border-line px-4 py-1.5 text-sm font-semibold aria-[current=page]:border-accent aria-[current=page]:bg-accent-soft aria-[current=page]:text-accent"
+          className="rounded-full border border-line bg-surface px-4 py-1.5 text-sm font-bold shadow-soft hover:border-accent hover:text-accent aria-[current=page]:border-accent aria-[current=page]:bg-accent aria-[current=page]:text-on-accent aria-[current=page]:shadow-button"
         >
           All levels
         </Link>
@@ -66,7 +66,7 @@ export default async function ReadingIndex({ searchParams }: { searchParams: Sea
             key={l}
             href={`/reading?level=${l}`}
             aria-current={level === l ? "page" : undefined}
-            className="rounded-full border border-line px-4 py-1.5 text-sm font-semibold aria-[current=page]:border-accent aria-[current=page]:bg-accent-soft aria-[current=page]:text-accent"
+            className="rounded-full border border-line bg-surface px-4 py-1.5 text-sm font-bold shadow-soft hover:border-accent hover:text-accent aria-[current=page]:border-accent aria-[current=page]:bg-accent aria-[current=page]:text-on-accent aria-[current=page]:shadow-button"
           >
             {l}
           </Link>

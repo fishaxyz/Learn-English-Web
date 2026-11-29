@@ -132,7 +132,7 @@ export function ReadingSettings() {
   return (
     <section
       aria-labelledby="reading-settings-heading"
-      className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-5 font-sans"
+      className="flex flex-col gap-4 rounded-3xl border border-line/70 bg-surface p-5 font-sans shadow-soft"
     >
       <h2 id="reading-settings-heading" className="text-lg font-semibold text-ink">
         Reading settings

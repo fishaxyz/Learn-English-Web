@@ -37,11 +37,11 @@ const ext = { target: "_blank", rel: "noopener noreferrer" } as const;
  */
 export default function Credits() {
   const section = "flex flex-col gap-2";
-  const h2 = "font-display text-2xl font-semibold";
+  const h2 = "text-2xl font-extrabold tracking-tight";
   return (
     <article className="flex max-w-3xl flex-col gap-8 font-sans">
       <header className="flex flex-col gap-2">
-        <h1 className="font-display text-4xl font-semibold tracking-tight">Credits &amp; licences</h1>
+        <h1 className="text-4xl font-extrabold tracking-tight tracking-tight">Credits &amp; licences</h1>
         <p className="text-muted">
           Our lessons, their vocabulary, questions and recordings, and this site&apos;s design and code are our own.
           These are the outside sources we use, and the licences they come with.
@@ -115,7 +115,7 @@ export default function Credits() {
         </h2>
         <ul className="flex list-disc flex-col gap-1 pl-5">
           <li>
-            This site: Inter and Literata, under the{" "}
+            This site: Nunito and Literata, under the{" "}
             <a href="https://openfontlicense.org/" className={a} {...ext}>
               SIL Open Font License 1.1
             </a>

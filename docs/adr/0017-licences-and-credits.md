@@ -25,7 +25,7 @@ entries stay under CC BY-SA). Other outside parts come with their own terms.
   - the Wikimedia trademark notice (no endorsement);
   - ipa-dict with its MIT notice in full, as its licence requires;
   - machine translations and voices;
-  - fonts (the site's Inter and Literata, and the PDFs' Noto Serif and DejaVu Sans).
+  - fonts (the site's Nunito and Literata, and the PDFs' Noto Serif and DejaVu Sans).
 - **The admin page** reminds editors that corrected entries stay under CC BY-SA.
 - **Kept apart.** The site never offers the dictionary data as a download or an API. If it ever does, that data must
   be CC BY-SA 4.0 too. Lessons, vocabulary sheets, questions, recordings, design and code aren't affected by

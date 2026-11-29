@@ -38,7 +38,7 @@ export default async function LevelPage({ params }: { params: Params }) {
   return (
     <div className="flex flex-col gap-8">
       <header className="flex flex-col gap-3">
-        <h1 className="font-display text-4xl font-semibold">{level} lessons</h1>
+        <h1 className="text-4xl font-extrabold tracking-tight">{level} lessons</h1>
         <p className="max-w-2xl text-lg text-muted">{DESCRIPTIONS[level]}</p>
       </header>
       <LessonList lessons={data.publishedResources.nodes} empty={`No ${level} lessons yet. More are on their way.`} />

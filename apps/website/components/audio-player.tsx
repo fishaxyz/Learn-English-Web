@@ -189,7 +189,11 @@ export const AudioPlayer = forwardRef<
     "shrink-0 rounded-xl px-3 py-2 text-sm font-medium text-ink hover:bg-paper aria-pressed:bg-accent-soft aria-pressed:text-accent";
 
   return (
-    <section ref={bar} aria-label="Listen to the text" className="rounded-2xl border border-line bg-surface font-sans">
+    <section
+      ref={bar}
+      aria-label="Listen to the text"
+      className="rounded-3xl border border-line/70 bg-surface font-sans shadow-soft"
+    >
       <audio
         ref={audio}
         src={track.url ?? undefined}
@@ -240,7 +244,7 @@ export const AudioPlayer = forwardRef<
             if (el.paused) void el.play();
             else el.pause();
           }}
-          className="grid size-10 shrink-0 place-items-center rounded-full bg-accent text-lg text-on-accent hover:bg-accent-strong"
+          className="grid size-11 shrink-0 place-items-center rounded-full bg-gradient-to-br from-accent to-accent-strong text-lg text-on-accent shadow-button transition hover:-translate-y-0.5"
         >
           <span aria-hidden="true">{playing ? "❚❚" : "▶"}</span>
         </button>

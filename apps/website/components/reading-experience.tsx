@@ -373,7 +373,7 @@ export function ReadingExperience({
   return (
     <div ref={top} className="flex scroll-mt-4 flex-col gap-6">
       {/* The lesson's parts and its voice-over stay at the top of the screen while the learner scrolls. */}
-      <div className="sticky top-0 z-30 -mx-4 flex flex-col gap-3 border-b border-line bg-paper/95 px-4 py-3 font-sans backdrop-blur">
+      <div className="sticky top-0 z-30 -mx-4 flex flex-col gap-3 bg-paper/80 px-4 py-3 font-sans backdrop-blur-md">
         {/* One line, so the pinned bar stays short on a phone: the tabs scroll sideways if they don't fit. */}
         <div className="flex items-center gap-3">
           <div
@@ -392,11 +392,13 @@ export function ReadingExperience({
                 aria-controls={`panel-${t.id}`}
                 tabIndex={tab === t.id ? 0 : -1}
                 onClick={() => choose(t.id)}
-                className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-line bg-surface px-4 py-1.5 text-sm font-semibold text-ink hover:border-accent aria-selected:border-ink aria-selected:bg-ink aria-selected:text-paper"
+                className="group flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-line bg-surface px-4 py-1.5 text-sm font-bold text-ink shadow-soft hover:border-accent hover:text-accent aria-selected:border-accent aria-selected:bg-accent aria-selected:text-on-accent aria-selected:shadow-button"
               >
                 {t.label}
                 {t.count !== undefined ? (
-                  <span className="rounded-full bg-paper px-1.5 text-xs font-bold text-muted">{t.count}</span>
+                  <span className="rounded-full bg-accent-soft px-1.5 text-xs font-extrabold text-accent group-aria-selected:bg-on-accent/25 group-aria-selected:text-on-accent">
+                    {t.count}
+                  </span>
                 ) : null}
               </button>
             ))}

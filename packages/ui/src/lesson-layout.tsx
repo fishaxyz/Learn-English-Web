@@ -7,10 +7,24 @@ const KIND_LABEL: Record<string, string> = {
   ARTICLE: "Article",
 };
 
+/** Each level its own colour, from easy (green) to hard (pink): the theme's kind tints, in both apps. */
+const LEVEL_TINT: Record<string, string> = {
+  A1: "bg-kind-collocation text-kind-collocation-ink",
+  A2: "bg-kind-keyword text-kind-keyword-ink",
+  B1: "bg-kind-phrasal text-kind-phrasal-ink",
+  B2: "bg-kind-idiom text-kind-idiom-ink",
+  C1: "bg-kind-structure text-kind-structure-ink",
+  C2: "bg-kind-paraphrase text-kind-paraphrase-ink",
+};
+
 export function LevelBadge({ level }: { level: string | null | undefined }) {
   if (!level) return null;
   return (
-    <span className="inline-flex items-center rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-bold tracking-wide text-accent">
+    <span
+      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-extrabold tracking-wide ${
+        LEVEL_TINT[level] ?? "bg-accent-soft text-accent"
+      }`}
+    >
       {level}
     </span>
   );
@@ -49,7 +63,7 @@ export function LessonLayout({
           {KIND_LABEL[kind] ?? kind}
           <LevelBadge level={level} />
         </p>
-        <h1 className="font-display text-4xl font-semibold text-balance text-ink sm:text-5xl">{title}</h1>
+        <h1 className="font-display text-4xl font-bold tracking-tight text-balance text-ink sm:text-5xl">{title}</h1>
         {summary ? <p className="text-lg text-muted">{summary}</p> : null}
         {meta ? <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted">{meta}</div> : null}
       </header>

@@ -50,7 +50,7 @@ export function DictionaryResults({ words }: { words: Word[] }) {
             <li key={`${w.word}|${w.pos}`}>
               <article
                 aria-labelledby={`w-${w.word}-${w.pos}`}
-                className="flex flex-col gap-1.5 rounded-2xl border border-line bg-surface p-5"
+                className="flex flex-col gap-1.5 rounded-3xl border border-line/70 bg-surface shadow-soft p-5"
               >
                 <div className="flex items-baseline gap-2">
                   <h2 id={`w-${w.word}-${w.pos}`} className="flex-1 text-lg">

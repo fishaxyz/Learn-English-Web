@@ -53,7 +53,7 @@ export function DownloadPanel({ downloads, language }: { downloads: LessonDownlo
             <li
               key={file}
               aria-label={name}
-              className={`flex flex-col gap-3 rounded-3xl border border-line bg-surface p-5 ${
+              className={`flex flex-col gap-3 rounded-3xl border border-line/70 bg-surface p-5 shadow-soft ${
                 previewing ? "sm:col-span-2" : ""
               }`}
             >

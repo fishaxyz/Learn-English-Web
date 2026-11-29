@@ -253,7 +253,7 @@ export function LexicalPanel({ items, language }: { items: LexicalItem[]; langua
   return (
     <section aria-labelledby="lexical-heading" className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="lexical-heading" className="font-display text-2xl font-semibold">
+        <h2 id="lexical-heading" className="text-2xl font-extrabold tracking-tight">
           Lexical vocabulary
         </h2>
         <button
