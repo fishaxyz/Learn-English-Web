@@ -341,13 +341,21 @@ export function ReadingExperience({
           },
         };
 
-  const tabs: { id: Tab; label: string; count?: number }[] = [
-    { id: "article", label: "Article" },
-    { id: "questions", label: "Questions", count: questionCount },
-    { id: "vocabulary", label: "Lexical Vocabulary", count: lexicalItems.length },
+  /** Each tab's icon, its name, and a shorter one where a phone needs it ("Vocabulary"). */
+  const tabs: { id: Tab; icon: string; label: string; short?: string; count?: number }[] = [
+    { id: "article", icon: "📖", label: "Article" },
+    { id: "questions", icon: "📝", label: "Questions", count: questionCount },
+    { id: "vocabulary", icon: "📚", label: "Lexical Vocabulary", short: "Vocabulary", count: lexicalItems.length },
     // The lesson's files (ADR 0013): one card each, with a preview.
     ...(downloads.length
-      ? [{ id: "downloads" as const, label: "Download", count: new Set(downloads.map((d) => d.file)).size }]
+      ? [
+          {
+            id: "downloads" as const,
+            icon: "📥",
+            label: "Download",
+            count: new Set(downloads.map((d) => d.file)).size,
+          },
+        ]
       : []),
   ];
 
@@ -374,13 +382,17 @@ export function ReadingExperience({
     <div ref={top} className="flex scroll-mt-4 flex-col gap-6">
       {/* The lesson's parts and its voice-over stay at the top of the screen while the learner scrolls. */}
       <div className="sticky top-0 z-30 -mx-4 flex flex-col gap-3 bg-paper/80 px-4 py-3 font-sans backdrop-blur-md">
-        {/* One line, so the pinned bar stays short on a phone: the tabs scroll sideways if they don't fit. */}
-        <div className="flex items-center gap-3">
+        {/*
+          The lesson's parts as one segmented control: a white track, the open part a violet pill. On a phone every
+          tab gets an equal column (icon above a short name), so all of them always fit; on a computer, full names.
+        */}
+        <div className="flex items-center gap-2 sm:gap-3">
           <div
             role="tablist"
             aria-label="Lesson parts"
             onKeyDown={onTabKey}
-            className="-my-1 flex w-0 min-w-0 flex-1 gap-1 overflow-x-auto py-1 [scrollbar-width:none]"
+            style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
+            className="grid min-w-0 flex-1 gap-1 rounded-[1.35rem] border border-line/70 bg-surface p-1 shadow-soft sm:flex sm:flex-none sm:rounded-full"
           >
             {tabs.map((t) => (
               <button
@@ -392,11 +404,23 @@ export function ReadingExperience({
                 aria-controls={`panel-${t.id}`}
                 tabIndex={tab === t.id ? 0 : -1}
                 onClick={() => choose(t.id)}
-                className="group flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-line bg-surface px-4 py-1.5 text-sm font-bold text-ink shadow-soft hover:border-accent hover:text-accent aria-selected:border-accent aria-selected:bg-accent aria-selected:text-on-accent aria-selected:shadow-button"
+                className="group relative flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-[1.05rem] px-1 py-1.5 text-[0.72rem] font-bold text-muted transition-colors hover:bg-accent-soft hover:text-accent focus-visible:outline-2 focus-visible:outline-accent aria-selected:bg-accent aria-selected:text-on-accent aria-selected:shadow-button sm:flex-row sm:gap-2 sm:rounded-full sm:px-4 sm:py-2 sm:text-sm"
               >
-                {t.label}
+                <span aria-hidden="true" className="text-lg leading-none sm:text-base">
+                  {t.icon}
+                </span>
+                <span className="max-w-full truncate">
+                  {t.short ? (
+                    <>
+                      <span className="sm:hidden">{t.short}</span>
+                      <span className="hidden sm:inline">{t.label}</span>
+                    </>
+                  ) : (
+                    t.label
+                  )}
+                </span>
                 {t.count !== undefined ? (
-                  <span className="rounded-full bg-accent-soft px-1.5 text-xs font-extrabold text-accent group-aria-selected:bg-on-accent/25 group-aria-selected:text-on-accent">
+                  <span className="absolute top-1 right-1.5 min-w-4 rounded-full bg-accent-soft px-1 text-[0.65rem] leading-4 font-extrabold text-accent group-aria-selected:bg-on-accent/25 group-aria-selected:text-on-accent sm:static sm:px-1.5 sm:text-xs">
                     {t.count}
                   </span>
                 ) : null}
@@ -404,20 +428,16 @@ export function ReadingExperience({
             ))}
           </div>
 
-          {analysis.length && tab === "article" ? (
-            // On a phone the tabs need this room: the switch sits above the article instead.
-            <span className="ml-auto hidden shrink-0 whitespace-nowrap sm:block">
-              <Switch label="Analysis Mode" on={prefs.analysis} onChange={(on) => update({ analysis: on })} />
-            </span>
-          ) : null}
           <button
             type="button"
             aria-expanded={settingsOpen}
             aria-controls="reading-settings-sheet"
+            aria-label="Reading settings"
+            title="Reading settings"
             onClick={() => setSettingsOpen((o) => !o)}
-            className="shrink-0 rounded-full border border-line bg-surface px-3 py-1.5 text-sm font-semibold text-ink hover:border-accent aria-expanded:border-ink lg:hidden"
+            className="grid size-12 shrink-0 place-items-center rounded-full border border-line/70 bg-surface text-xl shadow-soft hover:border-accent aria-expanded:border-accent aria-expanded:bg-accent-soft lg:hidden"
           >
-            Settings
+            <span aria-hidden="true">⚙️</span>
           </button>
         </div>
         {/* Phones have no side panel: the reading settings open here. */}
@@ -441,10 +461,23 @@ export function ReadingExperience({
       >
         <TranslationNote available={hasTranslations} preview={previewTranslations} />
 
-        {analysis.length ? (
-          <span className="self-start font-sans sm:hidden">
-            <Switch label="Analysis Mode" on={prefs.analysis} onChange={(on) => update({ analysis: on })} />
-          </span>
+        {/* The article's own controls: how to use it, and Analysis Mode (which only the article has). */}
+        {canHearSentences || dictionaryOn || analysis.length ? (
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 font-sans">
+            <p className="text-sm text-muted">
+              {[
+                dictionaryOn ? "Tap a word for its meaning." : "",
+                canHearSentences ? `Tap ${dictionaryOn ? "anywhere else in" : "any"} sentence to hear it.` : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+            </p>
+            {analysis.length ? (
+              <span className="rounded-full border border-line/70 bg-surface py-1.5 pr-1.5 pl-4 shadow-soft">
+                <Switch label="Analysis Mode" on={prefs.analysis} onChange={(on) => update({ analysis: on })} />
+              </span>
+            ) : null}
+          </div>
         ) : null}
 
         {analysisOn ? (
@@ -457,17 +490,6 @@ export function ReadingExperience({
               </p>
             ) : null}
           </details>
-        ) : null}
-
-        {canHearSentences || dictionaryOn ? (
-          <p className="font-sans text-sm text-muted">
-            {[
-              dictionaryOn ? "Tap a word for its meaning." : "",
-              canHearSentences ? `Tap ${dictionaryOn ? "anywhere else in" : "any"} sentence to hear it.` : "",
-            ]
-              .filter(Boolean)
-              .join(" ")}
-          </p>
         ) : null}
 
         <div
