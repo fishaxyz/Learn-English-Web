@@ -372,6 +372,11 @@ export function DictionaryAdmin({
           </button>
         </form>
         <p className="text-sm text-muted">{search.trim() ? "Matching words" : "The newest words"} (up to 50)</p>
+        <p className="text-xs text-muted">
+          Meanings, pronunciations and Wiktionary&apos;s translations come from Wiktionary (CC BY-SA 4.0): entries stay
+          under that licence after you correct them, and the site credits Wiktionary on every card. Machine and your own
+          Vietnamese translations are yours.
+        </p>
         {entries.length ? (
           <ul className="flex flex-col gap-2">
             {entries.map((e) => (

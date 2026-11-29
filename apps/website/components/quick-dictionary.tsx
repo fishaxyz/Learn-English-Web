@@ -3,6 +3,7 @@
 import type { ReadingLessonQuery } from "@english/graphql";
 import { useEffect, useRef, useState } from "react";
 import { lookupWord, type DictionaryCard } from "../app/reading/[slug]/actions";
+import { WiktionaryCredit } from "./wiktionary-credit";
 
 type Lesson = Extract<NonNullable<ReadingLessonQuery["resourceBySlug"]>, { words: unknown }>;
 export type LessonWord = Lesson["words"][number];
@@ -213,18 +214,7 @@ export function QuickDictionaryCard({
               ) : null}
             </div>
           ) : null}
-          <p className="mt-1 text-[0.7rem] text-muted">
-            Meanings and translations:{" "}
-            <a
-              href="https://en.wiktionary.org/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline underline-offset-2"
-            >
-              Wiktionary
-            </a>{" "}
-            (CC BY-SA)
-          </p>
+          <WiktionaryCredit word={card.word} className="mt-1" />
         </>
       )}
     </div>

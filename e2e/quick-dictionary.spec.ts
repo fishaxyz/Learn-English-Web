@@ -68,7 +68,12 @@ test("a published lesson's words get Quick dictionary cards, and editors can cor
   await expect(card.getByText(/^past (participle|tense) of/)).toContainText("disrupt");
   await expect(card.getByText("UK", { exact: true })).toBeVisible();
   await expect(card.getByText("US", { exact: true })).toBeVisible();
-  await expect(card.getByRole("link", { name: "Wiktionary" })).toBeVisible();
+  // The licence's credit: the word's entry, CC BY-SA 4.0, and the credits page.
+  await expect(card.getByRole("link", { name: "“disrupt”" })).toHaveAttribute(
+    "href",
+    "https://en.wiktionary.org/wiki/disrupt"
+  );
+  await expect(card.getByRole("link", { name: "CC BY-SA 4.0" })).toBeVisible();
   // The word's sentence stays one tap away: this lesson has a voice-over (no translations, so no Translate button).
   await expect(card.getByRole("button", { name: "▶ Play sentence" })).toBeVisible();
   await expect(card.getByRole("button", { name: "🌐 Translate sentence" })).toHaveCount(0);

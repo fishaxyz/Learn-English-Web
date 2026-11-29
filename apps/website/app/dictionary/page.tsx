@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { DictionaryResults } from "../../components/dictionary-results";
+import { WiktionaryCredit } from "../../components/wiktionary-credit";
 import { ApiError, visitorQuery } from "../../lib/api";
 
 export const metadata: Metadata = {
@@ -120,13 +121,12 @@ export default async function DictionaryPage({
         <p className="font-sans text-muted">Type a word, or choose a letter.</p>
       )}
 
-      <p className="font-sans text-xs text-muted">
-        Meanings, pronunciations and translations:{" "}
-        <a href="https://en.wiktionary.org/" target="_blank" rel="noopener noreferrer" className="underline">
-          Wiktionary
-        </a>{" "}
-        (CC BY-SA). Some translations are machine translations.
-      </p>
+      <div className="flex flex-col gap-1 font-sans">
+        <WiktionaryCredit className="text-xs" />
+        <p className="text-xs text-muted">
+          Translations marked “machine translation” were drafted by our own AI; sounds are ours.
+        </p>
+      </div>
     </div>
   );
 }

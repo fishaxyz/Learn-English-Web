@@ -36,3 +36,20 @@ test("a learner looks words up in the Dictionary", async ({ page }) => {
   await page.goto(`${WEBSITE}/dictionary?q=zzqqxx`);
   await expect(page.getByText("No words start with “zzqqxx”.")).toBeVisible();
 });
+
+// Wiktionary's licence (CC BY-SA 4.0): each word links its entry, the page names the licence, the footer the credits.
+test("the Dictionary credits Wiktionary as its licence asks", async ({ page }) => {
+  await page.goto(`${WEBSITE}/dictionary?q=disrupt`);
+  const first = page.getByRole("article").first();
+  await expect(first.getByRole("link", { name: "Wiktionary entry" })).toHaveAttribute(
+    "href",
+    "https://en.wiktionary.org/wiki/disrupt"
+  );
+  await expect(page.getByRole("link", { name: "CC BY-SA 4.0" })).toHaveAttribute(
+    "href",
+    "https://creativecommons.org/licenses/by-sa/4.0/"
+  );
+  await page.getByRole("contentinfo").getByRole("link", { name: "Credits & licences" }).click();
+  await expect(page.getByRole("heading", { name: "Credits & licences", level: 1 })).toBeVisible();
+  await expect(page.getByText("Copyright (c) 2016 dohliam")).toBeVisible();
+});

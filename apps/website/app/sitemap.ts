@@ -28,6 +28,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   return [
     { url: url("/"), changeFrequency: "daily" },
     { url: url("/reading"), changeFrequency: "daily" },
+    { url: url("/dictionary"), changeFrequency: "weekly" },
+    { url: url("/credits"), changeFrequency: "monthly" },
     ...LEVELS.map((l) => ({ url: url(`/levels/${l.toLowerCase()}`) })),
     ...topics.map((t) => ({ url: url(`/topics/${t.slug}`) })),
     ...lessons.map((l) => ({ url: url(`/reading/${l.slug}`), lastModified: l.publishedAt })),

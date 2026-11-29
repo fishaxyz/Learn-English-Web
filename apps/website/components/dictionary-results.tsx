@@ -4,6 +4,7 @@ import type { DictionarySearchQuery } from "@english/graphql";
 import Link from "next/link";
 import { languageName } from "../lib/languages";
 import { TRANSLATION_LANGUAGES, useReadingPrefs } from "../lib/reading-prefs";
+import { entryUrl } from "./wiktionary-credit";
 
 type Word = DictionarySearchQuery["dictionarySearch"][number];
 const POS: Record<string, string> = {
@@ -63,10 +64,21 @@ export function DictionaryResults({ words }: { words: Word[] }) {
                 aria-labelledby={`w-${w.word}-${w.pos}`}
                 className="flex flex-col gap-1.5 rounded-2xl border border-line bg-surface p-5"
               >
-                <h2 id={`w-${w.word}-${w.pos}`} className="text-lg">
-                  <span className="font-semibold">{w.word}</span>{" "}
-                  <span className="text-sm text-muted">({POS[w.pos] ?? w.pos})</span>
-                </h2>
+                <div className="flex items-baseline gap-2">
+                  <h2 id={`w-${w.word}-${w.pos}`} className="flex-1 text-lg">
+                    <span className="font-semibold">{w.word}</span>{" "}
+                    <span className="text-sm text-muted">({POS[w.pos] ?? w.pos})</span>
+                  </h2>
+                  {/* Each word's source (CC BY-SA 4.0 attribution; the page's credit names the licence). */}
+                  <a
+                    href={entryUrl(w.word)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs text-muted underline underline-offset-2 hover:text-accent"
+                  >
+                    Wiktionary entry
+                  </a>
+                </div>
                 {w.ipaUk || w.ipaUs ? (
                   <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
                     {(

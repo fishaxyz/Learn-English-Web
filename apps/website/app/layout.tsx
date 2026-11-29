@@ -66,9 +66,12 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           {children}
         </main>
         <footer className="border-t border-line">
-          <p className="mx-auto max-w-5xl px-4 py-8 text-sm text-muted">
-            Levels follow the CEFR scale and are our editors&apos; estimate of each lesson&apos;s difficulty.
-          </p>
+          <div className="mx-auto flex max-w-5xl flex-wrap items-baseline justify-between gap-x-6 gap-y-2 px-4 py-8 text-sm text-muted">
+            <p>Levels follow the CEFR scale and are our editors&apos; estimate of each lesson&apos;s difficulty.</p>
+            <Link href="/credits" className="underline underline-offset-2 hover:text-accent">
+              Credits &amp; licences
+            </Link>
+          </div>
         </footer>
       </body>
     </html>
