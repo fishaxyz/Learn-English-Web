@@ -289,6 +289,8 @@ export type DraftAnalysis = {
 
 export type DraftTranslations = {
   __typename?: 'DraftTranslations';
+  /** True while this language's word links are being drafted. */
+  linking: Scalars['Boolean']['output'];
   /** vi, fr or de. */
   locale: Scalars['String']['output'];
   sentences: Array<TranslationSentence>;
@@ -777,6 +779,8 @@ export type Mutation = {
   failJob: Scalars['Boolean']['output'];
   /** Grades answers on the server. Nothing is stored: practice is anonymous in the MVP. */
   gradePractice: PracticeResult;
+  /** Editors: draft word links for a language's translations without any (redo: all of them). In the background. */
+  linkTranslations: Scalars['Boolean']['output'];
   manageLexicalSense: EditorialSense;
   publishLexicalSense: EditorialSense;
   /** Admins and owners: publish a draft straight away, without the review queue. Recorded in the audit log. */
@@ -924,6 +928,13 @@ export type MutationFailJobArgs = {
 
 export type MutationGradePracticeArgs = {
   input: GradePracticeInput;
+};
+
+
+export type MutationLinkTranslationsArgs = {
+  locale: Scalars['String']['input'];
+  localizationId: Scalars['ID']['input'];
+  redo?: InputMaybe<Scalars['Boolean']['input']>;
 };
 
 
@@ -1127,6 +1138,8 @@ export type PublicTranslation = {
   __typename?: 'PublicTranslation';
   blockId: Scalars['String']['output'];
   end: Scalars['Int']['output'];
+  /** Which words of the sentence each piece of the translation means: hovering one lights up the other. */
+  links: Array<TranslationLink>;
   locale: Scalars['String']['output'];
   start: Scalars['Int']['output'];
   text: Scalars['String']['output'];
@@ -1522,6 +1535,8 @@ export type SentenceRole =
 export type SentenceTranslation = {
   __typename?: 'SentenceTranslation';
   id: Scalars['ID']['output'];
+  /** Its word links (ADR 0020): drafted by the local language model. */
+  links: Array<TranslationLink>;
   status: TranslationStatus;
   text: Scalars['String']['output'];
 };
@@ -1635,6 +1650,15 @@ export type TranslationApproval = {
 export type TranslationInput = {
   locale: Scalars['String']['input'];
   text: Scalars['String']['input'];
+};
+
+/** A word or phrase of the English sentence (code points from its start) and the piece of the translation that means it. */
+export type TranslationLink = {
+  __typename?: 'TranslationLink';
+  sourceEnd: Scalars['Int']['output'];
+  sourceStart: Scalars['Int']['output'];
+  targetEnd: Scalars['Int']['output'];
+  targetStart: Scalars['Int']['output'];
 };
 
 /** One sentence of a draft's script (code-point offsets into its block), with its translation if it has one. */
@@ -2031,6 +2055,7 @@ export type ResolversTypes = {
   Translation: ResolverTypeWrapper<Translation>;
   TranslationApproval: TranslationApproval;
   TranslationInput: TranslationInput;
+  TranslationLink: ResolverTypeWrapper<TranslationLink>;
   TranslationSentence: ResolverTypeWrapper<TranslationSentence>;
   TranslationStatus: TranslationStatus;
   TrueFalseNotGivenQuestion: ResolverTypeWrapper<QuestionModel>;
@@ -2163,6 +2188,7 @@ export type ResolversParentTypes = {
   Translation: Translation;
   TranslationApproval: TranslationApproval;
   TranslationInput: TranslationInput;
+  TranslationLink: TranslationLink;
   TranslationSentence: TranslationSentence;
   TrueFalseNotGivenQuestion: QuestionModel;
   UpdateDraftInput: UpdateDraftInput;
@@ -2328,6 +2354,7 @@ export type DraftAnalysisResolvers<ContextType = GraphQLContext, ParentType exte
 };
 
 export type DraftTranslationsResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['DraftTranslations'] = ResolversParentTypes['DraftTranslations']> = {
+  linking?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   locale?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   sentences?: Resolver<Array<ResolversTypes['TranslationSentence']>, ParentType, ContextType>;
   state?: Resolver<ResolversTypes['VocabularySuggestionsState'], ParentType, ContextType>;
@@ -2628,6 +2655,7 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   draftAnalysis?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDraftAnalysisArgs, 'localizationId' | 'redoDrafts'>>;
   failJob?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationFailJobArgs, 'claimToken' | 'error' | 'jobId' | 'retryable'>>;
   gradePractice?: Resolver<ResolversTypes['PracticeResult'], ParentType, ContextType, RequireFields<MutationGradePracticeArgs, 'input'>>;
+  linkTranslations?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationLinkTranslationsArgs, 'locale' | 'localizationId' | 'redo'>>;
   manageLexicalSense?: Resolver<ResolversTypes['EditorialSense'], ParentType, ContextType, RequireFields<MutationManageLexicalSenseArgs, 'input'>>;
   publishLexicalSense?: Resolver<ResolversTypes['EditorialSense'], ParentType, ContextType, RequireFields<MutationPublishLexicalSenseArgs, 'lockVersion' | 'senseId'>>;
   publishNow?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationPublishNowArgs, 'localizationId' | 'lockVersion'>>;
@@ -2697,6 +2725,7 @@ export type PublicSentenceAnalysisResolvers<ContextType = GraphQLContext, Parent
 export type PublicTranslationResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['PublicTranslation'] = ResolversParentTypes['PublicTranslation']> = {
   blockId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   end?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  links?: Resolver<Array<ResolversTypes['TranslationLink']>, ParentType, ContextType>;
   locale?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   start?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   text?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
@@ -2861,6 +2890,7 @@ export type SentencePartResolvers<ContextType = GraphQLContext, ParentType exten
 
 export type SentenceTranslationResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['SentenceTranslation'] = ResolversParentTypes['SentenceTranslation']> = {
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  links?: Resolver<Array<ResolversTypes['TranslationLink']>, ParentType, ContextType>;
   status?: Resolver<ResolversTypes['TranslationStatus'], ParentType, ContextType>;
   text?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 };
@@ -2936,6 +2966,13 @@ export type TrackSpeakerResolvers<ContextType = GraphQLContext, ParentType exten
 export type TranslationResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['Translation'] = ResolversParentTypes['Translation']> = {
   locale?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   text?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+};
+
+export type TranslationLinkResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['TranslationLink'] = ResolversParentTypes['TranslationLink']> = {
+  sourceEnd?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  sourceStart?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  targetEnd?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  targetStart?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 };
 
 export type TranslationSentenceResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['TranslationSentence'] = ResolversParentTypes['TranslationSentence']> = {
@@ -3109,6 +3146,7 @@ export type Resolvers<ContextType = GraphQLContext> = {
   Topic?: TopicResolvers<ContextType>;
   TrackSpeaker?: TrackSpeakerResolvers<ContextType>;
   Translation?: TranslationResolvers<ContextType>;
+  TranslationLink?: TranslationLinkResolvers<ContextType>;
   TranslationSentence?: TranslationSentenceResolvers<ContextType>;
   TrueFalseNotGivenQuestion?: TrueFalseNotGivenQuestionResolvers<ContextType>;
   Viewer?: ViewerResolvers<ContextType>;

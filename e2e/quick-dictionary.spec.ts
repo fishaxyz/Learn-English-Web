@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { clickText, DASHBOARD, EDITOR, makeTestVoiceover, saveAndEdit, signIn, WEBSITE } from "./helpers";
+import { DASHBOARD, EDITOR, makeTestVoiceover, saveAndEdit, signIn, WEBSITE } from "./helpers";
 
 const API = process.env.API_URL ?? "http://localhost:4400";
 const fixture = (name: string) => ({
@@ -25,7 +25,7 @@ async function wordCount(slug: string) {
 }
 
 // The Quick dictionary (ADR 0014): publishing a lesson adds its words (the test stack's worker drafts stand-in
-// Vietnamese and silent voices); learners tap a word for its card; editors check words in the admin page.
+// Vietnamese and silent voices); editors check words in the admin page. The card on the article is off for now.
 test("a published lesson's words get Quick dictionary cards, and editors can correct them", async ({ page }) => {
   test.setTimeout(240_000);
   const slug = `quick-${Date.now().toString(36)}`;
@@ -57,50 +57,13 @@ test("a published lesson's words get Quick dictionary cards, and editors can cor
   // The worker finds the lesson's words; the page is refreshed once they're saved.
   await expect.poll(() => wordCount(slug), { timeout: 60_000 }).toBeGreaterThan(200);
 
-  // A learner taps "disrupted": its card.
+  // The card is off on the article for now (the owner's choice): a tap on a word opens nothing, and the Dictionary
+  // page and the editors' tools below still use the words.
   await page.goto(`${WEBSITE}/reading/${slug}`);
-  await expect(page.getByText("Tap a word for its meaning.")).toBeVisible();
-  const word = page.locator("#panel-article strong", { hasText: "disrupted" });
-  await word.click();
-  const card = page.getByRole("dialog", { name: "disrupted: Quick dictionary" });
-  await expect(card).toBeVisible();
-  await expect(card.getByText("(v)")).toBeVisible();
-  await expect(card.getByText(/^past (participle|tense) of/)).toContainText("disrupt");
-  await expect(card.getByText("UK", { exact: true })).toBeVisible();
-  await expect(card.getByText("US", { exact: true })).toBeVisible();
-  // The licence's credit: the word's entry, CC BY-SA 4.0, and the credits page.
-  await expect(card.getByRole("link", { name: "“disrupt”" })).toHaveAttribute(
-    "href",
-    "https://en.wiktionary.org/wiki/disrupt"
-  );
-  await expect(card.getByRole("link", { name: "CC BY-SA 4.0" })).toBeVisible();
-  // The word's sentence stays one tap away: this lesson has a voice-over (no translations, so no Translate button).
-  await expect(card.getByRole("button", { name: "▶ Play sentence" })).toBeVisible();
-  await expect(card.getByRole("button", { name: "🌐 Translate sentence" })).toHaveCount(0);
-  await page.keyboard.press("Escape");
-  await expect(card).toBeHidden();
-
-  // A phrase is one card (ADR 0018): "carried out" opens "carry out", from either of its words.
-  for (const part of ["carried", "out"]) {
-    await clickText(page, "carried out over short periods", part);
-    const phrase = page.getByRole("dialog", { name: "carried out: Quick dictionary" });
-    await expect(phrase).toBeVisible();
-    await expect(phrase.getByText("(phrasal v)")).toBeVisible();
-    await expect(phrase.getByText(/^past (participle|tense) of carry out$/)).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(phrase).toBeHidden();
-  }
-  // "switched off": its device meaning, not the idiom "to lose interest".
-  await clickText(page, "switched off after midnight", "off");
-  const off = page.getByRole("dialog", { name: "switched off: Quick dictionary" });
-  await expect(off.getByText(/^To stop or disable a device/)).toBeVisible();
-  await page.keyboard.press("Escape");
-
-  // The switch turns it off: a tap on the word no longer opens a card.
-  await page.getByRole("switch", { name: "Quick dictionary (tap a word)" }).first().click();
-  await word.click();
-  await expect(page.getByRole("dialog", { name: /Quick dictionary/ })).toBeHidden();
-  await page.getByRole("switch", { name: "Quick dictionary (tap a word)" }).first().click();
+  await expect(page.getByText("Tap a word for its meaning.")).toHaveCount(0);
+  await page.locator("#panel-article strong", { hasText: "disrupted" }).click();
+  await expect(page.getByRole("dialog", { name: /Quick dictionary/ })).toHaveCount(0);
+  await expect(page.getByRole("switch", { name: /Quick dictionary/ })).toHaveCount(0);
 
   // Editors find the word and give it their own Vietnamese.
   await page.goto(`${DASHBOARD}/dictionary`);

@@ -7,10 +7,20 @@ enum TranslationStatus {
   APPROVED
 }
 
+"A word or phrase of the English sentence (code points from its start) and the piece of the translation that means it."
+type TranslationLink {
+  sourceStart: Int!
+  sourceEnd: Int!
+  targetStart: Int!
+  targetEnd: Int!
+}
+
 type SentenceTranslation {
   id: ID!
   text: String!
   status: TranslationStatus!
+  "Its word links (ADR 0020): drafted by the local language model."
+  links: [TranslationLink!]!
 }
 
 "One sentence of a draft's script (code-point offsets into its block), with its translation if it has one."
@@ -29,6 +39,8 @@ type DraftTranslations {
   state: VocabularySuggestionsState!
   "False when the language model wasn't reachable (nothing can be translated without it)."
   usedLanguageModel: Boolean
+  "True while this language's word links are being drafted."
+  linking: Boolean!
   sentences: [TranslationSentence!]!
 }
 
@@ -50,6 +62,8 @@ type PublicTranslation {
   start: Int!
   end: Int!
   text: String!
+  "Which words of the sentence each piece of the translation means: hovering one lights up the other."
+  links: [TranslationLink!]!
 }
 
 extend type ReadingResource {
@@ -62,4 +76,6 @@ extend type Mutation {
   translateDraft(localizationId: ID!, locale: String!, redoDrafts: Boolean = false): Boolean!
   "Editors: approve translations, with their edits. Returns how many were approved."
   approveTranslations(localizationId: ID!, items: [TranslationApproval!]!): Int!
+  "Editors: draft word links for a language's translations without any (redo: all of them). In the background."
+  linkTranslations(localizationId: ID!, locale: String!, redo: Boolean = false): Boolean!
 }

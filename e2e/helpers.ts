@@ -112,6 +112,18 @@ export async function saveAndEdit(page: Page, title: string) {
 
 /** Clicks the middle of `word` inside the article's text `context` (a word in running text has no element). */
 export async function clickText(page: Page, context: string, word: string) {
+  const box = await textBox(page, context, word);
+  await page.mouse.click(box.x, box.y);
+}
+
+/** Moves the mouse onto `word` inside the text `context` (the first place it's found in the article). */
+export async function hoverText(page: Page, context: string, word: string) {
+  const box = await textBox(page, context, word);
+  await page.mouse.move(box.x, box.y);
+}
+
+/** The middle of `word` inside the article's text `context`, scrolled into view first. */
+async function textBox(page: Page, context: string, word: string) {
   const measure = (scroll: boolean) =>
     page.evaluate(
       ({ context, word, scroll }) => {
@@ -137,5 +149,5 @@ export async function clickText(page: Page, context: string, word: string) {
   await page.waitForTimeout(300);
   const box = await measure(false);
   if (!box) throw new Error(`"${context}" isn't in the article`);
-  await page.mouse.click(box.x, box.y);
+  return box;
 }

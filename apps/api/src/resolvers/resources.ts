@@ -221,6 +221,10 @@ export const resourceResolvers: Resolvers = {
       const userId = await onLocalization(ctx, localizationId, "content.write");
       return translations.approveTranslations(ctx.db, userId, localizationId, items);
     },
+    linkTranslations: async (_, { localizationId, locale, redo }, ctx) => {
+      const userId = await onLocalization(ctx, localizationId, "content.write");
+      return translations.linkTranslations(ctx.db, userId, localizationId, locale, redo ?? false);
+    },
     draftAnalysis: async (_, { localizationId, redoDrafts }, ctx) => {
       const userId = await onLocalization(ctx, localizationId, "content.write");
       return analysis.draftAnalysis(ctx.db, userId, localizationId, redoDrafts ?? false);

@@ -1,15 +1,5 @@
 import { expect, test } from "@playwright/test";
-import {
-  addQuestion,
-  clickText,
-  DASHBOARD,
-  EDITOR,
-  linkWord,
-  makeTestVoiceover,
-  saveAndEdit,
-  signIn,
-  WEBSITE,
-} from "./helpers";
+import { addQuestion, DASHBOARD, EDITOR, linkWord, makeTestVoiceover, saveAndEdit, signIn, WEBSITE } from "./helpers";
 
 const API = process.env.API_URL ?? "http://localhost:4400";
 
@@ -98,12 +88,6 @@ test("an editor approves a lesson's analysis, and learners see it in Analysis Mo
     return ["s", "v", "o", "c"].map((r) => [...(h?.get(`analysis-${r}`) ?? [])].map((range) => range.toString()));
   });
   expect(coloured).toEqual([["Her commute", "She", "it"], ["is", "reads", "is"], ["books"], ["long", "quiet"]]);
-
-  // A word's card says which part it is.
-  await clickText(page, "books", "books"); // the part letters split the sentence: the word alone
-  const card = page.getByRole("dialog", { name: "books: Quick dictionary" });
-  await expect(card.getByText("Object", { exact: true })).toBeVisible();
-  await page.keyboard.press("Escape");
 
   // The Download tab has the passage in Analysis Mode, as PDF and Word (ADR 0019).
   await page.getByRole("tab", { name: /^Download/ }).click();

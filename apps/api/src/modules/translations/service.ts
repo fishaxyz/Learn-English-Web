@@ -21,12 +21,17 @@ const { sentenceTranslations: rows } = schema;
  * moved), changed or new sentences are translated again in every language the lesson has, as drafts to check.
  */
 export const TRANSLATE_JOB = "translations.translate";
+/** Links each translation's words and phrases to the English ones they translate (ADR 0020). */
+export const ALIGN_JOB = "translations.align";
 export const TRANSLATION_LOCALES = ["vi", "fr", "de"] as const;
 export type TranslationLocale = (typeof TRANSLATION_LOCALES)[number];
 const MAX_TEXT = 4000;
 
 const prefix = (revisionId: string, locale?: string) => `translate:${revisionId}:${locale ? `${locale}:` : ""}`;
 const jobKey = (revisionId: string, locale: string, hash: string) => `${prefix(revisionId, locale)}${hash}`;
+const alignPrefix = (revisionId: string, locale: string) => `align:${revisionId}:${locale}:`;
+type Link = schema.TranslationLink;
+const length = (s: string) => [...s].length;
 
 function checkLocale(locale: string): asserts locale is TranslationLocale {
   if (!(TRANSLATION_LOCALES as readonly string[]).includes(locale)) {
@@ -167,13 +172,14 @@ export async function translationsFor(db: Database, revision: RevisionModel, loc
     const t = byPlace.get(at(s));
     return {
       ...s,
-      translation: t && t.sourceText === s.source ? { id: t.id, text: t.text, status: t.status } : null,
+      translation: t && t.sourceText === s.source ? { id: t.id, text: t.text, status: t.status, links: t.links } : null,
     };
   });
   return {
     locale,
     state,
     usedLanguageModel: ((job?.resultJson ?? {}) as { ai?: boolean }).ai ?? null,
+    linking: await isLooking(db, revision.siteId, alignPrefix(revision.id, locale)),
     sentences,
   };
 }
@@ -181,7 +187,14 @@ export async function translationsFor(db: Database, revision: RevisionModel, loc
 /** What learners see: the approved translations of a published revision. */
 export async function approvedTranslations(db: Database, revisionId: string) {
   return db
-    .select({ locale: rows.locale, blockId: rows.blockId, start: rows.start, end: rows.end, text: rows.text })
+    .select({
+      locale: rows.locale,
+      blockId: rows.blockId,
+      start: rows.start,
+      end: rows.end,
+      text: rows.text,
+      links: rows.links,
+    })
     .from(rows)
     .where(and(eq(rows.revisionId, revisionId), eq(rows.status, "APPROVED")));
 }
@@ -233,6 +246,8 @@ export async function completeTranslateJob(tx: Tx, job: JobRow, raw: unknown) {
   // A sentence that already has a translation (an editor's, or approved) keeps it.
   if (values.length) await tx.insert(rows).values(values).onConflictDoNothing();
   await markSucceeded(tx, job, { translated: values.length, ai: parsed.data.ai });
+  // New translations get their word links drafted next (ADR 0020).
+  if (values.length && parsed.data.ai) await queueAlignment(tx, revision, payload.locale, job.createdBy, false);
   return true;
 }
 
@@ -288,7 +303,7 @@ export async function approveTranslations(
   return db.transaction(async (tx) => {
     const draft = await editableDraft(tx, localizationId);
     const found = await tx
-      .select({ id: rows.id })
+      .select({ id: rows.id, text: rows.text, links: rows.links })
       .from(rows)
       .where(
         and(
@@ -301,10 +316,14 @@ export async function approveTranslations(
       );
     if (found.length !== clean.length) throw notFound("Translation");
     const now = new Date();
+    const before = new Map(found.map((f) => [f.id, f]));
     for (const item of clean) {
+      const old = before.get(item.id);
+      // An edited translation keeps the links whose words are still in it (found again, wherever they moved).
+      const links = old && old.text !== item.text ? relocate(old.text, item.text, old.links) : (old?.links ?? []);
       await tx
         .update(rows)
-        .set({ text: item.text, status: "APPROVED", decidedBy: actorUserId, decidedAt: now })
+        .set({ text: item.text, links, status: "APPROVED", decidedBy: actorUserId, decidedAt: now })
         .where(eq(rows.id, item.id));
     }
     await audit(tx, {
@@ -316,5 +335,137 @@ export async function approveTranslations(
       data: { translations: clean.map((i) => i.id) },
     });
     return clean.length;
+  });
+}
+
+// --- Word links (ADR 0020): which piece of a translation means which words of its English sentence.
+
+/** The links still true after an edit: each link's translated words found again in the new text. */
+export function relocate(oldText: string, newText: string, links: Link[]): Link[] {
+  const oldChars = [...oldText];
+  const newChars = [...newText];
+  const taken: [number, number][] = [];
+  return links.flatMap((link) => {
+    const piece = oldChars.slice(link.targetStart, link.targetEnd);
+    for (let at = 0; at + piece.length <= newChars.length; at++) {
+      if (piece.some((c, i) => newChars[at + i] !== c)) continue;
+      const end = at + piece.length;
+      if (taken.some(([a, b]) => at < b && a < end)) continue;
+      taken.push([at, end]);
+      return [{ ...link, targetStart: at, targetEnd: end }];
+    }
+    return [];
+  });
+}
+
+/** Asks the worker to link the translations of one language (those without links, or all of them: `redo`). */
+async function queueAlignment(
+  tx: Tx,
+  revision: Pick<RevisionModel, "id" | "siteId">,
+  locale: TranslationLocale,
+  actorUserId: string | null,
+  redo: boolean
+) {
+  const have = await tx
+    .select({ id: rows.id, sourceText: rows.sourceText, text: rows.text, links: rows.links })
+    .from(rows)
+    .where(and(eq(rows.revisionId, revision.id), eq(rows.locale, locale)));
+  const items = have
+    .filter((r) => redo || !r.links.length)
+    .map((r) => ({ id: r.id, source: r.sourceText, text: r.text }));
+  if (!items.length) return null;
+  return enqueue(tx, {
+    siteId: revision.siteId,
+    type: ALIGN_JOB,
+    idempotencyKey: `${alignPrefix(revision.id, locale)}${Date.now()}`,
+    createdBy: actorUserId,
+    maxAttempts: 2,
+    payload: { revisionId: revision.id, locale, items },
+  });
+}
+
+const alignResult = z.strictObject({
+  ai: z.boolean(),
+  items: z
+    .array(
+      z.strictObject({
+        id: z.string().uuid(),
+        pairs: z
+          .array(
+            z.strictObject({
+              sourceStart: z.number().int().min(0),
+              sourceEnd: z.number().int().min(1),
+              targetStart: z.number().int().min(0),
+              targetEnd: z.number().int().min(1),
+            })
+          )
+          .max(60),
+      })
+    )
+    .max(2000),
+});
+
+/** The worker's links: kept for translations that still read as they did, each link inside both sentences. */
+export async function completeAlignJob(tx: Tx, job: JobRow, raw: unknown) {
+  const parsed = alignResult.safeParse(raw);
+  if (!parsed.success) throw invalid("The job's result isn't valid");
+  const payload = job.payloadJson as {
+    revisionId: string;
+    locale: TranslationLocale;
+    items: { id: string; source: string; text: string }[];
+  };
+  // Only a draft changes: a published version never does (if it was published meanwhile, these links are dropped).
+  const [revision] = await tx
+    .select({ status: schema.resourceRevisions.status })
+    .from(schema.resourceRevisions)
+    .where(eq(schema.resourceRevisions.id, payload.revisionId));
+  if (revision?.status !== "DRAFT") {
+    await markSucceeded(tx, job, { stale: true, ai: parsed.data.ai });
+    return true;
+  }
+  const asked = new Map(payload.items.map((i) => [i.id, i]));
+  const ids = parsed.data.items.map((i) => i.id).filter((id) => asked.has(id));
+  const current = ids.length
+    ? await tx
+        .select()
+        .from(rows)
+        .where(and(eq(rows.revisionId, payload.revisionId), eq(rows.locale, payload.locale), inArray(rows.id, ids)))
+    : [];
+  const byId = new Map(current.map((r) => [r.id, r]));
+  let linked = 0;
+  for (const item of parsed.data.items) {
+    const row = byId.get(item.id);
+    const question = asked.get(item.id);
+    // The editor may have changed the translation (or the script) meanwhile: then these links don't fit it.
+    if (!row || !question || row.text !== question.text || row.sourceText !== question.source) continue;
+    const s = length(row.sourceText);
+    const t = length(row.text);
+    const links = item.pairs
+      .filter((p) => p.sourceEnd > p.sourceStart && p.sourceEnd <= s && p.targetEnd > p.targetStart && p.targetEnd <= t)
+      .sort((a, b) => a.sourceStart - b.sourceStart);
+    await tx.update(rows).set({ links }).where(eq(rows.id, row.id));
+    linked++;
+  }
+  await markSucceeded(tx, job, { linked, ai: parsed.data.ai });
+  return true;
+}
+
+/** "Link words" (or again): drafts links for this language's translations without any (`redo`: all of them). */
+export async function linkTranslations(
+  db: Database,
+  actorUserId: string | null,
+  localizationId: string,
+  locale: string,
+  redo: boolean
+) {
+  checkLocale(locale);
+  return db.transaction(async (tx) => {
+    const draft = await editableDraft(tx, localizationId);
+    if (await isLooking(tx, draft.siteId, alignPrefix(draft.id, locale))) {
+      throw conflict("The words are already being linked");
+    }
+    const job = await queueAlignment(tx, draft, locale, actorUserId, redo);
+    if (!job) throw conflict("Every translation already has its links");
+    return true;
   });
 }

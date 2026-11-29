@@ -1,0 +1,1 @@
+ALTER TABLE "sentence_translations" ADD COLUMN "links" jsonb DEFAULT '[]'::jsonb NOT NULL;

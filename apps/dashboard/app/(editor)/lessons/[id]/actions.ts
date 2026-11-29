@@ -11,6 +11,7 @@ import {
   ApproveVocabularySuggestionsDocument,
   ApproveQuestionSuggestionsDocument,
   ApproveTranslationsDocument,
+  LinkTranslationsDocument,
   ApproveAnalysesDocument,
   DraftAnalysisDocument,
   DraftAnalysisJobDocument,
@@ -311,6 +312,20 @@ export async function approveTranslations(
   try {
     const r = await editorMutation(ApproveTranslationsDocument, { localizationId, items });
     return { ok: true, count: r.approveTranslations };
+  } catch (error) {
+    return { ok: false, message: explain(error) };
+  }
+}
+
+/** Word links (ADR 0020): drafts links for a language's translations (`redo`: all of them again). */
+export async function linkTranslations(
+  localizationId: string,
+  locale: string,
+  redo: boolean
+): Promise<{ ok: boolean; message?: string }> {
+  try {
+    await editorMutation(LinkTranslationsDocument, { localizationId, locale, redo });
+    return { ok: true };
   } catch (error) {
     return { ok: false, message: explain(error) };
   }
