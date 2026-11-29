@@ -2,6 +2,7 @@ import { ReadingLessonDocument } from "@english/graphql";
 import { titleCase } from "@english/config/title-case";
 import { ExerciseRenderer, LessonLayout, minutes } from "@english/ui";
 import { ReadingExperience } from "../../../components/reading-experience";
+import { VoiceTags } from "../../../components/voice-tags";
 import { ReadingSettings } from "../../../components/reading-settings";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -86,6 +87,10 @@ export default async function ReadingLessonPage({
           <>
             <span>{minutes(lesson.estimatedReadingSeconds)}</span>
             <span>{lesson.wordCount} words</span>
+            {/* Who reads the lesson aloud ("Man · UK"), beside how long it is. */}
+            {tracks.map((t) => (
+              <VoiceTags key={t.id} label={t.label} />
+            ))}
             {lesson.topics.map((t) => (
               <Link key={t.slug} href={`/topics/${t.slug}`} className="hover:text-accent hover:underline">
                 {t.name}

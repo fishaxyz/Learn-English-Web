@@ -305,6 +305,7 @@ export const AudioPlayer = forwardRef<
           >
             {repeat && repeatSentence ? "Repeat sentence" : "Repeat"}
           </button>
+          {/* One voice is named under the lesson's title; with several, the learner picks one here. */}
           {tracks.length > 1 ? (
             <div role="group" aria-label="Voice" className="flex flex-wrap gap-1">
               {tracks.map((t, i) => (
@@ -323,11 +324,7 @@ export const AudioPlayer = forwardRef<
                 </button>
               ))}
             </div>
-          ) : (
-            <span className="pl-2">
-              <VoiceTags label={track.label} />
-            </span>
-          )}
+          ) : null}
         </div>
       </div>
       {track.wordTimings.length ? null : (
