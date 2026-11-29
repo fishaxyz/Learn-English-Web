@@ -193,8 +193,10 @@ export function ReadingExperience({
       : null;
     const block = blockById(container, at.blockId);
     if (!word || !range || !rect || !block) return null;
-    const surface = [...blockText(block)].slice(word.start, word.end).join("");
-    return { word, surface, rect, range };
+    const whole = blockText(block);
+    const surface = [...whole].slice(word.start, word.end).join("");
+    const span = sentenceAt(whole, word.start);
+    return { word, surface, rect, range, sentence: span ? { ...span, blockText: whole } : null };
   }
 
   function markWord(range: Range | null, key: string | null) {
@@ -226,6 +228,25 @@ export function ReadingExperience({
   };
   useEffect(() => () => clearTimers(), []);
 
+  /**
+   * The open word's sentence, for its card: its translation (when the lesson has translations in this language) and
+   * a way to play it (with a voice-over). A tap on a word opens its card, so these keep the sentence one tap away.
+   */
+  /** The translation of the open word's sentence; undefined when the lesson has none in this language. */
+  function sentenceTranslationOf(open: OpenWord) {
+    const span = open.sentence;
+    if (!span || !(hasTranslations || previewTranslations)) return undefined;
+    return translationOf(open.word.blockId, span.blockText, span);
+  }
+
+  /** Plays the open word's sentence (from its card). */
+  function playOpenSentence() {
+    const span = openWord?.sentence;
+    if (!openWord || !span) return;
+    const played = player.current?.playSpan(openWord.word.blockId, span.start, span.end);
+    setNotice(played ? null : "This voice can’t play single sentences. Choose another voice above.");
+  }
+
   function onTextPointerMove(e: React.PointerEvent<HTMLDivElement>) {
     if (e.pointerType !== "mouse") return;
     const found = dictionaryOn ? wordUnder(e.clientX, e.clientY) : null;
@@ -238,7 +259,9 @@ export function ReadingExperience({
       window.clearTimeout(timers.current.open);
       timers.current.open = window.setTimeout(() => {
         setOpenWord((now) =>
-          now?.pinned ? now : { word: found.word, surface: found.surface, rect: found.rect, pinned: false }
+          now?.pinned
+            ? now
+            : { word: found.word, surface: found.surface, rect: found.rect, pinned: false, sentence: found.sentence }
         );
       }, HOVER_OPEN_MS);
       return;
@@ -256,7 +279,7 @@ export function ReadingExperience({
     const word = dictionaryOn ? wordUnder(e.clientX, e.clientY) : null;
     if (word) {
       clearTimers();
-      setOpenWord({ word: word.word, surface: word.surface, rect: word.rect, pinned: true });
+      setOpenWord({ word: word.word, surface: word.surface, rect: word.rect, pinned: true, sentence: word.sentence });
       return;
     }
     const tapped = sentenceUnder(e.clientX, e.clientY);
@@ -426,6 +449,8 @@ export function ReadingExperience({
             open={openWord}
             language={prefs.language}
             onClose={closeCard}
+            sentenceTranslation={sentenceTranslationOf(openWord)}
+            onPlaySentence={canHearSentences && openWord.sentence ? playOpenSentence : undefined}
             onPointerEnter={() => window.clearTimeout(timers.current.close)}
             onPointerLeave={() => {
               if (!openWord.pinned) closeHoverSoon();

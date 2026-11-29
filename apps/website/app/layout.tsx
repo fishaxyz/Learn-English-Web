@@ -43,6 +43,11 @@ export default function RootLayout({ children }: { children: ReactNode }) {
                   Reading
                 </Link>
               </li>
+              <li>
+                <Link href="/dictionary" className="hover:text-accent">
+                  Dictionary
+                </Link>
+              </li>
               <li className="flex items-center gap-1" aria-label="Levels">
                 {LEVELS.map((level) => (
                   <Link

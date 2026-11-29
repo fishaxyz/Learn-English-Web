@@ -155,3 +155,24 @@ query DictionaryCard($id: ID!) {
     audioUs
   }
 }
+
+query DictionarySearch($query: String!, $ours: Boolean) {
+  dictionarySearch(query: $query, ours: $ours, first: 40) {
+    word
+    pos
+    ipaUk
+    ipaUs
+    definition
+    translations {
+      language
+      text
+      source
+    }
+    audioUk
+    audioUs
+    lessons {
+      title
+      slug
+    }
+  }
+}

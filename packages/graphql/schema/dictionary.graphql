@@ -102,3 +102,30 @@ extend type Mutation {
   "Editors: add the words and vocabulary items of published lessons that have none yet (voicing them uses credits). Returns how many lessons."
   addDictionaryWordsFromPublished(siteId: ID!): Int!
 }
+
+"A lesson a dictionary word appears in."
+type DictionaryLesson {
+  title: String!
+  slug: String!
+}
+
+"A word of the Dictionary page (ADR 0016): from Wiktionary, with the site's sounds and lessons when it has them."
+type DictionaryWord {
+  word: String!
+  "noun, verb, adj, adv…"
+  pos: String!
+  ipaUk: String
+  ipaUs: String
+  definition: String
+  translations: [DictionaryTranslation!]!
+  "Lasting links to the word said in the site's UK and US voices (words from its lessons, once voiced)."
+  audioUk: String
+  audioUs: String
+  "Published lessons that use the word (up to 3)."
+  lessons: [DictionaryLesson!]!
+}
+
+extend type Query {
+  "The Dictionary page: words starting with `query` (an exact match and its base forms first). `ours`: only words from the site's lessons. Rate-limited."
+  dictionarySearch(query: String!, ours: Boolean = false, first: Int = 30): [DictionaryWord!]!
+}

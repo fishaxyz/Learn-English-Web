@@ -1,0 +1,117 @@
+"use client";
+
+import type { DictionarySearchQuery } from "@english/graphql";
+import Link from "next/link";
+import { languageName } from "../lib/languages";
+import { TRANSLATION_LANGUAGES, useReadingPrefs } from "../lib/reading-prefs";
+
+type Word = DictionarySearchQuery["dictionarySearch"][number];
+const POS: Record<string, string> = {
+  noun: "n",
+  verb: "v",
+  adj: "adj",
+  adv: "adv",
+  prep: "prep",
+  conj: "conj",
+  pron: "pron",
+  det: "det",
+  intj: "interj",
+  num: "num",
+  particle: "particle",
+};
+
+function Sound({ url, label, word }: { url: string | null | undefined; label: string; word: string }) {
+  if (!url) return null;
+  return (
+    <button
+      type="button"
+      aria-label={`Hear “${word}”, ${label}`}
+      onClick={() => void new Audio(url).play().catch(() => {})}
+      className="rounded-full px-1.5 text-base leading-none hover:bg-accent-soft"
+    >
+      🔊
+    </button>
+  );
+}
+
+/** The Dictionary's results, with translations in the learner's chosen language (the reading pages' setting). */
+export function DictionaryResults({ words }: { words: Word[] }) {
+  const [prefs, update] = useReadingPrefs();
+  const language = prefs.language;
+  return (
+    <section aria-label="Words" className="flex flex-col gap-3 font-sans">
+      <label className="flex items-center gap-2 self-end text-sm">
+        Translations in
+        <select
+          value={language}
+          onChange={(e) => update({ language: e.target.value })}
+          className="rounded-xl border border-line bg-surface px-3 py-1.5 text-sm"
+        >
+          {TRANSLATION_LANGUAGES.map((l) => (
+            <option key={l} value={l}>
+              {languageName(l)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <ul className="flex flex-col gap-3">
+        {words.map((w) => {
+          const translation = w.translations.find((t) => t.language === language);
+          return (
+            <li key={`${w.word}|${w.pos}`}>
+              <article
+                aria-labelledby={`w-${w.word}-${w.pos}`}
+                className="flex flex-col gap-1.5 rounded-2xl border border-line bg-surface p-5"
+              >
+                <h2 id={`w-${w.word}-${w.pos}`} className="text-lg">
+                  <span className="font-semibold">{w.word}</span>{" "}
+                  <span className="text-sm text-muted">({POS[w.pos] ?? w.pos})</span>
+                </h2>
+                {w.ipaUk || w.ipaUs ? (
+                  <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                    {(
+                      [
+                        ["UK", w.ipaUk, w.audioUk],
+                        ["US", w.ipaUs, w.audioUs],
+                      ] as const
+                    ).map(([label, ipa, url]) => (
+                      <span key={label} className="flex items-center gap-1">
+                        <span className="text-xs font-semibold text-muted">{label}</span>
+                        <span>{ipa ?? "—"}</span>
+                        <Sound url={url} label={label} word={w.word} />
+                      </span>
+                    ))}
+                  </p>
+                ) : null}
+                {w.definition ? <p>{w.definition}</p> : null}
+                {translation ? (
+                  <p lang={language} className="font-semibold text-accent">
+                    {translation.text}
+                    {translation.source === "AI" ? (
+                      <span className="ml-2 align-middle text-[0.7rem] font-normal text-muted">
+                        machine translation
+                      </span>
+                    ) : null}
+                  </p>
+                ) : null}
+                {w.lessons.length ? (
+                  <p className="text-sm text-muted">
+                    In our lessons:{" "}
+                    {w.lessons.map((l, i) => (
+                      <span key={l.slug}>
+                        {i ? ", " : ""}
+                        <Link href={`/reading/${l.slug}`} className="font-medium text-accent hover:underline">
+                          {l.title}
+                        </Link>
+                      </span>
+                    ))}
+                  </p>
+                ) : null}
+              </article>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}

@@ -574,6 +574,15 @@ export async function itemAudio(
 }
 export type AudioFile = { id: string; key: string };
 
+/** The files of audio assets, by asset id (for their lasting links). */
+export async function assetKeys(db: Db, ids: (string | null)[]) {
+  const wanted = [...new Set(ids.filter((x): x is string => Boolean(x)))];
+  const rows = wanted.length
+    ? await db.select({ id: assets.id, key: assets.objectKey }).from(assets).where(inArray(assets.id, wanted))
+    : [];
+  return new Map(rows.map((r) => [r.id, r.key]));
+}
+
 /** The asset file of an entry's audio, for its lasting link. */
 export async function audioKeys(db: Db, entry: Entry) {
   const ids = [entry.audioUkAssetId, entry.audioUsAssetId].filter((x): x is string => Boolean(x));

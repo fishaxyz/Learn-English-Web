@@ -1,0 +1,38 @@
+import { expect, test } from "@playwright/test";
+import { WEBSITE } from "./helpers";
+
+// The Dictionary page (ADR 0016): any English word from the reference data; words from lessons have sounds and
+// lesson links. Uses the reference data loaded by `pnpm docker:dictionary-import`.
+test("a learner looks words up in the Dictionary", async ({ page }) => {
+  await page.goto(WEBSITE);
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Dictionary" }).click();
+  await expect(page.getByRole("heading", { name: "Look up a word" })).toBeVisible();
+
+  // A typed form: the word itself (Wiktionary has "disrupted" as an adjective), then its base word.
+  await page.getByLabel("Word").fill("disrupted");
+  await page.getByRole("button", { name: "Search" }).click();
+  await expect(page).toHaveURL(/\/dictionary\?q=disrupted/);
+  const headings = page.getByRole("article").getByRole("heading");
+  await expect(headings.nth(0)).toHaveText("disrupted (adj)");
+  await expect(headings.nth(1)).toHaveText("disrupt (v)");
+  const disrupt = page.getByRole("article").nth(1);
+  await expect(disrupt.getByText("UK", { exact: true })).toBeVisible();
+
+  // Browsing by letter, and only the words from our lessons.
+  await page
+    .getByRole("navigation", { name: "Browse by letter" })
+    .getByRole("link", { name: "g", exact: true })
+    .click();
+  await expect(page).toHaveURL(/q=g/);
+  await expect(page.getByRole("article").first()).toBeVisible();
+  await page.getByRole("switch", { name: "Only words from our lessons" }).click();
+  await expect(page).toHaveURL(/q=g&ours=1/);
+  await expect(page.getByRole("switch", { name: "Only words from our lessons" })).toHaveAttribute(
+    "aria-checked",
+    "true"
+  );
+
+  // Nothing found says so.
+  await page.goto(`${WEBSITE}/dictionary?q=zzqqxx`);
+  await expect(page.getByText("No words start with “zzqqxx”.")).toBeVisible();
+});

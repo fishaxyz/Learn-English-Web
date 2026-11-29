@@ -196,6 +196,13 @@ export type DictionaryEntryInput = {
   vietnamese?: InputMaybe<Scalars['String']['input']>;
 };
 
+/** A lesson a dictionary word appears in. */
+export type DictionaryLesson = {
+  __typename?: 'DictionaryLesson';
+  slug: Scalars['String']['output'];
+  title: Scalars['String']['output'];
+};
+
 /** For admins: the Quick dictionary's size, what's waiting, the voices and the ElevenLabs credit check. */
 export type DictionaryOverview = {
   __typename?: 'DictionaryOverview';
@@ -223,6 +230,23 @@ export type DictionaryTranslation = {
   /** WIKTIONARY, AI (shown as a machine translation) or EDITOR. */
   source: Scalars['String']['output'];
   text: Scalars['String']['output'];
+};
+
+/** A word of the Dictionary page (ADR 0016): from Wiktionary, with the site's sounds and lessons when it has them. */
+export type DictionaryWord = {
+  __typename?: 'DictionaryWord';
+  /** Lasting links to the word said in the site's UK and US voices (words from its lessons, once voiced). */
+  audioUk?: Maybe<Scalars['String']['output']>;
+  audioUs?: Maybe<Scalars['String']['output']>;
+  definition?: Maybe<Scalars['String']['output']>;
+  ipaUk?: Maybe<Scalars['String']['output']>;
+  ipaUs?: Maybe<Scalars['String']['output']>;
+  /** Published lessons that use the word (up to 3). */
+  lessons: Array<DictionaryLesson>;
+  /** noun, verb, adj, adv… */
+  pos: Scalars['String']['output'];
+  translations: Array<DictionaryTranslation>;
+  word: Scalars['String']['output'];
 };
 
 export type DraftTranslations = {
@@ -1048,6 +1072,8 @@ export type Query = {
   dictionaryEntry?: Maybe<DictionaryCard>;
   /** Editors: the Quick dictionary at a glance. */
   dictionaryOverview: DictionaryOverview;
+  /** The Dictionary page: words starting with `query` (an exact match and its base forms first). `ours`: only words from the site's lessons. Rate-limited. */
+  dictionarySearch: Array<DictionaryWord>;
   /** Editorial: a resource with its draft and published revisions. Members of its site only. */
   editorialResource?: Maybe<EditorialResource>;
   /** Editors: how many lessons the site has. */
@@ -1094,6 +1120,13 @@ export type QueryDictionaryEntryArgs = {
 
 export type QueryDictionaryOverviewArgs = {
   siteId: Scalars['ID']['input'];
+};
+
+
+export type QueryDictionarySearchArgs = {
+  first?: InputMaybe<Scalars['Int']['input']>;
+  ours?: InputMaybe<Scalars['Boolean']['input']>;
+  query: Scalars['String']['input'];
 };
 
 
@@ -1761,8 +1794,10 @@ export type ResolversTypes = {
   DictionaryCard: ResolverTypeWrapper<DictionaryCard>;
   DictionaryEntry: ResolverTypeWrapper<DictionaryEntry>;
   DictionaryEntryInput: DictionaryEntryInput;
+  DictionaryLesson: ResolverTypeWrapper<DictionaryLesson>;
   DictionaryOverview: ResolverTypeWrapper<DictionaryOverview>;
   DictionaryTranslation: ResolverTypeWrapper<DictionaryTranslation>;
+  DictionaryWord: ResolverTypeWrapper<DictionaryWord>;
   DraftTranslations: ResolverTypeWrapper<DraftTranslations>;
   EditorialLocalization: ResolverTypeWrapper<EditorialLocalizationModel>;
   EditorialResource: ResolverTypeWrapper<EditorialResourceModel>;
@@ -1896,8 +1931,10 @@ export type ResolversParentTypes = {
   DictionaryCard: DictionaryCard;
   DictionaryEntry: DictionaryEntry;
   DictionaryEntryInput: DictionaryEntryInput;
+  DictionaryLesson: DictionaryLesson;
   DictionaryOverview: DictionaryOverview;
   DictionaryTranslation: DictionaryTranslation;
+  DictionaryWord: DictionaryWord;
   DraftTranslations: DraftTranslations;
   EditorialLocalization: EditorialLocalizationModel;
   EditorialResource: EditorialResourceModel;
@@ -2093,6 +2130,11 @@ export type DictionaryEntryResolvers<ContextType = GraphQLContext, ParentType ex
   word?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 };
 
+export type DictionaryLessonResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['DictionaryLesson'] = ResolversParentTypes['DictionaryLesson']> = {
+  slug?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  title?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+};
+
 export type DictionaryOverviewResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['DictionaryOverview'] = ResolversParentTypes['DictionaryOverview']> = {
   charactersLimit?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   charactersUsed?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
@@ -2113,6 +2155,18 @@ export type DictionaryTranslationResolvers<ContextType = GraphQLContext, ParentT
   language?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   source?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   text?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+};
+
+export type DictionaryWordResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['DictionaryWord'] = ResolversParentTypes['DictionaryWord']> = {
+  audioUk?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  audioUs?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  definition?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  ipaUk?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  ipaUs?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  lessons?: Resolver<Array<ResolversTypes['DictionaryLesson']>, ParentType, ContextType>;
+  pos?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  translations?: Resolver<Array<ResolversTypes['DictionaryTranslation']>, ParentType, ContextType>;
+  word?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 };
 
 export type DraftTranslationsResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['DraftTranslations'] = ResolversParentTypes['DraftTranslations']> = {
@@ -2483,6 +2537,7 @@ export type QueryResolvers<ContextType = GraphQLContext, ParentType extends Reso
   dictionaryEntries?: Resolver<Array<ResolversTypes['DictionaryEntry']>, ParentType, ContextType, RequireFields<QueryDictionaryEntriesArgs, 'first' | 'search' | 'siteId'>>;
   dictionaryEntry?: Resolver<Maybe<ResolversTypes['DictionaryCard']>, ParentType, ContextType, RequireFields<QueryDictionaryEntryArgs, 'id'>>;
   dictionaryOverview?: Resolver<ResolversTypes['DictionaryOverview'], ParentType, ContextType, RequireFields<QueryDictionaryOverviewArgs, 'siteId'>>;
+  dictionarySearch?: Resolver<Array<ResolversTypes['DictionaryWord']>, ParentType, ContextType, RequireFields<QueryDictionarySearchArgs, 'first' | 'ours' | 'query'>>;
   editorialResource?: Resolver<Maybe<ResolversTypes['EditorialResource']>, ParentType, ContextType, RequireFields<QueryEditorialResourceArgs, 'id'>>;
   editorialResourceCount?: Resolver<ResolversTypes['Int'], ParentType, ContextType, RequireFields<QueryEditorialResourceCountArgs, 'siteId'>>;
   editorialResources?: Resolver<Array<ResolversTypes['EditorialResource']>, ParentType, ContextType, RequireFields<QueryEditorialResourcesArgs, 'first' | 'siteId'>>;
@@ -2784,8 +2839,10 @@ export type Resolvers<ContextType = GraphQLContext> = {
   DateTime?: GraphQLScalarType;
   DictionaryCard?: DictionaryCardResolvers<ContextType>;
   DictionaryEntry?: DictionaryEntryResolvers<ContextType>;
+  DictionaryLesson?: DictionaryLessonResolvers<ContextType>;
   DictionaryOverview?: DictionaryOverviewResolvers<ContextType>;
   DictionaryTranslation?: DictionaryTranslationResolvers<ContextType>;
+  DictionaryWord?: DictionaryWordResolvers<ContextType>;
   DraftTranslations?: DraftTranslationsResolvers<ContextType>;
   EditorialLocalization?: EditorialLocalizationResolvers<ContextType>;
   EditorialResource?: EditorialResourceResolvers<ContextType>;

@@ -2,6 +2,7 @@ import { authorize } from "../auth/actor";
 import type { GraphQLContext } from "../context";
 import type { Resolvers } from "../generated/resolvers";
 import * as dictionary from "../modules/dictionary/service";
+import { searchDictionary } from "../modules/dictionary/search";
 
 /** The Quick dictionary (ADR 0014): cards for learners, the admin page for editors. */
 type Entry = NonNullable<Awaited<ReturnType<typeof dictionary.entryById>>>;
@@ -28,6 +29,29 @@ const view = async (ctx: GraphQLContext, e: Entry) => ({
 
 export const dictionaryResolvers: Resolvers = {
   Query: {
+    dictionarySearch: async (_, { query, ours, first }, ctx) => {
+      ctx.limit("search");
+      const site = await ctx.site();
+      const words = await searchDictionary(ctx.db, site.id, query, { ours: ours ?? false, first: first ?? 30 });
+      const keys = await dictionary.assetKeys(
+        ctx.db,
+        words.flatMap((w) => [w.audioUkAssetId, w.audioUsAssetId])
+      );
+      const link = (id: string | null) => {
+        const key = id ? keys.get(id) : undefined;
+        return id && key ? ctx.storage.wordUrl(id, key.split(".").pop() ?? "mp3") : null;
+      };
+      return words.map((w) => ({
+        ...w,
+        translations: Object.entries(w.translations).map(([language, t]) => ({
+          language,
+          text: t.text,
+          source: t.source.toUpperCase(),
+        })),
+        audioUk: link(w.audioUkAssetId),
+        audioUs: link(w.audioUsAssetId),
+      }));
+    },
     dictionaryEntry: async (_, { id }, ctx) => {
       const site = await ctx.site();
       const entry = await dictionary.entryById(ctx.db, site.id, id);

@@ -69,6 +69,9 @@ test("a published lesson's words get Quick dictionary cards, and editors can cor
   await expect(card.getByText("UK", { exact: true })).toBeVisible();
   await expect(card.getByText("US", { exact: true })).toBeVisible();
   await expect(card.getByRole("link", { name: "Wiktionary" })).toBeVisible();
+  // The word's sentence stays one tap away: this lesson has a voice-over (no translations, so no Translate button).
+  await expect(card.getByRole("button", { name: "▶ Play sentence" })).toBeVisible();
+  await expect(card.getByRole("button", { name: "🌐 Translate sentence" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(card).toBeHidden();
 

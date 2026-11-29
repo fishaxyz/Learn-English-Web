@@ -8,7 +8,14 @@ type Lesson = Extract<NonNullable<ReadingLessonQuery["resourceBySlug"]>, { words
 export type LessonWord = Lesson["words"][number];
 
 /** A word the learner opened: its place in the text, as written, and where it is on screen. */
-export type OpenWord = { word: LessonWord; surface: string; rect: DOMRect; pinned: boolean };
+export type OpenWord = {
+  word: LessonWord;
+  surface: string;
+  rect: DOMRect;
+  pinned: boolean;
+  /** The word's sentence (code points into its block) and the block's text, found when the word was opened. */
+  sentence: { start: number; end: number; blockText: string } | null;
+};
 
 const POS: Record<string, string> = { noun: "n", verb: "v", adj: "adj", adv: "adv" };
 const WIDTH = 320;
@@ -54,14 +61,21 @@ export function QuickDictionaryCard({
   onClose,
   onPointerEnter,
   onPointerLeave,
+  sentenceTranslation,
+  onPlaySentence,
 }: {
   open: OpenWord;
   language: string;
   onClose: () => void;
   onPointerEnter?: () => void;
   onPointerLeave?: () => void;
+  /** The translation of the word's sentence; undefined when the lesson has none in this language (no button). */
+  sentenceTranslation?: string | null;
+  /** Plays the word's sentence (lessons with a voice-over). */
+  onPlaySentence?: () => void;
 }) {
   const [card, setCard] = useState<DictionaryCard | null | undefined>(undefined);
+  const [translating, setTranslating] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const entryId = open.word.entryId;
 
@@ -164,6 +178,40 @@ export function QuickDictionaryCard({
                 <span className="ml-2 align-middle text-[0.7rem] font-normal text-muted">machine translation</span>
               ) : null}
             </p>
+          ) : null}
+          {sentenceTranslation !== undefined || onPlaySentence ? (
+            <div className="mt-1 flex flex-col gap-1.5 border-t border-line pt-2">
+              <div className="flex flex-wrap gap-2">
+                {sentenceTranslation !== undefined ? (
+                  <button
+                    type="button"
+                    aria-pressed={translating}
+                    onClick={() => setTranslating((t) => !t)}
+                    className="rounded-full border border-line px-2.5 py-1 text-xs font-semibold hover:border-accent aria-pressed:border-accent aria-pressed:bg-accent-soft"
+                  >
+                    🌐 Translate sentence
+                  </button>
+                ) : null}
+                {onPlaySentence ? (
+                  <button
+                    type="button"
+                    onClick={onPlaySentence}
+                    className="rounded-full border border-line px-2.5 py-1 text-xs font-semibold hover:border-accent"
+                  >
+                    ▶ Play sentence
+                  </button>
+                ) : null}
+              </div>
+              {translating ? (
+                sentenceTranslation ? (
+                  <p lang={language} className="text-muted">
+                    {sentenceTranslation}
+                  </p>
+                ) : (
+                  <p className="text-muted">This sentence has no translation yet.</p>
+                )
+              ) : null}
+            </div>
           ) : null}
           <p className="mt-1 text-[0.7rem] text-muted">
             Meanings and translations:{" "}

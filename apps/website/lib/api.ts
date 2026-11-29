@@ -32,6 +32,18 @@ export function visitorMutation<Data, Variables extends AnyVariables>(
   });
 }
 
+/** An uncached query made for one visitor (dictionary searches), passing their address on for rate limits. */
+export function visitorQuery<Data, Variables extends AnyVariables>(
+  document: TypedDocumentNode<Data, Variables>,
+  variables: Variables,
+  visitorIp: string | null
+): Promise<Data> {
+  return api().query(document, variables, {
+    headers: { "x-site-domain": serverEnv().SITE_DOMAIN, ...(visitorIp ? { "x-forwarded-for": visitorIp } : {}) },
+    cache: "no-store",
+  });
+}
+
 export { ApiError };
 
 export const tagForLesson = (kind: string, slug: string) => `resource:${kind}:${slug}`;
