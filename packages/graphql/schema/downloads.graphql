@@ -7,6 +7,8 @@ enum LessonDownloadFile {
   ANSWER_KEY
   "The vocabulary sheet, in the learner's language: add ?language=vi (fr, de) to the link."
   VOCABULARY
+  "The passage in Analysis Mode: sentence parts coloured and lettered, clauses in brackets (ADR 0019)."
+  ANALYSIS
 }
 
 enum LessonDownloadFormat {

@@ -430,6 +430,8 @@ export type LessonDownload = {
 };
 
 export type LessonDownloadFile =
+  /** The passage in Analysis Mode: sentence parts coloured and lettered, clauses in brackets (ADR 0019). */
+  | 'ANALYSIS'
   /** The answers with the editor's explanations. */
   | 'ANSWER_KEY'
   /** The passage and its questions, laid out like an IELTS paper (no answers). */

@@ -65,11 +65,61 @@ export function toPdf(doc: LessonDocument): Promise<Buffer> {
       pdf
         .font(font)
         .fontSize(size)
-        .fillColor(p.run.muted ? MUTED : INK);
+        .fillColor(p.run.color ? `#${p.run.color}` : p.run.muted ? MUTED : INK);
       const continued = i < parts.length - 1;
       if (i === 0) pdf.text(p.text, x, y, { width: w, continued, lineGap: 2 });
       else pdf.text(p.text, { continued, lineGap: 2 });
     });
+  };
+  /**
+   * A marked paragraph (Analysis Mode), laid out word by word: each piece is measured, lines wrap by hand, and a
+   * part's colour is painted behind its words before they're written. Letters and labels are small and raised.
+   */
+  const flow = (runs: Run[], size = SIZE.body) => {
+    const left = MARGIN;
+    const right = MARGIN + width;
+    const line = size * 1.95;
+    let x = left;
+    let y = pdf.y + 4;
+    const newLine = () => {
+      x = left;
+      y += line;
+      if (y + line > pdf.page.height - MARGIN) {
+        pdf.addPage();
+        y = MARGIN;
+      }
+    };
+    // Every piece measured first; pieces with no space between them (a letter and its word) wrap together.
+    const items = runs.flatMap((r) =>
+      (r.text.match(/\s+|\S+/g) ?? []).flatMap((token) =>
+        pieces({ ...r, text: token }).map((p) => {
+          const font = p.symbols ? "symbols" : r.bold ? "bold" : r.italic ? "italic" : "regular";
+          const own = r.sup ? size * 0.62 : size;
+          return { text: p.text, run: r, font, own, w: pdf.font(font).fontSize(own).widthOfString(p.text) };
+        })
+      )
+    );
+    const isSpace = (t: string) => /^\s+$/.test(t);
+    items.forEach((item, i) => {
+      if (isSpace(item.text)) {
+        if (x === left) return;
+        if (x + item.w > right) return newLine();
+      } else if (i === 0 || isSpace(items[i - 1]?.text ?? " ")) {
+        let unit = 0;
+        for (let j = i; j < items.length && !isSpace(items[j]?.text ?? " "); j++) unit += items[j]?.w ?? 0;
+        if (x + unit > right && x > left) newLine();
+      }
+      const r = item.run;
+      if (r.shade) pdf.rect(x, y - 2, item.w, size + 5).fill(`#${r.shade}`);
+      pdf
+        .font(item.font)
+        .fontSize(item.own)
+        .fillColor(r.color ? `#${r.color}` : r.muted ? MUTED : INK)
+        .text(item.text, x, r.sup ? y - size * 0.25 : y, { lineBreak: false });
+      x += item.w;
+    });
+    pdf.x = left;
+    pdf.y = y + line;
   };
   /** Room for a few lines, or a new page: a heading never sits alone at the bottom. */
   const room = (height: number) => {
@@ -116,6 +166,11 @@ export function toPdf(doc: LessonDocument): Promise<Buffer> {
         pdf.moveDown(b.indent ? 0.25 : 0.4);
         break;
       }
+      case "marked":
+        room(40);
+        flow(b.runs);
+        pdf.moveDown(0.2);
+        break;
       case "box": {
         room(30);
         const left = MARGIN + STEP;

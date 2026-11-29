@@ -6,6 +6,7 @@ import {
   Packer,
   PageNumber,
   Paragraph,
+  ShadingType,
   Tab,
   TextRun,
   type IRunOptions,
@@ -18,7 +19,15 @@ const MUTED = "555555";
 const STEP = 567; // 1 cm, in twentieths of a point
 
 const run = (r: Run, extra: IRunOptions = {}) =>
-  new TextRun({ text: r.text, bold: r.bold, italics: r.italic, color: r.muted ? MUTED : undefined, ...extra });
+  new TextRun({
+    text: r.text,
+    bold: r.bold,
+    italics: r.italic,
+    color: r.color ?? (r.muted ? MUTED : undefined),
+    ...(r.shade ? { shading: { type: ShadingType.CLEAR, color: "auto", fill: r.shade } } : {}),
+    ...(r.sup ? { superScript: true } : {}),
+    ...extra,
+  });
 
 /** A hanging label (paragraph letter, question number) then a tab, then the text. */
 function paragraph(block: Extract<Block, { type: "paragraph" }>) {
@@ -79,6 +88,14 @@ function blocks(list: Block[]): Paragraph[] {
         break;
       case "paragraph":
         out.push(paragraph(b));
+        break;
+      case "marked":
+        out.push(
+          new Paragraph({
+            children: b.runs.filter((r) => r.text).map((r) => run(r)),
+            spacing: { after: 160, line: 360 },
+          })
+        );
         break;
       case "box": {
         const border = { style: BorderStyle.SINGLE, size: 6, color: "999999", space: 6 };

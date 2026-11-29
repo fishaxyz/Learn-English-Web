@@ -40,6 +40,12 @@ teaches wrong grammar, so a person must check every sentence.
     from screen readers.
   - A word's Quick dictionary card says which part it's in, and its clause.
 
+- **A download, coloured like the page**: the lesson's Download menu offers "Analysis Mode" as PDF and Word once it
+  has an approved analysis. It has a legend, then the passage with each part shaded in its colour, its letter
+  before it, and clauses in brackets with their labels. The Word file uses shading and superscript. The PDF lays out
+  these paragraphs word by word (measuring each piece and wrapping lines itself, keeping a letter with its word), as
+  the PDF library can't shade flowing text.
+
 ## Consequences
 
 - Editors spend a few minutes per lesson checking, mostly Objects, Complements and Adverbials.

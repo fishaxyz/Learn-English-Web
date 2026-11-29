@@ -2,20 +2,21 @@ import type { Database } from "@english/database";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Logger } from "../../logger";
 import { TRANSLATION_LOCALES } from "../translations/service";
-import { answerKey, readingTest, vocabulary, type LessonDocument } from "./document";
+import { analysisPassage, answerKey, readingTest, vocabulary, type LessonDocument } from "./document";
 import { toDocx } from "./docx";
 import { publishedLesson, type DownloadLesson } from "./lesson";
 import { toPdf } from "./pdf";
 
 /**
  * GET /downloads/<revision>/<file>.<pdf|docx>[?language=vi] (ADR 0013): a published lesson's Reading test, answer
- * key or vocabulary, made on request. Only the version a lesson currently publishes has downloads. Published
+ * key, vocabulary or Analysis Mode passage (ADR 0019), made on request. Only the version a lesson currently publishes has downloads. Published
  * versions never change, so each file is kept once made (a small in-memory cache).
  */
 export const DOWNLOAD_FILES = {
   "reading-test": { name: "reading-test", make: (l: DownloadLesson) => readingTest(l) },
   "answer-key": { name: "answer-key", make: (l: DownloadLesson) => answerKey(l) },
   vocabulary: { name: "vocabulary", make: (l: DownloadLesson, language: string) => vocabulary(l, language) },
+  analysis: { name: "analysis", make: (l: DownloadLesson) => analysisPassage(l) },
 } as const;
 export type DownloadFile = keyof typeof DOWNLOAD_FILES;
 
@@ -23,7 +24,7 @@ const FORMATS = {
   pdf: { type: "application/pdf", write: toPdf },
   docx: { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", write: toDocx },
 } as const;
-const PATH = /^\/downloads\/([0-9a-f-]{36})\/(reading-test|answer-key|vocabulary)\.(pdf|docx)$/;
+const PATH = /^\/downloads\/([0-9a-f-]{36})\/(reading-test|answer-key|vocabulary|analysis)\.(pdf|docx)$/;
 const MAX_CACHED = 60;
 
 export function createDownloads({ db, log }: { db: Database; log: Logger }) {
@@ -37,6 +38,7 @@ export function createDownloads({ db, log }: { db: Database; log: Logger }) {
     if (!lesson) return null;
     if (file === "answer-key" && !lesson.sets.length) return null;
     if (file === "vocabulary" && !lesson.lexicalItems.length) return null;
+    if (file === "analysis" && !lesson.analysed) return null;
     const doc: LessonDocument = DOWNLOAD_FILES[file].make(lesson, language);
     const made = {
       body: await FORMATS[format].write(doc),

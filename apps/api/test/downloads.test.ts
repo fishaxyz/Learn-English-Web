@@ -2,7 +2,15 @@ import { testDatabaseUrl } from "@english/database/testing";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { answerKey, readingTest, vocabulary, type Block } from "../src/modules/downloads/document";
+import { schema } from "@english/database";
+import {
+  analysisPassage,
+  answerKey,
+  markedRuns,
+  readingTest,
+  vocabulary,
+  type Block,
+} from "../src/modules/downloads/document";
 import { publishedLesson } from "../src/modules/downloads/lesson";
 import type { RichTextDocument } from "../src/modules/rich-text";
 import { createHarness, type Harness } from "./helpers";
@@ -131,7 +139,9 @@ const texts = (blocks: Block[]) =>
         ? `[${b.lines.map((l) => `${l.label ?? ""} ${l.runs.map((r) => r.text).join("")}`).join(" / ")}]`
         : b.type === "pageBreak"
           ? "---"
-          : `${b.type}: ${b.text}`
+          : b.type === "marked"
+            ? `~ ${b.runs.map((r) => r.text).join("")}`
+            : `${b.type}: ${b.text}`
   );
 
 describe.skipIf(!testDatabaseUrl)("lesson downloads", () => {
@@ -307,5 +317,71 @@ describe.skipIf(!testDatabaseUrl)("lesson downloads", () => {
     expect((await h.gql(PUBLISH_NOW, { id: localizationId, v: next.lockVersion }, owner())).errors).toBeUndefined();
     expect(await publishedLesson(h.t.db, revisionId)).toBeNull();
     expect((await fetch(local(`http://api.test/downloads/${next.id}/reading-test.docx`))).status).toBe(200);
+  });
+
+  it("colours the passage in Analysis Mode, as on the page, once the lesson has an approved analysis", async () => {
+    // Coloured runs: each part shaded with its letter before it, a clause in brackets with its label.
+    const text = "Birds sing when it is dark.";
+    const at = (w: string) => ({ start: text.indexOf(w), end: text.indexOf(w) + w.length });
+    const runs = markedRuns({
+      text,
+      analyses: [
+        {
+          blockId: "b",
+          start: 0,
+          end: text.length,
+          parts: [
+            { role: "S", ...at("Birds") },
+            { role: "V", ...at("sing") },
+            { role: "S", ...at("it") },
+            { role: "V", ...at("is") },
+            { role: "C", ...at("dark") },
+          ],
+          clauses: [{ kind: "adverbial", role: "A", ...at("when it is dark") }],
+        },
+      ],
+    });
+    expect(runs.map((r) => (r.sup ? `^${r.text}` : r.shade ? `${r.text}{${r.shade}}` : r.text)).join("|")).toBe(
+      "^S|Birds{dce9fb}| |^V|sing{fbdde0}| |^Adverbial clause · A |[|when |^S|it{dce9fb}| |^V|is{fbdde0}| |^C|dark{eadffa}|]|."
+    );
+
+    // The published lesson ("next" from the test before) has no analysis yet: no Analysis file.
+    const files = async () =>
+      ((await h.gql(PUBLIC)).data?.resourceBySlug as { downloads: { file: string; url: string }[] }).downloads;
+    const live = /downloads\/([0-9a-f-]{36})\//.exec((await files())[0]!.url)![1]!;
+    expect((await files()).map((f) => f.file)).not.toContain("ANALYSIS");
+    expect((await fetch(local(`http://api.test/downloads/${live}/analysis.pdf`))).status).toBe(404);
+
+    // With an approved sentence: the files are there, as PDF and Word.
+    const sentence = "That rhythm has been disrupted on an extraordinary scale.";
+    await h.t.db.insert(schema.sentenceAnalyses).values({
+      siteId: h.a.siteId,
+      revisionId: live,
+      blockId: "para-3",
+      start: 0,
+      end: sentence.length,
+      sourceText: sentence,
+      parts: [
+        { role: "S", start: 0, end: 11 },
+        { role: "V", start: 12, end: 30 },
+      ],
+      status: "APPROVED",
+    });
+    const analysis = (await files()).filter((f) => f.file === "ANALYSIS");
+    expect(analysis.map((f) => f.url)).toEqual([
+      `http://api.test/downloads/${live}/analysis.pdf`,
+      `http://api.test/downloads/${live}/analysis.docx`,
+    ]);
+    for (const f of analysis) {
+      const res = await fetch(local(f.url));
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-disposition")).toMatch(/^attachment; filename="dark-analysis\.(pdf|docx)"$/);
+    }
+    const lesson = (await publishedLesson(h.t.db, live))!;
+    expect(texts(analysisPassage(lesson).blocks).slice(-3)).toEqual([
+      "~ More than 80 per cent of the world's population lives under artificial light.",
+      "~ Roughly one in three of them died before dawn.",
+      "~ SThat rhythm Vhas been disrupted on an extraordinary scale.",
+    ]);
   });
 });

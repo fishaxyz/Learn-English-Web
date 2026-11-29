@@ -94,6 +94,17 @@ test("an editor approves a lesson's analysis, and learners see it in Analysis Mo
   await expect(card.getByText("Object", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
 
+  // The Download menu has the passage in Analysis Mode, as PDF and Word (ADR 0019).
+  await page.locator("summary", { hasText: "Download" }).click();
+  await expect(page.getByText("The passage coloured by sentence parts")).toBeVisible();
+  for (const ext of ["pdf", "docx"]) {
+    const link = page.locator(`a[href$="/analysis.${ext}"]`);
+    await expect(link).toHaveCount(1);
+    const res = await page.request.get((await link.getAttribute("href")) ?? "");
+    expect(res.status()).toBe(200);
+  }
+  await page.keyboard.press("Escape");
+
   // The choice is remembered, and turning it off removes the colours.
   await page.reload();
   await expect(page.getByText("Analysis Mode: what the colours mean")).toBeVisible();

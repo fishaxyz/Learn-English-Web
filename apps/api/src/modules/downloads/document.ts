@@ -1,12 +1,24 @@
 import type { ExerciseSetInput } from "../assessment/schemas";
-import type { DownloadLesson } from "./lesson";
+import type { DownloadLesson, DownloadParagraph } from "./lesson";
 
 /**
  * A lesson's downloadable files (ADR 0013), described once and drawn by both the Word and the PDF writers:
  * the Reading test (the passage and its questions, laid out like an IELTS paper, no answers), the answer key (the
- * answers with the editor's explanations), and the vocabulary (the editor's sheet, in the learner's language).
+ * answers with the editor's explanations), the vocabulary (the editor's sheet, in the learner's language), and the
+ * Analysis Mode passage (ADR 0019: each sentence part coloured and lettered as on the page, clauses in brackets).
  */
-export type Run = { text: string; bold?: boolean; italic?: boolean; muted?: boolean };
+export type Run = {
+  text: string;
+  bold?: boolean;
+  italic?: boolean;
+  muted?: boolean;
+  /** A background colour behind the text (hex, no #): an Analysis Mode part. */
+  shade?: string;
+  /** The text's own colour (hex, no #). */
+  color?: string;
+  /** Small and raised: a part's letter, a clause's label. */
+  sup?: boolean;
+};
 export type Block =
   | { type: "title"; text: string }
   | { type: "subtitle"; text: string }
@@ -16,6 +28,8 @@ export type Block =
   | { type: "paragraph"; runs: Run[]; label?: string; indent?: number }
   /** Lines in a frame: a list of headings, a word box. */
   | { type: "box"; lines: { label?: string; runs: Run[] }[] }
+  /** A passage paragraph with coloured runs (Analysis Mode), laid out word by word in the PDF. */
+  | { type: "marked"; runs: Run[] }
   | { type: "pageBreak" };
 export type LessonDocument = { title: string; blocks: Block[] };
 
@@ -325,4 +339,78 @@ export function vocabulary(lesson: DownloadLesson, language: string): LessonDocu
     }
   }
   return { title: `${lesson.title} – Vocabulary`, blocks };
+}
+
+/** Analysis Mode's colours as on the page (light theme): each part's background and its letter's ink. */
+export const ROLE_COLOURS = {
+  S: { name: "Subject", meaning: "who or what does the action", shade: "dce9fb", ink: "1f4e8c" },
+  V: { name: "Verb", meaning: "the action or state, with its helpers", shade: "fbdde0", ink: "9b2333" },
+  O: { name: "Object", meaning: "who or what receives the action", shade: "d9f1df", ink: "1d6b35" },
+  C: { name: "Complement", meaning: "describes the subject or the object", shade: "eadffa", ink: "5b3a96" },
+  A: { name: "Adverbial", meaning: "when, where, how or why", shade: "fcebc9", ink: "7a4a0a" },
+} as const;
+const CLAUSE_NAME = { relative: "Relative clause", adverbial: "Adverbial clause", noun: "Noun clause" } as const;
+
+/**
+ * One paragraph as Analysis Mode shows it: each part shaded in its colour with its letter before it, each clause in
+ * brackets with its label; sentences without an approved analysis stay plain.
+ */
+export function markedRuns(paragraph: DownloadParagraph): Run[] {
+  const chars = [...paragraph.text];
+  const parts = paragraph.analyses.flatMap((a) => a.parts);
+  const clauses = paragraph.analyses.flatMap((a) => a.clauses);
+  const cuts = new Set([
+    0,
+    chars.length,
+    ...parts.flatMap((p) => [p.start, p.end]),
+    ...clauses.flatMap((c) => [c.start, c.end]),
+  ]);
+  const points = [...cuts].filter((n) => n >= 0 && n <= chars.length).sort((a, b) => a - b);
+  const runs: Run[] = [];
+  points.forEach((at, i) => {
+    const closing = clauses.filter((c) => c.end === at).length;
+    for (let n = 0; n < closing; n++) runs.push({ text: "]", muted: true });
+    for (const c of clauses.filter((c) => c.start === at)) {
+      runs.push({ text: `${CLAUSE_NAME[c.kind]}${c.role ? ` · ${c.role}` : ""} `, sup: true, muted: true });
+      runs.push({ text: "[", muted: true });
+    }
+    const part = parts.find((p) => p.start === at);
+    if (part) runs.push({ text: part.role, sup: true, bold: true, color: ROLE_COLOURS[part.role].ink });
+    const next = points[i + 1];
+    if (next === undefined) return;
+    const piece = chars.slice(at, next).join("");
+    const inside = parts.find((p) => p.start <= at && next <= p.end);
+    if (piece) runs.push(inside ? { text: piece, shade: ROLE_COLOURS[inside.role].shade } : { text: piece });
+  });
+  return runs;
+}
+
+/** The passage in Analysis Mode, with a legend: what each colour, letter and bracket means. */
+export function analysisPassage(lesson: DownloadLesson): LessonDocument {
+  const blocks: Block[] = [
+    { type: "title", text: `${lesson.title} – Analysis Mode` },
+    { type: "subtitle", text: "Each part of a sentence in its colour, its letter before it; clauses in brackets." },
+    // The legend, each letter in its colour as on the page.
+    ...(Object.keys(ROLE_COLOURS) as (keyof typeof ROLE_COLOURS)[]).map((r): Block => ({
+      type: "marked",
+      runs: [
+        { text: ` ${r} `, bold: true, color: ROLE_COLOURS[r].ink, shade: ROLE_COLOURS[r].shade },
+        text(` ${ROLE_COLOURS[r].name}`, { bold: true }),
+        text(` – ${ROLE_COLOURS[r].meaning}`, { muted: true }),
+      ],
+    })),
+    {
+      type: "marked",
+      runs: [
+        text("[ … ]", { bold: true }),
+        text(
+          " a clause: a relative clause describes a noun; an adverbial clause (A) says when, why or how; a noun clause works as a Subject (S), Object (O) or Complement (C).",
+          { muted: true }
+        ),
+      ],
+    },
+    { type: "heading", text: "The passage" },
+  ];
+  for (const p of lesson.passage) blocks.push({ type: "marked", runs: markedRuns(p) });
+  return { title: `${lesson.title} – Analysis Mode`, blocks };
 }

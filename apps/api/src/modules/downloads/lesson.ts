@@ -2,8 +2,13 @@ import { schema, type Database } from "@english/database";
 import { and, eq, isNull } from "drizzle-orm";
 import { exerciseSetsForEditing } from "../assessment/service";
 import type { ExerciseSetInput } from "../assessment/schemas";
+import { approvedAnalyses } from "../analysis/service";
 import { approvedLexicalItems } from "../lexical-items/service";
 import { blockTexts, type RichTextDocument } from "../rich-text";
+
+type Analysis = Awaited<ReturnType<typeof approvedAnalyses>>[number];
+/** A passage paragraph with its approved sentence analyses (offsets into `text`, code points). */
+export type DownloadParagraph = { text: string; analyses: Analysis[] };
 
 /** What a lesson's downloads are made from: its published version only (ADR 0013). */
 export type DownloadLesson = {
@@ -14,6 +19,9 @@ export type DownloadLesson = {
   paragraphs: string[];
   sets: ExerciseSetInput[];
   lexicalItems: Awaited<ReturnType<typeof approvedLexicalItems>>;
+  /** The passage with Analysis Mode's approved analyses (ADR 0019). */
+  passage: DownloadParagraph[];
+  analysed: boolean;
 };
 
 /**
@@ -31,10 +39,15 @@ export async function publishedLesson(db: Database, revisionId: string): Promise
     .limit(1);
   if (!row) return null;
   const r = row.revision;
-  const [sets, lexicalItems] = await Promise.all([
+  const [sets, lexicalItems, analyses] = await Promise.all([
     exerciseSetsForEditing(db, r.id),
     approvedLexicalItems(db, { id: r.id, richText: r.richText }),
+    approvedAnalyses(db, r.id),
   ]);
+  // Offsets are into the block's text as written: the passage keeps it untrimmed.
+  const passage = [...blockTexts(r.richText as RichTextDocument)]
+    .filter(([, text]) => text.trim())
+    .map(([blockId, text]) => ({ text, analyses: analyses.filter((a) => a.blockId === blockId) }));
   return {
     slug: row.slug,
     title: r.title,
@@ -42,5 +55,7 @@ export async function publishedLesson(db: Database, revisionId: string): Promise
     paragraphs: [...blockTexts(r.richText as RichTextDocument).values()].map((t) => t.trim()).filter(Boolean),
     sets,
     lexicalItems,
+    passage,
+    analysed: analyses.length > 0,
   };
 }

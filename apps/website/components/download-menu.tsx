@@ -11,11 +11,12 @@ const FILES = [
   { file: "READING_TEST", name: "Reading test", note: "The passage and questions, no answers" },
   { file: "ANSWER_KEY", name: "Answer key", note: "The answers with explanations" },
   { file: "VOCABULARY", name: "Vocabulary", note: "" },
+  { file: "ANALYSIS", name: "Analysis Mode", note: "The passage coloured by sentence parts" },
 ] as const;
 
 /**
- * The lesson's files to download (ADR 0013): the Reading test, its answer key and the vocabulary, each as PDF or
- * Word. The vocabulary comes in the learner's chosen translation language.
+ * The lesson's files to download (ADR 0013): the Reading test, its answer key, the vocabulary and the Analysis Mode
+ * passage (ADR 0019), each as PDF or Word. The vocabulary comes in the learner's chosen translation language.
  */
 export function DownloadMenu({ downloads, language }: { downloads: LessonDownload[]; language: string }) {
   const menu = useRef<HTMLDetailsElement>(null);
