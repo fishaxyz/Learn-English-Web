@@ -115,7 +115,7 @@ export default function Credits() {
         </h2>
         <ul className="flex list-disc flex-col gap-1 pl-5">
           <li>
-            This site: Nunito and Literata, under the{" "}
+            This site: Nunito, Patrick Hand and Literata, under the{" "}
             <a href="https://openfontlicense.org/" className={a} {...ext}>
               SIL Open Font License 1.1
             </a>

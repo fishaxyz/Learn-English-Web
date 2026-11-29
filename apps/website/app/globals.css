@@ -62,6 +62,75 @@
   }
 }
 
+/* The "Planner" theme, chosen in the header (`data-theme="planner"` on <html>, remembered in the browser): a
+   digital notebook. Denim navy, butter yellow and sand on dotted paper; cards like stickers (a white rim and a
+   small drop shadow); a handwritten font for the interface. The lesson text keeps its reading serif. */
+:root[data-theme="planner"] {
+  --color-paper: #f7f4ec;
+  --color-surface: #fffdf8;
+  --color-ink: #1f3152;
+  --color-muted: #5d6a80;
+  --color-line: #ddd6c6;
+  --color-accent: #2f4f7f;
+  --color-accent-strong: #1f3a63;
+  --color-accent-soft: #dfe8f2;
+  --color-on-accent: #ffffff;
+  --color-pastel-lilac: #d6e3ef;
+  --color-pastel-lilac-ink: #2f4f7f;
+  --color-pastel-pink: #efe6d6;
+  --color-pastel-pink-ink: #7a5a2c;
+  --color-pastel-mint: #d7e8e6;
+  --color-pastel-mint-ink: #2b5f5a;
+  --color-pastel-butter: #f6e4a6;
+  --color-pastel-butter-ink: #6f5300;
+  --color-pastel-sky: #c9dcec;
+  --color-pastel-sky-ink: #24507e;
+  --shadow-soft: 0 0 0 3px #ffffff, 0 5px 12px -4px rgb(31 49 82 / 0.22);
+  --shadow-lift: 0 0 0 3px #ffffff, 0 12px 22px -8px rgb(31 49 82 / 0.3);
+  --shadow-button: 0 3px 0 rgb(31 49 82 / 0.35);
+  --font-sans: var(--font-patrick), var(--font-nunito), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-patrick), var(--font-nunito), ui-sans-serif, system-ui, sans-serif;
+  /* The handwriting runs narrow: everything a touch larger. */
+  font-size: 106.25%;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="planner"] {
+    --color-paper: #14202f;
+    --color-surface: #1c2b3e;
+    --color-ink: #eef1f6;
+    --color-muted: #a8b4c6;
+    --color-line: #2f4058;
+    --color-accent: #f2d47a;
+    --color-accent-strong: #f8e3a3;
+    --color-accent-soft: #2b3a50;
+    --color-on-accent: #14202f;
+    --color-pastel-lilac: #24395a;
+    --color-pastel-lilac-ink: #bcd3ee;
+    --color-pastel-pink: #3a3224;
+    --color-pastel-pink-ink: #ead8b4;
+    --color-pastel-mint: #1d3a3a;
+    --color-pastel-mint-ink: #a8dcd5;
+    --color-pastel-butter: #4a3d14;
+    --color-pastel-butter-ink: #f6e4a6;
+    --color-pastel-sky: #1f3654;
+    --color-pastel-sky-ink: #a9cbef;
+    --shadow-soft: 0 0 0 3px #263852, 0 5px 12px -4px rgb(0 0 0 / 0.5);
+    --shadow-lift: 0 0 0 3px #263852, 0 12px 22px -8px rgb(0 0 0 / 0.6);
+    --shadow-button: 0 3px 0 rgb(0 0 0 / 0.45);
+  }
+}
+/* Dotted notebook paper instead of the glows. */
+:root[data-theme="planner"] body {
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--color-muted) 32%, transparent) 1.1px,
+    transparent 1.6px
+  );
+  background-size: 22px 22px;
+  /* Patrick Hand has one weight: letters get a little room. */
+  letter-spacing: 0.01em;
+}
+
 /* Soft colour glows behind everything, like light through tinted glass. */
 body {
   background-color: var(--color-paper);
