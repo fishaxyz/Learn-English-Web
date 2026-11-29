@@ -28,6 +28,15 @@
   --color-pastel-butter-ink: #8a5a00;
   --color-pastel-sky: #e4f0ff;
   --color-pastel-sky-ink: #1f5fae;
+  /* Bold feature cards (the Download tab): a fill and the text on it, readable in both themes. */
+  --color-card-indigo: #514b8c;
+  --color-card-indigo-ink: #ffffff;
+  --color-card-teal: #2e7f73;
+  --color-card-teal-ink: #ffffff;
+  --color-card-pink: #f4b6d4;
+  --color-card-pink-ink: #4a1a3a;
+  --color-card-yellow: #fcc457;
+  --color-card-yellow-ink: #4a3100;
   --shadow-soft: 0 12px 32px -14px rgb(84 62 196 / 0.22), 0 2px 6px rgb(84 62 196 / 0.06);
   --shadow-lift: 0 22px 44px -18px rgb(84 62 196 / 0.32), 0 4px 10px rgb(84 62 196 / 0.08);
   --shadow-button: 0 10px 22px -10px rgb(115 87 246 / 0.65);
@@ -85,6 +94,12 @@
   --color-pastel-butter-ink: #6f5300;
   --color-pastel-sky: #c9dcec;
   --color-pastel-sky-ink: #24507e;
+  --color-card-indigo: #2f4f7f;
+  --color-card-teal: #2b6f6a;
+  --color-card-pink: #eadcc2;
+  --color-card-pink-ink: #3b2c14;
+  --color-card-yellow: #f2d47a;
+  --color-card-yellow-ink: #3d2e00;
   --shadow-soft: 0 0 0 3px #ffffff, 0 5px 12px -4px rgb(31 49 82 / 0.22);
   --shadow-lift: 0 0 0 3px #ffffff, 0 12px 22px -8px rgb(31 49 82 / 0.3);
   --shadow-button: 0 3px 0 rgb(31 49 82 / 0.35);
