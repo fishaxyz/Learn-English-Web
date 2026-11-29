@@ -95,36 +95,61 @@ function Card({
   const body = `item-${item.id}-body`;
   return (
     <article aria-labelledby={`item-${item.id}`} className="rounded-2xl border border-line bg-surface">
-      <h3 id={`item-${item.id}`}>
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={body}
-          onClick={onToggle}
-          className="flex w-full flex-col gap-1 rounded-2xl p-5 text-left hover:bg-paper/60 focus-visible:outline-2 focus-visible:outline-accent"
-        >
-          <span className="flex w-full flex-wrap items-baseline gap-x-2 gap-y-1">
-            <span className="text-lg font-semibold">{item.text}</span>
-            {item.partOfSpeech ? <span className="text-sm text-muted">({item.partOfSpeech})</span> : null}
-            {item.pronunciation ? <span className="text-sm text-muted">{item.pronunciation}</span> : null}
-            <span className="ml-auto flex items-center gap-1.5">
-              {item.question ? (
-                <span className="rounded-full bg-paper px-2 py-0.5 text-xs font-semibold text-ink">
-                  {item.question}
+      <div className="flex items-start">
+        <h3 id={`item-${item.id}`} className="min-w-0 flex-1">
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={body}
+            onClick={onToggle}
+            className="flex w-full flex-col gap-1 rounded-2xl p-5 text-left hover:bg-paper/60 focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <span className="flex w-full flex-wrap items-baseline gap-x-2 gap-y-1">
+              <span className="text-lg font-semibold">{item.text}</span>
+              {item.partOfSpeech ? <span className="text-sm text-muted">({item.partOfSpeech})</span> : null}
+              {item.pronunciation ? <span className="text-sm text-muted">{item.pronunciation}</span> : null}
+              <span className="ml-auto flex items-center gap-1.5">
+                {item.question ? (
+                  <span className="rounded-full bg-paper px-2 py-0.5 text-xs font-semibold text-ink">
+                    {item.question}
+                  </span>
+                ) : null}
+                <span aria-hidden="true" className={`text-muted transition-transform ${open ? "rotate-180" : ""}`}>
+                  ▾
                 </span>
-              ) : null}
-              <span aria-hidden="true" className={`text-muted transition-transform ${open ? "rotate-180" : ""}`}>
-                ▾
               </span>
             </span>
+            {own?.meaning ? (
+              <span lang={language} className="text-base font-semibold text-accent">
+                {own.meaning}
+              </span>
+            ) : null}
+          </button>
+        </h3>
+        {/* The item said aloud (ADR 0015): outside the open/close button, so listening doesn't fold the card. */}
+        {item.audioUk || item.audioUs ? (
+          <span className="flex shrink-0 gap-1.5 py-5 pr-5">
+            {(
+              [
+                ["UK", item.audioUk],
+                ["US", item.audioUs],
+              ] as const
+            ).map(([label, url]) =>
+              url ? (
+                <button
+                  key={label}
+                  type="button"
+                  aria-label={`Hear “${item.text}”, ${label}`}
+                  onClick={() => void new Audio(url).play().catch(() => {})}
+                  className="rounded-full border border-line bg-surface px-2 py-0.5 text-xs font-semibold hover:border-accent"
+                >
+                  🔊 {label}
+                </button>
+              ) : null
+            )}
           </span>
-          {own?.meaning ? (
-            <span lang={language} className="text-base font-semibold text-accent">
-              {own.meaning}
-            </span>
-          ) : null}
-        </button>
-      </h3>
+        ) : null}
+      </div>
       <div id={body} hidden={!open} className="flex flex-col gap-4 px-5 pb-5">
         {item.definition || own?.definition ? (
           <div className="flex flex-col gap-1">

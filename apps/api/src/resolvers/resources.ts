@@ -3,6 +3,7 @@ import * as suggestions from "../modules/lexicon/suggestions";
 import * as translations from "../modules/translations/service";
 import * as lexicalItems from "../modules/lexical-items/service";
 import { lessonDownloads } from "../modules/downloads/links";
+import { itemAudio } from "../modules/dictionary/service";
 import { checklistFrom, missingParts } from "../modules/resources/checklist";
 import { schema } from "@english/database";
 import { asc, eq } from "drizzle-orm";
@@ -243,7 +244,14 @@ export const resourceResolvers: Resolvers = {
     vocabularyItems: (p, _, ctx) => vocabularyItems(ctx, p.revision),
     speakerNames: (p) => speakerNames(p.revision.speakerNames),
     translations: (p, _, ctx) => translations.approvedTranslations(ctx.db, p.revision.id),
-    lexicalItems: (p, _, ctx) => lexicalItems.approvedLexicalItems(ctx.db, p.revision),
+    lexicalItems: async (p, _, ctx) => {
+      const items = await lexicalItems.approvedLexicalItems(ctx.db, p.revision);
+      // Each item's sound (ADR 0015): its word's Quick dictionary entry, or its spoken phrase.
+      const audio = await itemAudio(ctx.db, p.revision.siteId, items);
+      const link = (f: { id: string; key: string } | null | undefined) =>
+        f ? ctx.storage.wordUrl(f.id, f.key.split(".").pop() ?? "mp3") : null;
+      return items.map((i) => ({ ...i, audioUk: link(audio.get(i.id)?.uk), audioUs: link(audio.get(i.id)?.us) }));
+    },
     downloads: (p, _, ctx) => lessonDownloads(ctx.db, ctx.publicBaseUrl, p.revision.id),
     audioTracks: (p, _, ctx) => publicTracks(ctx, p.revision),
     wordCount: (p) => wordCount(p.revision.plainText),

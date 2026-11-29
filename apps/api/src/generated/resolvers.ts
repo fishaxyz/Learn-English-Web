@@ -677,7 +677,7 @@ export type MultipleChoiceQuestion = Question & {
 
 export type Mutation = {
   __typename?: 'Mutation';
-  /** Editors: add the words of published lessons that have none yet (voicing them uses credits). Returns how many lessons. */
+  /** Editors: add the words and vocabulary items of published lessons that have none yet (voicing them uses credits). Returns how many lessons. */
   addDictionaryWordsFromPublished: Scalars['Int']['output'];
   /**
    * Editors: read a vocabulary sheet into the lesson. `language` is the native language its meanings and translations
@@ -1013,6 +1013,9 @@ export type PronunciationInput = {
 /** An approved item of a published lesson, for the learner's Lexical Vocabulary tab. */
 export type PublicLexicalItem = LexicalItemContent & {
   __typename?: 'PublicLexicalItem';
+  /** The item said aloud in the site's UK and US voices (a structure says its example), once voiced. */
+  audioUk?: Maybe<Scalars['String']['output']>;
+  audioUs?: Maybe<Scalars['String']['output']>;
   definition?: Maybe<Scalars['String']['output']>;
   examples: Array<LexicalItemExample>;
   id: Scalars['ID']['output'];
@@ -2451,6 +2454,8 @@ export type PronunciationResolvers<ContextType = GraphQLContext, ParentType exte
 };
 
 export type PublicLexicalItemResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['PublicLexicalItem'] = ResolversParentTypes['PublicLexicalItem']> = {
+  audioUk?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  audioUs?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   definition?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   examples?: Resolver<Array<ResolversTypes['LexicalItemExample']>, ParentType, ContextType>;
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;

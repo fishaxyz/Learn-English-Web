@@ -148,6 +148,13 @@
       "when": 1795883702707,
       "tag": "0020_dictionary_providers",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1795924323420,
+      "tag": "0021_dictionary_phrases",
+      "breakpoints": true
     }
   ]
 }

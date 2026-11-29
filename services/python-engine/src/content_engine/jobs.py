@@ -142,8 +142,10 @@ class DictionaryTranslatePayload(BaseModel):
 
 
 class DictionaryVoice(BaseModel):
+    """A word, or a Lexical Vocabulary phrase (a structure says its example sentence), in one voice."""
+
     entryId: str
-    word: str = Field(min_length=1, max_length=100)
+    word: str = Field(min_length=1, max_length=600)
     accent: Literal["uk", "us"]
     voiceId: str = Field(min_length=1, max_length=100)
 

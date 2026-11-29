@@ -99,6 +99,6 @@ extend type Mutation {
   setDictionaryVoices(siteId: ID!, voiceUk: String!, voiceUs: String!): Boolean!
   "Editors: resume voicing after the credit stop (credits are checked again first)."
   resumeDictionaryVoicing(siteId: ID!): Boolean!
-  "Editors: add the words of published lessons that have none yet (voicing them uses credits). Returns how many lessons."
+  "Editors: add the words and vocabulary items of published lessons that have none yet (voicing them uses credits). Returns how many lessons."
   addDictionaryWordsFromPublished(siteId: ID!): Int!
 }

@@ -5,13 +5,14 @@ import { invalid, notFound } from "../../errors";
 import { audit } from "../audit";
 import { enqueue, markSucceeded, type JobRow } from "../jobs/service";
 import { isLooking } from "../lexicon/suggestions";
+import { approvedLexicalItems } from "../lexical-items/service";
 import { blockTexts, type RichTextDocument } from "../rich-text";
 import type { VoiceCatalog } from "../tts/voices";
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type Db = Tx | Database;
 const { dictionaryEntries: entries, dictionaryReference: reference, dictionarySettings: settings } = schema;
-const { revisionWords: words, mediaAssets: assets } = schema;
+const { revisionWords: words, mediaAssets: assets, dictionaryPhrases: phrases } = schema;
 type Entry = typeof entries.$inferSelect;
 
 /**
@@ -57,6 +58,53 @@ export async function queueLessonWords(
     maxAttempts: 3,
     payload: { revisionId: revision.id, blocks },
   });
+}
+
+/** Lowercase, tidy spaces: how a phrase is found again. */
+export const phraseKey = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
+const tidySpoken = (s: string) =>
+  s
+    .replace(/^[\s.…]+/, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 600);
+/** One word (it has a Quick dictionary entry), not a phrase. */
+export const isSingleWord = (s: string) => /^[\p{L}'’-]+$/u.test(s);
+
+/**
+ * What a Lexical Vocabulary item's 🔊 says (ADR 0015): the item itself, or for a sentence structure ("Only recently
+ * have + S + V3") its example from the text (or its first example; or its words before the pattern).
+ */
+export function spokenText(item: { kind: string; text: string; examples: { text: string; inText?: boolean }[] }) {
+  if (item.kind === "STRUCTURE") {
+    const example = item.examples.find((e) => e.inText) ?? item.examples[0];
+    return tidySpoken(example ? example.text : (item.text.split(/\s\+\s/)[0] ?? ""));
+  }
+  return tidySpoken(item.text);
+}
+
+/**
+ * A published lesson's Lexical Vocabulary items become spoken phrases of the site (new ones are voiced; known ones
+ * are reused). Single words are left to the Quick dictionary, which the lesson's words job fills.
+ */
+export async function queueLessonPhrases(tx: Tx, revision: { id: string; siteId: string; richText: unknown }) {
+  const items = await approvedLexicalItems(tx, revision);
+  const texts = [
+    ...new Map(
+      items
+        .map((i) => spokenText(i))
+        .filter((t) => t && !isSingleWord(t))
+        .map((t) => [phraseKey(t), t])
+    ).entries(),
+  ];
+  if (texts.length) {
+    await tx
+      .insert(phrases)
+      .values(texts.map(([key, text]) => ({ siteId: revision.siteId, key, text })))
+      .onConflictDoNothing();
+  }
+  await queueVoicing(tx, revision.siteId);
+  return texts.length;
 }
 
 const wordsResult = z.strictObject({
@@ -307,14 +355,42 @@ export async function queueVoicing(tx: Tx, siteId: string) {
     )
     .orderBy(asc(entries.createdAt), asc(entries.word))
     .limit(VOICE_BATCH);
-  if (!todo.length) return null;
-  const items = todo.flatMap((e) => {
-    const again = real && e.provider === "fake";
-    return [
-      ...(e.uk && !again ? [] : [{ entryId: e.id, word: e.word, accent: "uk", voiceId: s.voiceUk }]),
-      ...(e.us && !again ? [] : [{ entryId: e.id, word: e.word, accent: "us", voiceId: s.voiceUs }]),
-    ];
-  });
+  // Then Lexical Vocabulary phrases (ADR 0015), in the same batches.
+  const phraseTodo =
+    todo.length < VOICE_BATCH
+      ? await tx
+          .select({
+            id: phrases.id,
+            word: phrases.text,
+            uk: phrases.audioUkAssetId,
+            us: phrases.audioUsAssetId,
+            provider: phrases.audioProvider,
+          })
+          .from(phrases)
+          .where(
+            and(
+              eq(phrases.siteId, siteId),
+              isNull(phrases.audioError),
+              or(
+                isNull(phrases.audioUkAssetId),
+                isNull(phrases.audioUsAssetId),
+                real ? eq(phrases.audioProvider, "fake") : undefined
+              )
+            )
+          )
+          .orderBy(asc(phrases.createdAt), asc(phrases.key))
+          .limit(VOICE_BATCH - todo.length)
+      : [];
+  if (!todo.length && !phraseTodo.length) return null;
+  const itemsOf = (list: typeof todo, target: "entry" | "phrase") =>
+    list.flatMap((e) => {
+      const again = real && e.provider === "fake";
+      return [
+        ...(e.uk && !again ? [] : [{ entryId: e.id, word: e.word, accent: "uk", voiceId: s.voiceUk, target }]),
+        ...(e.us && !again ? [] : [{ entryId: e.id, word: e.word, accent: "us", voiceId: s.voiceUs, target }]),
+      ];
+    });
+  const items = [...itemsOf(todo, "entry"), ...itemsOf(phraseTodo, "phrase")];
   return enqueue(tx, {
     siteId,
     type: VOICE_WORDS_JOB,
@@ -351,9 +427,10 @@ export async function completeVoiceJob(tx: Tx, job: JobRow, raw: unknown) {
   const parsed = voiceResult.safeParse(raw);
   if (!parsed.success) throw invalid("The job's result isn't valid");
   const r = parsed.data;
-  const asked = new Set(
-    (job.payloadJson as { items: { entryId: string; accent: string }[] }).items.map((i) => `${i.entryId}|${i.accent}`)
-  );
+  const payloadItems = (job.payloadJson as { items: { entryId: string; accent: string; target?: string }[] }).items;
+  const asked = new Set(payloadItems.map((i) => `${i.entryId}|${i.accent}`));
+  // Each file is a dictionary entry's or a spoken phrase's (ADR 0015).
+  const isPhrase = new Set(payloadItems.filter((i) => i.target === "phrase").map((i) => i.entryId));
   for (const f of r.files) {
     if (!asked.has(`${f.entryId}|${f.accent}`) || !f.objectKey.startsWith(`${job.siteId}/words/`)) {
       throw invalid("A file isn't this job's");
@@ -372,20 +449,35 @@ export async function completeVoiceJob(tx: Tx, job: JobRow, raw: unknown) {
       })
       .returning({ id: assets.id });
     if (!asset) throw invalid("The file couldn't be registered");
-    await tx
-      .update(entries)
-      .set({
-        ...(f.accent === "uk" ? { audioUkAssetId: asset.id } : { audioUsAssetId: asset.id }),
-        audioProvider: r.provider,
-      })
-      .where(and(eq(entries.id, f.entryId), eq(entries.siteId, job.siteId)));
+    const audio = {
+      ...(f.accent === "uk" ? { audioUkAssetId: asset.id } : { audioUsAssetId: asset.id }),
+      audioProvider: r.provider,
+    };
+    if (isPhrase.has(f.entryId)) {
+      await tx
+        .update(phrases)
+        .set(audio)
+        .where(and(eq(phrases.id, f.entryId), eq(phrases.siteId, job.siteId)));
+    } else {
+      await tx
+        .update(entries)
+        .set(audio)
+        .where(and(eq(entries.id, f.entryId), eq(entries.siteId, job.siteId)));
+    }
   }
   for (const f of r.failed) {
     if (![...asked].some((a) => a.startsWith(`${f.entryId}|`))) continue;
-    await tx
-      .update(entries)
-      .set({ audioError: f.error })
-      .where(and(eq(entries.id, f.entryId), eq(entries.siteId, job.siteId)));
+    if (isPhrase.has(f.entryId)) {
+      await tx
+        .update(phrases)
+        .set({ audioError: f.error })
+        .where(and(eq(phrases.id, f.entryId), eq(phrases.siteId, job.siteId)));
+    } else {
+      await tx
+        .update(entries)
+        .set({ audioError: f.error })
+        .where(and(eq(entries.id, f.entryId), eq(entries.siteId, job.siteId)));
+    }
   }
   const atLimit = r.paused || (r.usage !== null && r.usage.limit > 0 && r.usage.used / r.usage.limit >= USAGE_STOP);
   await settingsFor(tx, job.siteId);
@@ -434,6 +526,54 @@ export async function entryById(db: Db, siteId: string, id: string) {
   return row ?? null;
 }
 
+/**
+ * The sound of each Lexical Vocabulary item (ADR 0015): a single word's Quick dictionary entry, or the item's spoken
+ * phrase. Asset ids and their files, by item; null when it isn't voiced (yet).
+ */
+export async function itemAudio(
+  db: Db,
+  siteId: string,
+  items: { id: string; kind: string; text: string; examples: { text: string; inText?: boolean }[] }[]
+) {
+  const spoken = items.map((i) => ({ id: i.id, text: spokenText(i) }));
+  const keys = [...new Set(spoken.map((s) => phraseKey(s.text)).filter(Boolean))];
+  if (!keys.length) return new Map<string, { uk: AudioFile | null; us: AudioFile | null }>();
+  const [phraseRows, entryRows] = await Promise.all([
+    db
+      .select({ key: phrases.key, uk: phrases.audioUkAssetId, us: phrases.audioUsAssetId })
+      .from(phrases)
+      .where(and(eq(phrases.siteId, siteId), inArray(phrases.key, keys))),
+    db
+      .select({ key: entries.word, uk: entries.audioUkAssetId, us: entries.audioUsAssetId })
+      .from(entries)
+      .where(and(eq(entries.siteId, siteId), inArray(entries.word, keys))),
+  ]);
+  const byKey = new Map<string, { uk: string | null; us: string | null }>();
+  for (const r of [...entryRows, ...phraseRows]) {
+    const was = byKey.get(r.key);
+    if (!was || (!was.uk && r.uk)) byKey.set(r.key, { uk: r.uk, us: r.us });
+  }
+  const ids = [...byKey.values()].flatMap((a) => [a.uk, a.us]).filter((x): x is string => Boolean(x));
+  const files = new Map(
+    ids.length
+      ? (await db.select({ id: assets.id, key: assets.objectKey }).from(assets).where(inArray(assets.id, ids))).map(
+          (a) => [a.id, a.key]
+        )
+      : []
+  );
+  const file = (id: string | null): AudioFile | null => {
+    const key = id ? files.get(id) : undefined;
+    return id && key ? { id, key } : null;
+  };
+  return new Map(
+    spoken.map((s) => {
+      const a = byKey.get(phraseKey(s.text));
+      return [s.id, { uk: file(a?.uk ?? null), us: file(a?.us ?? null) }];
+    })
+  );
+}
+export type AudioFile = { id: string; key: string };
+
 /** The asset file of an entry's audio, for its lasting link. */
 export async function audioKeys(db: Db, entry: Entry) {
   const ids = [entry.audioUkAssetId, entry.audioUsAssetId].filter((x): x is string => Boolean(x));
@@ -450,8 +590,13 @@ export function wordAudioLookup(db: Database) {
     const [row] = await db
       .select({ key: assets.objectKey })
       .from(assets)
-      .innerJoin(entries, or(eq(entries.audioUkAssetId, assets.id), eq(entries.audioUsAssetId, assets.id)))
-      .where(eq(assets.id, assetId))
+      .where(
+        and(
+          eq(assets.id, assetId),
+          sql`(exists (select 1 from dictionary_entries e where e.audio_uk_asset_id = ${assets.id} or e.audio_us_asset_id = ${assets.id})
+            or exists (select 1 from dictionary_phrases p where p.audio_uk_asset_id = ${assets.id} or p.audio_us_asset_id = ${assets.id}))`
+        )
+      )
       .limit(1);
     return row?.key ?? null;
   };
@@ -484,9 +629,25 @@ export async function overview(db: Database, siteId: string) {
         sql`not exists (select 1 from jobs j where j.site_id = ${schema.resourceLocalizations.siteId} and j.idempotency_key = 'dictionary-words:' || ${schema.resourceLocalizations.publishedRevisionId})`
       )
     );
+  const [phraseCounts] = await db
+    .select({
+      waiting: sql<number>`count(*) filter (where (${phrases.audioUkAssetId} is null or ${phrases.audioUsAssetId} is null) and ${phrases.audioError} is null)::int`,
+      failed: sql<number>`count(*) filter (where ${phrases.audioError} is not null)::int`,
+    })
+    .from(phrases)
+    .where(eq(phrases.siteId, siteId));
   const share = s.charactersLimit ? (s.charactersUsed ?? 0) / s.charactersLimit : null;
+  const base = counts ?? {
+    entries: 0,
+    waitingVoices: 0,
+    failedVoices: 0,
+    machineTranslations: 0,
+    withoutVietnamese: 0,
+  };
   return {
-    ...(counts ?? { entries: 0, waitingVoices: 0, failedVoices: 0, machineTranslations: 0, withoutVietnamese: 0 }),
+    ...base,
+    waitingVoices: base.waitingVoices + (phraseCounts?.waiting ?? 0),
+    failedVoices: base.failedVoices + (phraseCounts?.failed ?? 0),
     lessonsWithoutWords: lessons?.n ?? 0,
     voiceUk: s.voiceUk,
     voiceUs: s.voiceUs,
@@ -530,6 +691,7 @@ export async function addWordsFromPublished(db: Database, actorUserId: string | 
     let queued = 0;
     for (const { revision } of rows) {
       if (await queueLessonWords(tx, revision, actorUserId)) queued++;
+      await queueLessonPhrases(tx, revision); // and its Lexical Vocabulary items (ADR 0015)
     }
     await audit(tx, {
       siteId,
@@ -606,6 +768,12 @@ export async function revoice(db: Database, actorUserId: string | null, siteId: 
       .where(where)
       .returning({ id: entries.id });
     if (ids !== "all" && changed.length !== new Set(ids).size) throw notFound("Dictionary word");
+    if (ids === "all") {
+      await tx
+        .update(phrases)
+        .set({ audioUkAssetId: null, audioUsAssetId: null, audioError: null })
+        .where(eq(phrases.siteId, siteId));
+    }
     await audit(tx, {
       siteId,
       actorUserId,

@@ -202,8 +202,8 @@ describe.skipIf(!testDatabaseUrl)("the Quick dictionary", () => {
       .items;
     expect(asked).toHaveLength(6);
     expect(asked.filter((i) => i.entryId === disrupt)).toEqual([
-      { entryId: disrupt, word: "disrupt", accent: "uk", voiceId: "fake-woman-uk" },
-      { entryId: disrupt, word: "disrupt", accent: "us", voiceId: "fake-woman-us" },
+      { entryId: disrupt, word: "disrupt", accent: "uk", voiceId: "fake-woman-uk", target: "entry" },
+      { entryId: disrupt, word: "disrupt", accent: "us", voiceId: "fake-woman-us", target: "entry" },
     ]);
     const files = [];
     for (const item of asked) files.push(await upload(voice, item.entryId, item.accent as "uk" | "us"));
@@ -358,13 +358,15 @@ describe.skipIf(!testDatabaseUrl)("the Quick dictionary", () => {
     await complete(fakeTranslate, { ai: true, fake: true, items: [{ entryId: dawn, text: "[VI] dawn" }] });
     await complete((await claim("dictionary.translate"))!, { ai: true, fake: true, items: [] });
     // The disrupt entry already has an editor's Vietnamese: a stand-in never replaces it.
-    const voice = (await claim("dictionary.voice"))!;
-    const items = (voice.payload as { items: { entryId: string; accent: string }[] }).items.filter(
-      (i) => i.entryId === dawn
-    );
-    const files = [];
-    for (const item of items) files.push(await upload(voice, item.entryId, item.accent as "uk" | "us"));
-    await complete(voice, { provider: "fake", usage: null, paused: false, files, failed: [] });
+    // Publishing queued a batch before the words were known: each batch voiced in turn (as the worker does), until
+    // dawn's comes.
+    for (let voice = await claim("dictionary.voice"); voice; voice = await claim("dictionary.voice")) {
+      const items = (voice.payload as { items: { entryId: string; accent: string }[] }).items;
+      const files = [];
+      for (const item of items) files.push(await upload(voice, item.entryId, item.accent as "uk" | "us"));
+      await complete(voice, { provider: "fake", usage: null, paused: false, files, failed: [] });
+      if (items.some((i) => i.entryId === dawn)) break;
+    }
     const voiced = await h.t.db.select().from(schema.dictionaryEntries).where(eq(schema.dictionaryEntries.id, dawn));
     expect([voiced[0]?.audioProvider, voiced[0]?.translations["vi"]]).toEqual([
       "fake",
@@ -385,8 +387,8 @@ describe.skipIf(!testDatabaseUrl)("the Quick dictionary", () => {
         (i) => i.entryId === dawn
       )
     ).toEqual([
-      { entryId: dawn, word: "dawn", accent: "uk", voiceId: "real-uk" },
-      { entryId: dawn, word: "dawn", accent: "us", voiceId: "real-us" },
+      { entryId: dawn, word: "dawn", accent: "uk", voiceId: "real-uk", target: "entry" },
+      { entryId: dawn, word: "dawn", accent: "us", voiceId: "real-us", target: "entry" },
     ]);
     // The real AI replaces a stand-in.
     await publish("dawn-again", "Dawn came.");

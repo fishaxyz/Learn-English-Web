@@ -168,7 +168,7 @@ const view = (r: Row, script: string) => ({
   status: r.status as "DRAFT" | "APPROVED",
 });
 
-async function itemsOf(db: Database, revision: Pick<RevisionModel, "id" | "richText">, approvedOnly: boolean) {
+async function itemsOf(db: Database | Tx, revision: Pick<RevisionModel, "id" | "richText">, approvedOnly: boolean) {
   const found = await db
     .select()
     .from(rows)
@@ -183,7 +183,7 @@ export const lexicalItemsFor = (db: Database, revision: Pick<RevisionModel, "id"
   itemsOf(db, revision, false);
 
 /** What learners see: the approved items of a published revision, in sheet order. */
-export const approvedLexicalItems = (db: Database, revision: Pick<RevisionModel, "id" | "richText">) =>
+export const approvedLexicalItems = (db: Database | Tx, revision: Pick<RevisionModel, "id" | "richText">) =>
   itemsOf(db, revision, true);
 
 /** How many approved items a revision has (the lesson checklist counts them as vocabulary). */

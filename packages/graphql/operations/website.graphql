@@ -59,6 +59,8 @@ query ReadingLesson($slug: String!) {
         url
       }
       lexicalItems {
+        audioUk
+        audioUs
         id
         text
         kind

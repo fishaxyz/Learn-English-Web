@@ -133,3 +133,31 @@ export const dictionarySettings = pgTable("dictionary_settings", {
   usageCheckedAt: timestamp({ withTimezone: true }),
   updatedAt: updatedAt(),
 });
+
+/**
+ * Spoken phrases (ADR 0015): Lexical Vocabulary items said aloud, in the site's UK and US voices, once per site.
+ * The key is the text as said ("far-reaching consequences"; a structure says its example from the text), so any
+ * lesson with the same phrase reuses the sound. Single words use their Quick dictionary entry instead.
+ */
+export const dictionaryPhrases = pgTable(
+  "dictionary_phrases",
+  {
+    id: id(),
+    siteId: uuid()
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    /** What's said. */
+    text: text().notNull(),
+    /** Lowercased, spaces tidied: one phrase per site. */
+    key: text().notNull(),
+    audioUkAssetId: uuid().references(() => mediaAssets.id, { onDelete: "set null" }),
+    audioUsAssetId: uuid().references(() => mediaAssets.id, { onDelete: "set null" }),
+    audioProvider: text(),
+    audioError: text(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("dictionary_phrases_key").on(t.siteId, t.key),
+    check("dictionary_phrases_text", sql`length(${t.text}) between 1 and 600`),
+  ]
+);

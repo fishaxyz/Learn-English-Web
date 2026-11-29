@@ -105,6 +105,9 @@ type PublicLexicalItem implements LexicalItemContent {
   pairedWith: String
   question: String
   languages: [LexicalItemLanguage!]!
+  "The item said aloud in the site's UK and US voices (a structure says its example), once voiced."
+  audioUk: String
+  audioUs: String
 }
 
 extend type ReadingResource {
