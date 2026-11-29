@@ -94,8 +94,8 @@ test("an editor approves a lesson's analysis, and learners see it in Analysis Mo
   await expect(card.getByText("Object", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
 
-  // The Download menu has the passage in Analysis Mode, as PDF and Word (ADR 0019).
-  await page.locator("summary", { hasText: "Download" }).click();
+  // The Download tab has the passage in Analysis Mode, as PDF and Word (ADR 0019).
+  await page.getByRole("tab", { name: /^Download/ }).click();
   await expect(page.getByText("The passage coloured by sentence parts")).toBeVisible();
   for (const ext of ["pdf", "docx"]) {
     const link = page.locator(`a[href$="/analysis.${ext}"]`);
@@ -103,7 +103,7 @@ test("an editor approves a lesson's analysis, and learners see it in Analysis Mo
     const res = await page.request.get((await link.getAttribute("href")) ?? "");
     expect(res.status()).toBe(200);
   }
-  await page.keyboard.press("Escape");
+  await page.getByRole("tab", { name: "Article" }).click();
 
   // The choice is remembered, and turning it off removes the colours.
   await page.reload();

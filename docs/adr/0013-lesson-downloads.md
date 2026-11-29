@@ -47,3 +47,10 @@ answers, and the vocabulary. The owner chose:
 - The answer key is open to anyone who downloads it, before or after trying the questions.
 - When the API runs on more than one server, each keeps its own cache. A shared cache or stored files (R2) can come
   later.
+
+## Update (2026-11-29): a Download tab
+
+The menu in the lesson's top bar became a **Download** tab beside Article, Questions and Lexical Vocabulary. Each
+file is a card with a preview and its PDF and Word buttons. A preview shows the file's PDF inside the card on a
+computer, and opens it in a new tab on a phone (phones don't show PDFs inside a page). Previews ask for
+`?inline=1`, which serves the same file to be shown rather than saved.

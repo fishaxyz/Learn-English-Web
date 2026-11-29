@@ -68,12 +68,18 @@ test("an editor makes a lesson from its script, questions and vocabulary files",
   await page.goto(`${WEBSITE}/reading/${slug}`);
   await expect(page.locator("#panel-article strong", { hasText: "disrupted" })).toBeVisible();
 
-  // Learners download the Reading test, the answer key and the vocabulary (in their language), as PDF or Word.
-  await page.locator("summary", { hasText: "Download" }).click();
+  // Learners download the Reading test, the answer key and the vocabulary (in their language), as PDF or Word,
+  // from the Download tab: a card per file, each with a preview.
+  await page.getByRole("tab", { name: /^Download/ }).click();
+  const readingCard = page.getByRole("listitem", { name: "Reading test" });
+  await readingCard.getByRole("button", { name: "👁 Preview" }).click();
+  await expect(readingCard.getByTitle("Reading test preview")).toHaveAttribute("src", /\/reading-test\.pdf\?inline=1$/);
+  await readingCard.getByRole("button", { name: "Close preview" }).click();
+  await expect(readingCard.getByTitle("Reading test preview")).toHaveCount(0);
   for (const name of ["Reading test, PDF", "Reading test, Word", "Answer key, PDF", "Vocabulary, Word"]) {
     await expect(page.getByRole("link", { name })).toBeVisible();
   }
-  await expect(page.getByText("In Vietnamese")).toBeVisible();
+  await expect(page.getByText(/Meanings and translations in Vietnamese/)).toBeVisible();
   await expect(page.getByRole("link", { name: "Vocabulary, PDF" })).toHaveAttribute(
     "href",
     /\/vocabulary\.pdf\?language=vi$/
@@ -88,7 +94,7 @@ test("an editor makes a lesson from its script, questions and vocabulary files",
     page.getByRole("link", { name: "Vocabulary, Word" }).click(),
   ]);
   expect(vocabulary.suggestedFilename()).toBe(`${slug}-vocabulary-vi.docx`);
-  await page.keyboard.press("Escape");
+  await page.getByRole("tab", { name: "Article" }).click();
   await expect(page.getByRole("link", { name: "Answer key, PDF" })).toBeHidden();
 
   // Learners: three sets (4 + 5 + 4 marks); the summary's explanations show after checking.

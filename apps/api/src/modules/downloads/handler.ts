@@ -8,7 +8,7 @@ import { publishedLesson, type DownloadLesson } from "./lesson";
 import { toPdf } from "./pdf";
 
 /**
- * GET /downloads/<revision>/<file>.<pdf|docx>[?language=vi] (ADR 0013): a published lesson's Reading test, answer
+ * GET /downloads/<revision>/<file>.<pdf|docx>[?language=vi][&inline=1] (ADR 0013): a published lesson's Reading test, answer
  * key, vocabulary or Analysis Mode passage (ADR 0019), made on request. Only the version a lesson currently publishes has downloads. Published
  * versions never change, so each file is kept once made (a small in-memory cache).
  */
@@ -61,6 +61,8 @@ export function createDownloads({ db, log }: { db: Database; log: Logger }) {
     }
     const [, revisionId = "", file = "", format = ""] = match as unknown as [string, string, DownloadFile, "pdf"];
     const language = url.searchParams.get("language") ?? "vi";
+    // ?inline=1: shown in the browser (the website's previews) rather than saved.
+    const inline = url.searchParams.get("inline") === "1";
     if (!(TRANSLATION_LOCALES as readonly string[]).includes(language)) {
       res.writeHead(400, { "content-type": "text/plain" }).end("Unknown language");
       return true;
@@ -71,7 +73,7 @@ export function createDownloads({ db, log }: { db: Database; log: Logger }) {
         res.writeHead(200, {
           "content-type": FORMATS[format as keyof typeof FORMATS].type,
           "content-length": made.body.length,
-          "content-disposition": `attachment; filename="${made.filename}"`,
+          "content-disposition": `${inline ? "inline" : "attachment"}; filename="${made.filename}"`,
           "cache-control": "public, max-age=300",
           "x-content-type-options": "nosniff",
         });

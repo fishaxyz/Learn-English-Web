@@ -239,6 +239,9 @@ describe.skipIf(!testDatabaseUrl)("lesson downloads", () => {
       'attachment; filename="dark-vocabulary-fr.pdf"',
     ]);
     expect((await fetch(local(`http://api.test/downloads/${revisionId}/vocabulary.pdf?language=xx`))).status).toBe(400);
+    // A preview: the same file, shown in the browser instead of saved.
+    const preview = await fetch(local(`http://api.test/downloads/${revisionId}/vocabulary.pdf?language=fr&inline=1`));
+    expect(preview.headers.get("content-disposition")).toBe('inline; filename="dark-vocabulary-fr.pdf"');
     expect((await fetch(local(`http://api.test/downloads/${revisionId}/script.pdf`))).status).toBe(404);
     expect((await fetch(local(`http://api.test/downloads/${revisionId}/reading-test.rtf`))).status).toBe(404);
   });

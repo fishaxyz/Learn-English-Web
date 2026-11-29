@@ -25,7 +25,7 @@ import {
 } from "./analysis-marks";
 import { AudioPlayer, type PlayerHandle, type Track } from "./audio-player";
 import { LexicalPanel, type LexicalItem } from "./lexical-panel";
-import { DownloadMenu, type LessonDownload } from "./download-menu";
+import { DownloadPanel, type LessonDownload } from "./download-panel";
 import { QuickDictionaryCard, type LessonWord, type OpenWord } from "./quick-dictionary";
 
 const SENTENCE_HIGHLIGHT = "sentence-hover";
@@ -39,7 +39,7 @@ const highlightRegistry = (): HighlightRegistry | null =>
     ? (CSS as unknown as { highlights: HighlightRegistry }).highlights
     : null;
 
-type Tab = "article" | "questions" | "vocabulary";
+type Tab = "article" | "questions" | "vocabulary" | "downloads";
 
 /** Sentence translations by language, then by `${blockId}:${start}` of the sentence. */
 export type Translations = Record<string, Record<string, string>>;
@@ -345,6 +345,10 @@ export function ReadingExperience({
     { id: "article", label: "Article" },
     { id: "questions", label: "Questions", count: questionCount },
     { id: "vocabulary", label: "Lexical Vocabulary", count: lexicalItems.length },
+    // The lesson's files (ADR 0013): one card each, with a preview.
+    ...(downloads.length
+      ? [{ id: "downloads" as const, label: "Download", count: new Set(downloads.map((d) => d.file)).size }]
+      : []),
   ];
 
   function choose(next: Tab) {
@@ -404,7 +408,6 @@ export function ReadingExperience({
               <Switch label="Analysis Mode" on={prefs.analysis} onChange={(on) => update({ analysis: on })} />
             </span>
           ) : null}
-          <DownloadMenu downloads={downloads} language={prefs.language} />
           <button
             type="button"
             aria-expanded={settingsOpen}
@@ -519,6 +522,16 @@ export function ReadingExperience({
         className="font-sans"
       >
         <LexicalPanel items={lexicalItems} language={prefs.language} />
+      </div>
+
+      <div
+        id="panel-downloads"
+        role="tabpanel"
+        aria-labelledby="tab-downloads"
+        hidden={tab !== "downloads"}
+        className="font-sans"
+      >
+        <DownloadPanel downloads={downloads} language={prefs.language} />
       </div>
     </div>
   );
