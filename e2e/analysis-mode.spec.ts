@@ -74,8 +74,19 @@ test("an editor approves a lesson's analysis, and learners see it in Analysis Mo
   await expect(page.getByText(/Published as revision 1\./)).toBeVisible();
   await expect.poll(() => wordCount(slug), { timeout: 60_000 }).toBeGreaterThan(0);
 
-  // Learners: off by default; the switch colours the article and shows the legend.
+  // The voice-over bar is the article's: only on the Article tab, and leaving it stops the sound.
   await page.goto(`${WEBSITE}/reading/${slug}`);
+  const bar = page.getByRole("region", { name: "Listen to the text" });
+  await expect(bar).toBeVisible();
+  await bar.getByRole("button", { name: "Listen" }).click();
+  await expect.poll(() => page.evaluate(() => document.querySelector("audio")?.paused)).toBe(false);
+  await page.getByRole("tab", { name: /^Questions/ }).click();
+  await expect(bar).toBeHidden();
+  expect(await page.evaluate(() => document.querySelector("audio")?.paused)).toBe(true);
+  await page.getByRole("tab", { name: "Article" }).click();
+  await expect(bar).toBeVisible();
+
+  // Learners: off by default; the switch colours the article and shows the legend.
   const article = page.locator("#panel-article");
   await expect(article.locator("sup")).toHaveCount(0);
   await page.getByRole("switch", { name: "Analysis Mode" }).click();

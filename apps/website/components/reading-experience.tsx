@@ -360,6 +360,8 @@ export function ReadingExperience({
   ];
 
   function choose(next: Tab) {
+    // The voice-over belongs to the article: its bar hides on the other tabs, so it stops there too.
+    if (next !== "article") player.current?.pause();
     setTab(next);
     setNotice(null);
     // When the learner has scrolled down the article, the new tab starts at its top.
@@ -449,7 +451,12 @@ export function ReadingExperience({
             <ReadingSettingsControls />
           </div>
         ) : null}
-        {tracks.length ? <AudioPlayer ref={player} tracks={tracks} text={text} /> : null}
+        {/* The article's voice-over: shown on the Article tab only, kept loaded (and where it stopped) elsewhere. */}
+        {tracks.length ? (
+          <div hidden={tab !== "article"}>
+            <AudioPlayer ref={player} tracks={tracks} text={text} />
+          </div>
+        ) : null}
       </div>
 
       <div

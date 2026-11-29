@@ -12,6 +12,8 @@ export type Track = Lesson["audioTracks"][number];
 export type PlayerHandle = {
   /** Plays the words between these code-point offsets of a block, if the current voice has timings for them. */
   playSpan(blockId: string, start: number, end: number): boolean;
+  /** Stops playing (it carries on from there when played again). */
+  pause(): void;
 };
 
 type Speed = 1 | 0.75;
@@ -160,6 +162,10 @@ export const AudioPlayer = forwardRef<
   useEffect(() => clearHighlights, []);
 
   useImperativeHandle(ref, () => ({
+    pause() {
+      stopAt.current = null;
+      audio.current?.pause();
+    },
     playSpan(blockId, start, end) {
       const el = audio.current;
       const words = track?.wordTimings.filter((t) => t.blockId === blockId && t.start < end && t.end > start) ?? [];
