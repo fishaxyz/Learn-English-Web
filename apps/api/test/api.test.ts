@@ -2,7 +2,7 @@ import { schema } from "@english/database";
 import { testDatabaseUrl } from "@english/database/testing";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { testDeps } from "./deps";
+import { TEST_WORKER_TOKEN, testDeps } from "./deps";
 import { codeOf, createHarness, type Harness } from "./helpers";
 
 const LIST = `query List($filter: ResourceFilter, $first: Int!, $after: String) {
@@ -474,13 +474,20 @@ describe.skipIf(!testDatabaseUrl)("Phase 1 API", () => {
       const server = createServer(handler).listen(0);
       const port = (server.address() as { port: number }).port;
       const big = JSON.stringify({ query: `{ health { status } }`, padding: "x".repeat(200_000) });
-      const res = await fetch(`http://127.0.0.1:${port}/graphql`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: big,
-      });
-      server.close();
+      const post = (headers: Record<string, string>, body = big) =>
+        fetch(`http://127.0.0.1:${port}/graphql`, {
+          method: "POST",
+          headers: { "content-type": "application/json", ...headers },
+          body,
+        });
+      const res = await post({});
       expect(res.status).toBe(413);
+      // The worker may send a long lesson's words (ADR 0018), up to its own limit; a wrong token gets no more.
+      expect((await post({ "x-worker-token": TEST_WORKER_TOKEN })).status).not.toBe(413); // past the size check
+      expect((await post({ "x-worker-token": "wrong" })).status).toBe(413);
+      const huge = JSON.stringify({ query: `{ health { status } }`, padding: "x".repeat(2_100_000) });
+      expect((await post({ "x-worker-token": TEST_WORKER_TOKEN }, huge)).status).toBe(413);
+      server.close();
     });
   });
 });

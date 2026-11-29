@@ -112,6 +112,48 @@ describe("a Wiktionary entry", () => {
     expect(gloss("it is what it is", "phrase")).toBeUndefined(); // five words
   });
 
+  it("gives a phrase its most translated meaning, which Wiktionary may list after the literal one", () => {
+    const senses = [
+      { glosses: ["To hold while moving it out."], tags: ["transitive"] },
+      { glosses: ["To fulfill."], tags: ["idiomatic", "transitive"] },
+      { glosses: ["To execute or perform."], tags: ["transitive"] },
+    ];
+    const t = (sense: string, lang_code: string, word: string) => ({ sense, lang_code, word });
+    const translations = [
+      t("to hold (something) while moving it out", "vi", "mang ra"),
+      t("to fulfill — see also fulfill, realize", "vi", "thực hiện"),
+      t("to fulfill — see also fulfill, realize", "fr", "accomplir"),
+    ];
+    expect(referenceRow({ word: "carry out", pos: "verb", senses, translations })).toMatchObject({
+      definition: "To fulfill.",
+      translations: { vi: ["thực hiện"], fr: ["accomplir"] },
+    });
+    // Without translation tables, the first idiomatic meaning.
+    expect(referenceRow({ word: "carry out", pos: "verb", senses })?.definition).toBe("To fulfill.");
+    // "switch off": the device, not the idiom "to lose interest".
+    const off = [
+      { glosses: ["To stop or disable a device by turning a switch."], tags: ["transitive"] },
+      { glosses: ["To lose interest."], tags: ["idiomatic"] },
+    ];
+    const offT = [t("turn switch to off position", "vi", "tắt"), t("turn switch to off position", "fr", "éteindre")];
+    expect(referenceRow({ word: "switch off", pos: "verb", senses: off, translations: offT })?.definition).toBe(
+      "To stop or disable a device by turning a switch."
+    );
+    // The full dump keeps translations with their meaning.
+    const withTables = [
+      { ...off[0]!, translations: [t("", "vi", "tắt"), t("", "fr", "éteindre")] },
+      { ...off[1]!, translations: [t("", "fr", "décrocher")] },
+    ];
+    expect(referenceRow({ word: "switch off", pos: "verb", senses: withTables.reverse() })).toMatchObject({
+      definition: "To stop or disable a device by turning a switch.",
+      translations: { vi: ["tắt"], fr: ["éteindre"] },
+    });
+    // A single word keeps Wiktionary's order.
+    expect(referenceRow({ word: "carry", pos: "verb", senses, translations })?.definition).toBe(
+      "To hold while moving it out."
+    );
+  });
+
   it("makes a phrase's IPA from its words' when Wiktionary has none", () => {
     const ipa = new Map([
       ["rely", "/rɪˈlaɪ/"],

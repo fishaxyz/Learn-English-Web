@@ -8,8 +8,11 @@ import {
 } from "graphql";
 import type { Plugin } from "graphql-yoga";
 
-/** Limits on what one request may ask for (AGENTS.md §6). Checked before anything runs. */
-export const LIMITS = { depth: 10, aliases: 20, bodyBytes: 100_000 };
+/**
+ * Limits on what one request may ask for (AGENTS.md §6). Checked before anything runs. The worker (its service
+ * token checked) may send more: a long lesson's words and phrase candidates (ADR 0018).
+ */
+export const LIMITS = { depth: 10, aliases: 20, bodyBytes: 100_000, workerBodyBytes: 2_000_000 };
 
 const tooMuch = (message: string) => new GraphQLError(message, { extensions: { code: "VALIDATION_ERROR" } });
 

@@ -106,7 +106,11 @@ export function createApp(deps: ApiDependencies, options: AppOptions) {
       // Bodies must declare their size, and stay under the limit (AGENTS.md §6).
       const length = Number(req.headers["content-length"]);
       if (!Number.isFinite(length)) return reject(res, 411, "Content-Length is required");
-      if (length > LIMITS.bodyBytes) return reject(res, 413, "The request body is too large");
+      const token = req.headers["x-worker-token"];
+      const worker = typeof token === "string" && isWorkerToken(token, deps.workerToken);
+      if (length > (worker ? LIMITS.workerBodyBytes : LIMITS.bodyBytes)) {
+        return reject(res, 413, "The request body is too large");
+      }
     }
     return yoga(req, res);
   };

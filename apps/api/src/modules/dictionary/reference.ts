@@ -136,14 +136,46 @@ function translationsOf(meanings: Translation[][], list: Translation[]) {
   return out;
 }
 
+const meaningWords = (s: string) => new Set(s.toLowerCase().match(/[a-z]{3,}/g) ?? []);
+
+/**
+ * A phrase's main meaning. Wiktionary often lists the literal one first ("carry out: to hold while moving it out");
+ * the most translated one is the one learners look up ("to fulfill", ADR 0018). Translations sit with their meaning
+ * (the full dump) or in the entry's list, labelled with it: then it's the meaning whose words the label shares most.
+ * Without translations, the first idiomatic meaning.
+ */
+export function mainMeaning(senses: Sense[], translations: Translation[]) {
+  const most = senses.reduce<Sense | undefined>(
+    (best, s) => ((s.translations?.length ?? 0) > (best?.translations?.length ?? 0) ? s : best),
+    undefined
+  );
+  if (most) return { sense: most, label: undefined };
+  const counts = new Map<string, number>();
+  for (const t of translations) if (t.sense) counts.set(t.sense, (counts.get(t.sense) ?? 0) + 1);
+  const label = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
+  if (label) {
+    const wanted = meaningWords(label);
+    let best: { sense: Sense; shared: number } | null = null;
+    for (const sense of senses) {
+      const shared = [...meaningWords(sense.glosses?.[0] ?? "")].filter((w) => wanted.has(w)).length;
+      if (shared > (best?.shared ?? 0)) best = { sense, shared };
+    }
+    if (best) return { sense: best.sense, label };
+  }
+  return { sense: senses.find((s) => s.tags?.includes("idiomatic")), label };
+}
+
 /** One reference row from a Wiktionary entry, or null for what the dictionary leaves out. */
 export function referenceRow(entry: WiktionaryEntry): ReferenceRow | null {
   const word = entry.word ?? "";
   const pos = POS[entry.pos ?? ""];
   if (!pos || !isWord(word, pos) || (entry.lang_code && entry.lang_code !== "en")) return null;
-  const senses = (entry.senses ?? []).filter(
+  const usable = (entry.senses ?? []).filter(
     (s) => s.glosses?.length && !s.form_of && !s.alt_of && !s.tags?.some((t) => SKIP_SENSE.has(t))
   );
+  const main = word.includes(" ") ? mainMeaning(usable, entry.translations ?? []) : null;
+  const senses = main?.sense ? [main.sense, ...usable.filter((s) => s !== main.sense)] : usable;
+  const list = entry.translations ?? [];
   const gloss = senses[0]?.glosses?.[0];
   const sounds = entry.sounds ?? [];
   const row: ReferenceRow = {
@@ -155,7 +187,7 @@ export function referenceRow(entry: WiktionaryEntry): ReferenceRow | null {
     // The card's meaning first, then the other usable ones, then the rest.
     translations: translationsOf(
       [...senses, ...(entry.senses ?? []).filter((x) => !senses.includes(x))].map((x) => x.translations ?? []),
-      entry.translations ?? []
+      main?.label === undefined ? list : [...list.filter((t) => t.sense === main.label), ...list]
     ),
   };
   // A form-only entry ("disrupted: simple past of disrupt") has nothing of its own to show.

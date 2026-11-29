@@ -114,9 +114,10 @@ test("a published lesson's words get Quick dictionary cards, and editors can cor
     await page.keyboard.press("Escape");
     await expect(phrase).toBeHidden();
   }
-  // And a bold one: "rely on".
-  await page.locator("#panel-article strong", { hasText: "rely on" }).click();
-  await expect(page.getByRole("dialog", { name: "rely on: Quick dictionary" })).toBeVisible();
+  // "switched off": its device meaning, not the idiom "to lose interest".
+  await clickText(page, "switched off after midnight", "off");
+  const off = page.getByRole("dialog", { name: "switched off: Quick dictionary" });
+  await expect(off.getByText(/^To stop or disable a device/)).toBeVisible();
   await page.keyboard.press("Escape");
 
   // The switch turns it off: a tap on the word no longer opens a card.

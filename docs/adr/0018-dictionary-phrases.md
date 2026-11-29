@@ -15,7 +15,11 @@ single words only.
 - **The reference data keeps phrases.** The Wiktionary import also keeps entries of two to four words that are verbs,
   phrases (Wiktionary's "phrase" and "prepositional phrase"), prepositions, conjunctions, adverbs or adjectives. It
   leaves out noun phrases ("climate change"), so hovering "change" still opens its own card. When Wiktionary has no
-  IPA for a phrase, it is put together from ipa-dict's IPA for its words ("rely on" → /rɪˈlaɪ ɒn/).
+  IPA for a phrase, it is put together from ipa-dict's IPA for its words ("carry out" → /ˈkæ.ɹi aʊt/).
+- **A phrase's main meaning is its most translated one.** Wiktionary often lists the literal meaning first ("carry
+  out: to hold while moving it out"). The meaning with the most translations is the one people look up ("to
+  fulfill"; "switch off" → the device, not "to lose interest"). Without translations, the first meaning tagged
+  idiomatic. Single words keep Wiktionary's order.
 - **The worker suggests, the dictionary decides.** For each lesson, the worker (spaCy) lists candidate phrases:
   - a verb with its particle or preposition, from the sentence's grammar, up to three words apart ("took it away" →
     take away, "turned the lights off" → turn off), with the verb's form ("past tense of");
@@ -35,7 +39,13 @@ single words only.
   page until "Add words from published lessons" is pressed. Only new entries are voiced.
 - **Dictionary search** finds phrases by prefix, and an inflected first word finds its phrase ("relied on" → rely on).
 
+- **The worker may send bigger results.** A lesson's phrase candidates are a few hundred KB, so requests that carry
+  the worker's service token may be up to 2 MB; everyone else keeps the 100 KB limit.
+
 ## Consequences
+
+- Wiktionary doesn't have every phrase learners think of as one: it has no "rely on" entry, so "rely" and "on" stay
+  separate cards.
 
 - Some grammar matches are wrong in context: "walk on the beach" can open "walk on" when Wiktionary has it. Editors
   can't yet split a phrase back into words; that can be added if it happens often.
