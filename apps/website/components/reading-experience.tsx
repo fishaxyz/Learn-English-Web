@@ -341,6 +341,19 @@ export function ReadingExperience({
           },
         };
 
+  /**
+   * Each tab's own light colour (the theme's pastels): pale when closed, full with a darker outline when open.
+   * Classes are written out whole so Tailwind finds them.
+   */
+  const TAB_TINT: Record<Tab, string> = {
+    article:
+      "bg-pastel-lilac/55 text-pastel-lilac-ink aria-selected:bg-pastel-lilac aria-selected:border-pastel-lilac-ink",
+    questions: "bg-pastel-sky/55 text-pastel-sky-ink aria-selected:bg-pastel-sky aria-selected:border-pastel-sky-ink",
+    vocabulary:
+      "bg-pastel-mint/55 text-pastel-mint-ink aria-selected:bg-pastel-mint aria-selected:border-pastel-mint-ink",
+    downloads:
+      "bg-pastel-butter/55 text-pastel-butter-ink aria-selected:bg-pastel-butter aria-selected:border-pastel-butter-ink",
+  };
   /** Each tab's icon, its name, and a shorter one where a phone needs it ("Vocabulary"). */
   const tabs: { id: Tab; icon: string; label: string; short?: string; count?: number }[] = [
     { id: "article", icon: "📖", label: "Article" },
@@ -385,8 +398,8 @@ export function ReadingExperience({
       {/* The lesson's parts and its voice-over stay at the top of the screen while the learner scrolls. */}
       <div className="sticky top-0 z-30 -mx-4 flex flex-col gap-3 bg-paper/80 px-4 py-3 font-sans backdrop-blur-md">
         {/*
-          The lesson's parts as one segmented control: a white track, the open part a violet pill. On a phone every
-          tab gets an equal column (icon above a short name), so all of them always fit; on a computer, full names.
+          The lesson's parts as light coloured buttons, one colour each; the open one fuller, outlined and lifted. On a
+          phone every tab gets an equal column (icon above a short name), so all of them always fit.
         */}
         <div className="flex items-center gap-2 sm:gap-3">
           <div
@@ -394,7 +407,7 @@ export function ReadingExperience({
             aria-label="Lesson parts"
             onKeyDown={onTabKey}
             style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
-            className="grid min-w-0 flex-1 gap-1 rounded-[1.35rem] border border-line/70 bg-surface p-1 shadow-soft sm:flex sm:flex-none sm:rounded-full"
+            className="grid min-w-0 flex-1 gap-1.5 py-1 sm:flex sm:flex-wrap sm:gap-2.5"
           >
             {tabs.map((t) => (
               <button
@@ -406,7 +419,7 @@ export function ReadingExperience({
                 aria-controls={`panel-${t.id}`}
                 tabIndex={tab === t.id ? 0 : -1}
                 onClick={() => choose(t.id)}
-                className="group relative flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-[1.05rem] px-1 py-1.5 text-[0.72rem] font-bold text-muted transition-colors hover:bg-accent-soft hover:text-accent focus-visible:outline-2 focus-visible:outline-accent aria-selected:bg-accent aria-selected:text-on-accent aria-selected:shadow-button sm:flex-row sm:gap-2 sm:rounded-full sm:px-4 sm:py-2 sm:text-sm"
+                className={`group relative flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 border-transparent px-0.5 py-1.5 text-[0.68rem] font-bold tracking-tight transition hover:-translate-y-0.5 hover:shadow-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent aria-selected:-translate-y-0.5 aria-selected:shadow-soft sm:flex-row sm:gap-2 sm:rounded-full sm:px-4 sm:py-2 sm:text-sm sm:tracking-normal ${TAB_TINT[t.id]}`}
               >
                 <span aria-hidden="true" className="text-lg leading-none sm:text-base">
                   {t.icon}
@@ -422,7 +435,7 @@ export function ReadingExperience({
                   )}
                 </span>
                 {t.count !== undefined ? (
-                  <span className="absolute top-1 right-1.5 min-w-4 rounded-full bg-accent-soft px-1 text-[0.65rem] leading-4 font-extrabold text-accent group-aria-selected:bg-on-accent/25 group-aria-selected:text-on-accent sm:static sm:px-1.5 sm:text-xs">
+                  <span className="absolute top-1 right-1.5 min-w-4 rounded-full bg-surface/85 px-1 text-[0.65rem] leading-4 font-extrabold sm:static sm:px-1.5 sm:text-xs">
                     {t.count}
                   </span>
                 ) : null}
