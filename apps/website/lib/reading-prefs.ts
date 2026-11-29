@@ -4,8 +4,8 @@ import { useSyncExternalStore } from "react";
 
 /** How the text follows the voice-over: the word being spoken, its sentence, or both. */
 export type FollowAlong = "word" | "sentence" | "combined";
-/** Where translations show: under a sentence the learner taps, under every sentence or paragraph, or beside it. */
-export type DisplayMode = "on-demand" | "sentence" | "paragraph" | "side-by-side";
+/** Where translations show: under a sentence the learner taps, or under every sentence. */
+export type DisplayMode = "on-demand" | "sentence";
 
 /** What Repeat loops: the whole recording, or the sentence being spoken. */
 export type RepeatMode = "recording" | "sentence";
@@ -36,8 +36,6 @@ export const REPEAT_LABEL: Record<RepeatMode, string> = {
 export const DISPLAY_LABEL: Record<DisplayMode, string> = {
   "on-demand": "On demand",
   sentence: "Sentence by sentence",
-  paragraph: "Paragraph by paragraph",
-  "side-by-side": "Side by side",
 };
 
 const KEY = "learn-english-web:reading-prefs";

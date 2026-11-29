@@ -284,59 +284,35 @@ export function ReadingExperience({
     }
   }
 
-  // Translations, placed by the display mode: after a tapped sentence, after every sentence or paragraph, or beside.
+  // Translations, placed by the display mode: after a tapped sentence, or after every sentence.
   const byLanguage = translations[prefs.language] ?? {};
   const hasTranslations = Object.keys(byLanguage).length > 0;
   const translationOf = (blockId: string, text: string, span: { start: number; end: number }) =>
     byLanguage[`${blockId}:${span.start}`] ?? (previewTranslations ? example(prefs.language, text, span) : null);
-  const paragraphOf = (blockId: string, text: string) =>
-    sentencesOf(text)
-      .map((span) => translationOf(blockId, text, span))
-      .filter(Boolean)
-      .join(" ");
-  const line = "block border-l-2 border-accent/40 pl-3 font-sans text-base leading-relaxed text-muted";
   const lang = prefs.language;
   const extras: BlockExtras | undefined = !prefs.translate
     ? undefined
-    : prefs.display === "sentence" || prefs.display === "on-demand"
-      ? {
-          insertAfter: (blockId, text) => {
-            const out = new Map<number, ReactNode>();
-            for (const span of sentencesOf(text)) {
-              if (prefs.display === "on-demand" && !shown.has(`${blockId}:${span.start}`)) continue;
-              const t = translationOf(blockId, text, span);
-              if (t)
-                out.set(
-                  span.end,
-                  <span data-extra="" lang={lang} className={`${line} my-2`}>
-                    {t}
-                  </span>
-                );
-            }
-            return out;
-          },
-        }
-      : {
-          wrap: (blockId, text, block) => {
-            const t = paragraphOf(blockId, text);
-            if (!t) return block;
-            return prefs.display === "side-by-side" ? (
-              <div className="grid gap-x-8 gap-y-2 md:grid-cols-2">
-                {block}
-                <p data-extra="" lang={lang} className="font-sans text-base leading-relaxed text-muted">
+    : {
+        insertAfter: (blockId, text) => {
+          const out = new Map<number, ReactNode>();
+          for (const span of sentencesOf(text)) {
+            if (prefs.display === "on-demand" && !shown.has(`${blockId}:${span.start}`)) continue;
+            const t = translationOf(blockId, text, span);
+            if (t)
+              out.set(
+                span.end,
+                <span
+                  data-extra=""
+                  lang={lang}
+                  className="my-2 block border-l-2 border-accent/40 pl-3 font-sans text-base leading-relaxed text-muted"
+                >
                   {t}
-                </p>
-              </div>
-            ) : (
-              <>
-                {block}
-                <p data-extra="" lang={lang} className={`${line} mt-2`}>
-                  {t}
-                </p>
-              </>
-            );
-          },
-        };
+                </span>
+              );
+          }
+          return out;
+        },
+      };
 
   const tabs: { id: Tab; label: string; count?: number }[] = [
     { id: "article", label: "Article" },

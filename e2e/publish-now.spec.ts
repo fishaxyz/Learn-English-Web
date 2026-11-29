@@ -107,9 +107,9 @@ test("an admin publishes an essay with Publish now", async ({ page }) => {
   await page.mouse.click(again.x, again.y);
   await expect.poll(() => lit("read-along-sentence")).toBe("Others go for a run.");
 
+  // Two display modes: under every sentence (the default), or on demand.
   const display = page.getByRole("radiogroup", { name: "Display mode" });
-  await display.getByRole("radio", { name: "Paragraph by paragraph" }).click();
-  await expect(page.locator("p[data-extra]")).toContainText("[Vietnamese translation of “Many people");
+  await expect(display.getByRole("radio")).toHaveText(["On demand", "Sentence by sentence"]);
   await display.getByRole("radio", { name: "On demand" }).click();
   await expect(standIn).toBeHidden();
   const tapAgain = await pointAt("Others");
