@@ -14,7 +14,10 @@ single words only.
 
 - **The reference data keeps phrases.** The Wiktionary import also keeps entries of two to four words that are verbs,
   phrases (Wiktionary's "phrase" and "prepositional phrase"), prepositions, conjunctions, adverbs or adjectives. It
-  leaves out noun phrases ("climate change"), so hovering "change" still opens its own card. When Wiktionary has no
+  leaves out noun phrases ("climate change"), so hovering "change" still opens its own card. It also leaves out
+  phrases that match ordinary text more often than they mean themselves: those ending in an article or a pronoun
+  ("on the", "make it" in "make it easier", "in one"), those starting with "of", "and", "or" or "but" ("of the
+  world"), and Wiktionary's "just its words" meanings ("may be: used other than figuratively or idiomatically"). When Wiktionary has no
   IPA for a phrase, it is put together from ipa-dict's IPA for its words ("carry out" → /ˈkæ.ɹi aʊt/).
 - **A phrase's main meaning is its most translated one.** Wiktionary often lists the literal meaning first ("carry
   out: to hold while moving it out"). The meaning with the most translations is the one people look up ("to

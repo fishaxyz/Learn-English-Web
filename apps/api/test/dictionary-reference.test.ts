@@ -110,6 +110,18 @@ describe("a Wiktionary entry", () => {
     expect(referenceRow({ word: "at the end of", pos: "phrase", senses: [{ glosses: ["x"] }] })?.pos).toBe("phrase");
     expect(gloss("climate change", "noun")).toBeUndefined();
     expect(gloss("it is what it is", "phrase")).toBeUndefined(); // five words
+    // Phrases that match ordinary text more than they mean themselves.
+    expect(gloss("on the", "phrase")).toBeUndefined();
+    expect(gloss("make it", "verb")).toBeUndefined();
+    expect(gloss("of the world", "phrase")).toBeUndefined();
+    expect(gloss("rather than", "prep")).toBe("rather than");
+    // Wiktionary's "just its words" entries.
+    const literal = {
+      word: "may be",
+      pos: "adv",
+      senses: [{ glosses: ["Used other than figuratively or idiomatically: see may, be."] }],
+    };
+    expect(referenceRow(literal)).toBeNull();
   });
 
   it("gives a phrase its most translated meaning, which Wiktionary may list after the literal one", () => {

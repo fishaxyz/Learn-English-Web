@@ -79,8 +79,37 @@ const WORD = /^[a-z][a-z'-]{0,39}$/;
  */
 const PHRASE = /^[a-z][a-z'-]*( [a-z][a-z'-]*){1,3}$/;
 const PHRASE_POS = new Set(["verb", "phrase", "prep", "conj", "adv", "adj"]);
-const isWord = (word: string, pos: string) =>
-  WORD.test(word) || (word.length <= 60 && PHRASE.test(word) && PHRASE_POS.has(pos));
+/**
+ * Phrases that match ordinary text more often than they mean themselves: ending in an article or a pronoun ("on the",
+ * "make it" in "make it easier", "in one") or starting with a joining word ("of the world", "and that").
+ */
+const LOOSE_END = new Set([
+  "the",
+  "a",
+  "an",
+  "it",
+  "that",
+  "this",
+  "these",
+  "those",
+  "one",
+  "them",
+  "him",
+  "her",
+  "me",
+  "us",
+  "you",
+  "there",
+]);
+const LOOSE_START = new Set(["of", "and", "or", "but"]);
+const isPhrase = (word: string, pos: string) => {
+  if (word.length > 60 || !PHRASE.test(word) || !PHRASE_POS.has(pos)) return false;
+  const words = word.split(" ");
+  return !LOOSE_START.has(words[0] ?? "") && !LOOSE_END.has(words.at(-1) ?? "");
+};
+const isWord = (word: string, pos: string) => WORD.test(word) || isPhrase(word, pos);
+/** Wiktionary's mark for a phrase that just means its words ("may be: see may, be"). */
+const LITERAL = /^Used other than figuratively or idiomatically/i;
 
 /** A phrase's IPA from its words' ("rely on" → /rɪˈlaɪ ɒn/), when ipa-dict has every one of them. */
 export function phraseIpa(phrase: string, ipa: Map<string, string>) {
@@ -171,7 +200,12 @@ export function referenceRow(entry: WiktionaryEntry): ReferenceRow | null {
   const pos = POS[entry.pos ?? ""];
   if (!pos || !isWord(word, pos) || (entry.lang_code && entry.lang_code !== "en")) return null;
   const usable = (entry.senses ?? []).filter(
-    (s) => s.glosses?.length && !s.form_of && !s.alt_of && !s.tags?.some((t) => SKIP_SENSE.has(t))
+    (s) =>
+      s.glosses?.length &&
+      !s.form_of &&
+      !s.alt_of &&
+      !s.tags?.some((t) => SKIP_SENSE.has(t)) &&
+      !LITERAL.test(s.glosses[0] ?? "")
   );
   const main = word.includes(" ") ? mainMeaning(usable, entry.translations ?? []) : null;
   const senses = main?.sense ? [main.sense, ...usable.filter((s) => s !== main.sense)] : usable;
