@@ -342,17 +342,19 @@ export function ReadingExperience({
         };
 
   /**
-   * Each tab's own light colour (the theme's pastels): pale when closed, full with a darker outline when open.
+   * Each tab's own colour (the theme's pastels): the pastel with a thin outline when closed, and a deep fill of the
+   * same hue with light text when open, so both stand out from the page.
    * Classes are written out whole so Tailwind finds them.
    */
   const TAB_TINT: Record<Tab, string> = {
     article:
-      "bg-pastel-lilac/55 text-pastel-lilac-ink aria-selected:bg-pastel-lilac aria-selected:border-pastel-lilac-ink",
-    questions: "bg-pastel-sky/55 text-pastel-sky-ink aria-selected:bg-pastel-sky aria-selected:border-pastel-sky-ink",
+      "border-pastel-lilac-ink/25 bg-pastel-lilac text-pastel-lilac-ink aria-selected:border-pastel-lilac-ink aria-selected:bg-pastel-lilac-ink",
+    questions:
+      "border-pastel-sky-ink/25 bg-pastel-sky text-pastel-sky-ink aria-selected:border-pastel-sky-ink aria-selected:bg-pastel-sky-ink",
     vocabulary:
-      "bg-pastel-mint/55 text-pastel-mint-ink aria-selected:bg-pastel-mint aria-selected:border-pastel-mint-ink",
+      "border-pastel-mint-ink/25 bg-pastel-mint text-pastel-mint-ink aria-selected:border-pastel-mint-ink aria-selected:bg-pastel-mint-ink",
     downloads:
-      "bg-pastel-butter/55 text-pastel-butter-ink aria-selected:bg-pastel-butter aria-selected:border-pastel-butter-ink",
+      "border-pastel-butter-ink/25 bg-pastel-butter text-pastel-butter-ink aria-selected:border-pastel-butter-ink aria-selected:bg-pastel-butter-ink",
   };
   /** Each tab's icon, its name, and a shorter one where a phone needs it ("Vocabulary"). */
   const tabs: { id: Tab; icon: string; label: string; short?: string; count?: number }[] = [
@@ -419,7 +421,7 @@ export function ReadingExperience({
                 aria-controls={`panel-${t.id}`}
                 tabIndex={tab === t.id ? 0 : -1}
                 onClick={() => choose(t.id)}
-                className={`group relative flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 border-transparent px-0.5 py-1.5 text-[0.68rem] font-bold tracking-tight transition hover:-translate-y-0.5 hover:shadow-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent aria-selected:-translate-y-0.5 aria-selected:shadow-soft sm:flex-row sm:gap-2 sm:rounded-full sm:px-4 sm:py-2 sm:text-sm sm:tracking-normal ${TAB_TINT[t.id]}`}
+                className={`group relative flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 px-0.5 py-1.5 text-[0.68rem] font-bold tracking-tight transition hover:-translate-y-0.5 hover:shadow-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent aria-selected:-translate-y-0.5 aria-selected:text-paper aria-selected:shadow-soft sm:flex-row sm:gap-2 sm:rounded-full sm:px-4 sm:py-2 sm:text-sm sm:tracking-normal ${TAB_TINT[t.id]}`}
               >
                 <span aria-hidden="true" className="text-lg leading-none sm:text-base">
                   {t.icon}
@@ -435,7 +437,7 @@ export function ReadingExperience({
                   )}
                 </span>
                 {t.count !== undefined ? (
-                  <span className="absolute top-1 right-1.5 min-w-4 rounded-full bg-surface/85 px-1 text-[0.65rem] leading-4 font-extrabold sm:static sm:px-1.5 sm:text-xs">
+                  <span className="absolute top-1 right-1.5 min-w-4 rounded-full bg-surface px-1 text-[0.65rem] leading-4 font-extrabold text-ink sm:static sm:px-1.5 sm:text-xs">
                     {t.count}
                   </span>
                 ) : null}
