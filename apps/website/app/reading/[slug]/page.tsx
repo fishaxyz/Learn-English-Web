@@ -5,6 +5,7 @@ import { ReadingExperience } from "../../../components/reading-experience";
 import { VoiceTags } from "../../../components/voice-tags";
 import type { Chunk } from "../../../components/chunk-blocks";
 import type { TranslationLink } from "../../../components/translation-links";
+import type { Role } from "@english/ui";
 import { ReadingSettings } from "../../../components/reading-settings";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -39,7 +40,7 @@ function linksByLanguage(
     locale: string;
     blockId: string;
     start: number;
-    chunkLinks: { start: number; end: number; targetStart: number; targetEnd: number }[];
+    chunkLinks: { start: number; end: number; targetStart: number; targetEnd: number; role?: Role | null }[];
   }[]
 ) {
   const out: Record<string, Record<string, TranslationLink[]>> = {};
@@ -50,6 +51,7 @@ function linksByLanguage(
       sourceEnd: l.end,
       targetStart: l.targetStart,
       targetEnd: l.targetEnd,
+      role: l.role ?? null,
     }));
   }
   return out;

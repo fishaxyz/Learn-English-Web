@@ -208,7 +208,33 @@ body {
   background-color: var(--color-role-a);
 }
 
-/* Chunk links (ADR 0022): a chunk and the piece of its translation that means it, lit up together. */
+/* Chunk links (ADR 0022): a chunk and the piece of its translation that means it, lit up together in the chunk's
+   Analysis Mode colour (its part: Subject, Verb, Object, Complement, Adverbial), the same on both. */
+::highlight(translation-link-s) {
+  background-color: var(--color-role-s);
+  text-decoration: underline 2px var(--color-role-s-ink);
+  text-underline-offset: 3px;
+}
+::highlight(translation-link-v) {
+  background-color: var(--color-role-v);
+  text-decoration: underline 2px var(--color-role-v-ink);
+  text-underline-offset: 3px;
+}
+::highlight(translation-link-o) {
+  background-color: var(--color-role-o);
+  text-decoration: underline 2px var(--color-role-o-ink);
+  text-underline-offset: 3px;
+}
+::highlight(translation-link-c) {
+  background-color: var(--color-role-c);
+  text-decoration: underline 2px var(--color-role-c-ink);
+  text-underline-offset: 3px;
+}
+::highlight(translation-link-a) {
+  background-color: var(--color-role-a);
+  text-decoration: underline 2px var(--color-role-a-ink);
+  text-underline-offset: 3px;
+}
 ::highlight(translation-link) {
   background-color: var(--color-pastel-butter);
   color: var(--color-ink);

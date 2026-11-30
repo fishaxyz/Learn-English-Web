@@ -29,8 +29,9 @@ choose the English pieces too. Here the English pieces are fixed: the sentence's
 - **Dashboard**: under each translation, its links ("For most of the Earth's history → Trong phần lớn lịch sử Trái
   Đất") for the editor to check.
 - **Reading page**: where a sentence's translation shows (Sentence by sentence, or a tapped sentence in On demand),
-  hovering a linked chunk, or its piece of the translation, lights up both in butter yellow (the browser's highlight
-  API); a tap does the same on a phone.
+  hovering a linked chunk, or its piece of the translation, lights up both in the chunk's Analysis Mode colour
+  (Subject blue, Verb red, Object green, Complement purple, Adverbial amber; the API sends each link's part), drawn
+  above the sentence-under-the-pointer tint so both sides match exactly; a tap does the same on a phone.
 
 ## Consequences
 

@@ -38,7 +38,10 @@ async function chunksByPlace(db: Db, revisionId: string) {
   return new Map(
     approved.map((a) => [
       at(a),
-      { source: a.sourceText, chunks: a.parts.map((p) => ({ start: p.start - a.start, end: p.end - a.start })) },
+      {
+        source: a.sourceText,
+        chunks: a.parts.map((p) => ({ start: p.start - a.start, end: p.end - a.start, role: p.role })),
+      },
     ])
   );
 }
@@ -127,14 +130,24 @@ export async function unlinkedCount(db: Db, revisionId: string, locale: string) 
   }).length;
 }
 
-/** What learners get: each approved translation's links whose chunks are still approved chunks. */
+/**
+ * What learners get: each approved translation's links whose chunks are still approved chunks, each with its
+ * chunk's part, so both pieces light up in that part's Analysis Mode colour.
+ */
 export async function publicChunkLinks<T extends { blockId: string; start: number; chunkLinks: ChunkLink[] }>(
   db: Database,
   revisionId: string,
   translations: T[]
 ) {
   const chunks = await chunksByPlace(db, revisionId);
-  return translations.map((t) => ({ ...t, chunkLinks: current(t.chunkLinks, chunks.get(at(t))?.chunks ?? []) }));
+  return translations.map((t) => {
+    const here = chunks.get(at(t))?.chunks ?? [];
+    const roles = new Map(here.map((c) => [span(c), c.role]));
+    return {
+      ...t,
+      chunkLinks: current(t.chunkLinks, here).map((l) => ({ ...l, role: roles.get(span(l)) ?? null })),
+    };
+  });
 }
 
 const result = z.strictObject({

@@ -13,6 +13,8 @@ type ChunkLink {
   end: Int!
   targetStart: Int!
   targetEnd: Int!
+  "The chunk's part (learners' links): both pieces light up in its Analysis Mode colour."
+  role: SentenceRole
 }
 
 type SentenceTranslation {

@@ -124,6 +124,8 @@ export type ChoicesAnswer = {
 export type ChunkLink = {
   __typename?: 'ChunkLink';
   end: Scalars['Int']['output'];
+  /** The chunk's part (learners' links): both pieces light up in its Analysis Mode colour. */
+  role?: Maybe<SentenceRole>;
   start: Scalars['Int']['output'];
   targetEnd: Scalars['Int']['output'];
   targetStart: Scalars['Int']['output'];
@@ -2360,6 +2362,7 @@ export type ChoicesAnswerResolvers<ContextType = GraphQLContext, ParentType exte
 
 export type ChunkLinkResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['ChunkLink'] = ResolversParentTypes['ChunkLink']> = {
   end?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  role?: Resolver<Maybe<ResolversTypes['SentenceRole']>, ParentType, ContextType>;
   start?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   targetEnd?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   targetStart?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;

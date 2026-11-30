@@ -124,6 +124,7 @@ query ReadingLesson($slug: String!) {
           end
           targetStart
           targetEnd
+          role
         }
       }
       chunkTranslations {

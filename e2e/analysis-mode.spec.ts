@@ -152,16 +152,18 @@ test("an editor approves a lesson's analysis, and learners see it in Analysis Mo
     .getByRole("radiogroup", { name: "Display mode" })
     .getByRole("radio", { name: "Sentence by sentence" })
     .click();
+  // Each lit link is in its chunk's Analysis colour: the highlight is named after the chunk's part.
   const lit = () =>
-    page.evaluate(() =>
-      [...((CSS as unknown as { highlights?: Map<string, Set<Range>> }).highlights?.get("translation-link") ?? [])].map(
-        (r) => r.toString()
-      )
-    );
+    page.evaluate(() => {
+      const highlights = (CSS as unknown as { highlights?: Map<string, Set<Range>> }).highlights;
+      return [...(highlights?.entries() ?? [])]
+        .filter(([name]) => name.startsWith("translation-link"))
+        .flatMap(([name, ranges]) => [...ranges].map((r) => `${name}:${r.toString()}`));
+    });
   await hoverText(page, "Her commute is long", "commute");
-  await expect.poll(lit).toEqual(["Her commute", "Her commute"]);
+  await expect.poll(lit).toEqual(["translation-link-s:Her commute", "translation-link-s:Her commute"]); // Subject: blue
   await page.mouse.move(5, 5);
   await expect.poll(lit).toEqual([]);
   await hoverText(page, "[VI] She reads books", "books");
-  await expect.poll(lit).toEqual(["books", "books"]);
+  await expect.poll(lit).toEqual(["translation-link-o:books", "translation-link-o:books"]); // Object: green
 });

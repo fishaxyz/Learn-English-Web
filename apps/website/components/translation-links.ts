@@ -6,13 +6,23 @@ import { blockById, blockText, pointInText, rangeForSpan, sentenceAt } from "../
  * Chunk links (ADR 0022): hovering an Analysis Mode chunk of a sentence lights up the piece of its translation that
  * means it, and the other way round. Both are coloured with the browser's highlight API, so nothing re-renders.
  */
-export type TranslationLink = { sourceStart: number; sourceEnd: number; targetStart: number; targetEnd: number };
+export type TranslationLink = {
+  sourceStart: number;
+  sourceEnd: number;
+  targetStart: number;
+  targetEnd: number;
+  /** The chunk's part: both pieces light up in its Analysis Mode colour. */
+  role?: "S" | "V" | "O" | "C" | "A" | null;
+};
 /** Each language's links, by sentence (`blockId:start`). */
 export type TranslationLinks = Record<string, Record<string, TranslationLink[]>>;
 /** A link under the pointer: its sentence (block and start) and the link itself. */
 export type FoundLink = { blockId: string; start: number; link: TranslationLink };
 
-const NAME = "translation-link";
+/** One highlight per colour: a link lights up in its chunk's part's colour (or the plain one without a part). */
+const NAMES = ["translation-link", ...["s", "v", "o", "c", "a"].map((r) => `translation-link-${r}`)];
+const nameOf = (link: TranslationLink) =>
+  link.role ? `translation-link-${link.role.toLowerCase()}` : "translation-link";
 type Registry = { set: (name: string, h: unknown) => void; delete: (name: string) => void };
 const registry = (): Registry | null =>
   typeof CSS !== "undefined" && "highlights" in CSS ? (CSS as unknown as { highlights: Registry }).highlights : null;
@@ -69,7 +79,8 @@ export function showLink(container: HTMLElement | null, found: FoundLink | null)
   const highlights = registry();
   const Highlight = (window as unknown as { Highlight?: new (...r: Range[]) => unknown }).Highlight;
   if (!highlights || !Highlight) return;
-  if (!found || !container) return void highlights.delete(NAME);
+  for (const name of NAMES) highlights.delete(name);
+  if (!found || !container) return;
   const { blockId, start, link } = found;
   const ranges: Range[] = [];
   const source = rangeForSpan(container, blockId, start + link.sourceStart, start + link.sourceEnd);
@@ -83,6 +94,9 @@ export function showLink(container: HTMLElement | null, found: FoundLink | null)
     range.setEnd(node, unitIndex(text, link.targetEnd));
     ranges.push(range);
   }
-  if (ranges.length) highlights.set(NAME, new Highlight(...ranges));
-  else highlights.delete(NAME);
+  if (!ranges.length) return;
+  const highlight = new Highlight(...ranges) as { priority?: number };
+  // Above the sentence-under-the-pointer tint, so the English shows exactly the same colour as its translation.
+  highlight.priority = 1;
+  highlights.set(nameOf(link), highlight);
 }
