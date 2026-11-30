@@ -119,12 +119,6 @@ query ReadingLesson($slug: String!) {
         start
         end
         text
-        links {
-          sourceStart
-          sourceEnd
-          targetStart
-          targetEnd
-        }
       }
       speakerNames {
         host1

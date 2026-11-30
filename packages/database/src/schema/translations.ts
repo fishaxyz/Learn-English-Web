@@ -1,11 +1,8 @@
 import { sql } from "drizzle-orm";
-import { check, foreignKey, index, integer, jsonb, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { check, foreignKey, index, integer, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { createdAt, id } from "./common";
 import { resourceRevisions } from "./content";
 import { sites, users } from "./identity";
-
-/** A word or phrase of the English sentence and the piece of the translation that means it (ADR 0020). */
-export type TranslationLink = { sourceStart: number; sourceEnd: number; targetStart: number; targetEnd: number };
 
 /**
  * A translation of one sentence of a revision's script, for bilingual reading (ADR 0009). The local language model
@@ -29,11 +26,6 @@ export const sentenceTranslations = pgTable(
     end: integer().notNull(),
     sourceText: text().notNull(),
     text: text().notNull(),
-    /**
-     * Matching pieces of the sentence and its translation (ADR 0020): code points into the English sentence (from its
-     * start) and into the translation. Drafted by the local language model; shown once the translation is approved.
-     */
-    links: jsonb().$type<TranslationLink[]>().notNull().default([]),
     /** DRAFT (made by the model, waiting for an editor) or APPROVED. */
     status: text().notNull().default("DRAFT"),
     decidedBy: uuid().references(() => users.id, { onDelete: "set null" }),

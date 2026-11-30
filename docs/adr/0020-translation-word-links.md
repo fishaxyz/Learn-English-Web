@@ -1,6 +1,6 @@
 # ADR 0020: Word links between sentences and their translations
 
-- Status: accepted
+- Status: superseded by ADR 0021 (word links removed on 2026-11-30: about 60% accurate; chunk translations replace them)
 - Date: 2026-11-29
 
 ## Context

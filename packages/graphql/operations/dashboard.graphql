@@ -465,7 +465,6 @@ fragment DraftTranslationsFields on DraftTranslations {
   locale
   state
   usedLanguageModel
-  linking
   sentences {
     blockId
     start
@@ -475,12 +474,6 @@ fragment DraftTranslationsFields on DraftTranslations {
       id
       text
       status
-      links {
-        sourceStart
-        sourceEnd
-        targetStart
-        targetEnd
-      }
     }
   }
 }
@@ -506,10 +499,6 @@ mutation TranslateDraft($localizationId: ID!, $locale: String!, $redoDrafts: Boo
 
 mutation ApproveTranslations($localizationId: ID!, $items: [TranslationApproval!]!) {
   approveTranslations(localizationId: $localizationId, items: $items)
-}
-
-mutation LinkTranslations($localizationId: ID!, $locale: String!, $redo: Boolean) {
-  linkTranslations(localizationId: $localizationId, locale: $locale, redo: $redo)
 }
 
 fragment LexicalItemFields on LexicalItem {

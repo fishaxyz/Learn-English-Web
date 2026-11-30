@@ -183,6 +183,13 @@
       "when": 1795969128129,
       "tag": "0025_translation_links",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796019862336,
+      "tag": "0026_remove_translation_links",
+      "breakpoints": true
     }
   ]
 }

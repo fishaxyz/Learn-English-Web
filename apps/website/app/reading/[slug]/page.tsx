@@ -3,7 +3,6 @@ import { titleCase } from "@english/config/title-case";
 import { ExerciseRenderer, LessonLayout, minutes } from "@english/ui";
 import { ReadingExperience } from "../../../components/reading-experience";
 import { VoiceTags } from "../../../components/voice-tags";
-import type { TranslationLink } from "../../../components/translation-links";
 import { ReadingSettings } from "../../../components/reading-settings";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -22,13 +21,6 @@ type Params = Promise<{ slug: string }>;
 function translationsByLanguage(list: { locale: string; blockId: string; start: number; text: string }[]) {
   const out: Record<string, Record<string, string>> = {};
   for (const t of list) (out[t.locale] ??= {})[`${t.blockId}:${t.start}`] = t.text;
-  return out;
-}
-
-/** Each language's word links by sentence (ADR 0020). */
-function linksByLanguage(list: { locale: string; blockId: string; start: number; links: TranslationLink[] }[]) {
-  const out: Record<string, Record<string, TranslationLink[]>> = {};
-  for (const t of list) if (t.links.length) (out[t.locale] ??= {})[`${t.blockId}:${t.start}`] = t.links;
   return out;
 }
 
@@ -123,7 +115,6 @@ export default async function ReadingLessonPage({
           speakers={lesson.speakerNames}
           previewTranslations={previewTranslations}
           translations={translationsByLanguage(lesson.translations)}
-          translationLinks={linksByLanguage(lesson.translations)}
           questionCount={lesson.exerciseSets.reduce((n, set) => n + set.questions.length, 0)}
           questions={lesson.exerciseSets.map((set) => (
             <ExerciseRenderer key={set.id} set={set} grade={gradeExercises} />

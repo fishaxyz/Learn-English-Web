@@ -16,7 +16,6 @@ export const emptyTranslations = (locale: string): DraftTranslationsFieldsFragme
   locale,
   state: "IDLE",
   usedLanguageModel: null,
-  linking: false,
   sentences: [],
 });
 
@@ -89,12 +88,12 @@ export function TranslationsPanel({
     };
   }, [lockVersion, resourceId, locale, setData]);
 
-  // While the AI is translating or linking words, check every few seconds.
+  // While the AI is translating, check every few seconds.
   useEffect(() => {
-    if (data.state !== "WORKING" && !data.linking) return;
+    if (data.state !== "WORKING") return;
     const timer = setInterval(() => void refresh(), 4000);
     return () => clearInterval(timer);
-  }, [data.state, data.linking, refresh]);
+  }, [data.state, refresh]);
 
   const name = TRANSLATION_LANGUAGES.find((l) => l.locale === locale)?.name ?? locale;
   const missing = data.sentences.filter((s) => !s.translation).length;
@@ -102,16 +101,6 @@ export function TranslationsPanel({
   const approved = data.sentences.filter((s) => s.translation?.status === "APPROVED").length;
   const canAct = editable && saved && !pending && data.state !== "WORKING";
   const textOf = (t: { id: string; text: string }) => edits[t.id] ?? t.text;
-  const translated = data.sentences.filter((s) => s.translation);
-  const unlinked = translated.filter((s) => !s.translation?.links.length).length;
-  /** A sentence's links as "rely on → phụ thuộc vào", for the editor to check. */
-  const linksOf = (source: string, t: NonNullable<(typeof data.sentences)[number]["translation"]>) => {
-    const en = [...source];
-    const tr = [...t.text];
-    return t.links.map(
-      (l) => `${en.slice(l.sourceStart, l.sourceEnd).join("")} → ${tr.slice(l.targetStart, l.targetEnd).join("")}`
-    );
-  };
 
   function choose(next: string) {
     setEdits({});
@@ -123,15 +112,6 @@ export function TranslationsPanel({
     start(async () => {
       if (!(await ensureSaved())) return;
       const r = await actions.translateDraft(localizationId, locale, redo);
-      setMessage(r.ok ? null : { tone: "bad", text: r.message ?? "Something went wrong." });
-      await refresh();
-    });
-  }
-
-  function link(redo: boolean) {
-    start(async () => {
-      if (!(await ensureSaved())) return;
-      const r = await actions.linkTranslations(localizationId, locale, redo);
       setMessage(r.ok ? null : { tone: "bad", text: r.message ?? "Something went wrong." });
       await refresh();
     });
@@ -199,17 +179,6 @@ export function TranslationsPanel({
                 Translate drafts again
               </button>
             ) : null}
-            {/* Word links (ADR 0020): learners hover a word and its translation lights up. */}
-            {translated.length && !data.linking ? (
-              <button
-                type="button"
-                onClick={() => link(unlinked === 0)}
-                disabled={pending}
-                className={`${button} border border-line bg-surface hover:border-accent`}
-              >
-                {unlinked ? `🔗 Link words (${unlinked})` : "🔗 Link words again"}
-              </button>
-            ) : null}
             {drafts.length ? (
               <button
                 type="button"
@@ -242,13 +211,6 @@ export function TranslationsPanel({
             paragraphs > 1 ? "s" : ""
           } for ${paragraphs || 1} paragraph${paragraphs === 1 ? "" : "s"}. You can keep working; translations appear here.`}
           rows={2}
-        />
-      ) : null}
-      {data.linking ? (
-        <Working
-          label="Linking words…"
-          note="The local AI matches each translation's words and phrases with the English ones. You can keep working."
-          rows={1}
         />
       ) : null}
       {data.state === "FAILED" ? (
@@ -313,13 +275,9 @@ export function TranslationsPanel({
                       ) : null}
                     </div>
                   </div>
-                ) : null}
-                {t?.links.length ? (
-                  <p className="text-xs text-muted" aria-label="Word links">
-                    🔗 {linksOf(s.source, t).join(" · ")}
-                  </p>
-                ) : null}
-                {t ? null : <p className="text-sm italic text-muted">Not translated yet.</p>}
+                ) : (
+                  <p className="text-sm italic text-muted">Not translated yet.</p>
+                )}
               </li>
             );
           })}

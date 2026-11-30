@@ -1,0 +1,1 @@
+ALTER TABLE "sentence_translations" DROP COLUMN "links";

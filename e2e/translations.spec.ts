@@ -1,15 +1,5 @@
 import { expect, test } from "@playwright/test";
-import {
-  addQuestion,
-  DASHBOARD,
-  EDITOR,
-  hoverText,
-  linkWord,
-  makeTestVoiceover,
-  saveAndEdit,
-  signIn,
-  WEBSITE,
-} from "./helpers";
+import { addQuestion, DASHBOARD, EDITOR, linkWord, makeTestVoiceover, saveAndEdit, signIn, WEBSITE } from "./helpers";
 
 // Bilingual reading: an admin translates the script (the test worker's fake translator marks each sentence
 // "[VI] …" instead of calling the local AI), edits and approves, and learners see approved translations only.
@@ -58,9 +48,6 @@ test("an admin translates a lesson, approves with edits, and learners read it bi
   );
   await expect(first).toHaveValue("Quãng đường đi làm của cô ấy dài.");
 
-  // Word links (ADR 0020) are drafted after translating: the approved stand-in links its words to themselves.
-  await expect(section.getByLabel("Word links").first()).toContainText("train → train", { timeout: 60_000 });
-
   // Publish: only the two approved translations reach learners.
   await makeTestVoiceover(page);
   await addQuestion(page, "She reads on the bus.", "FALSE");
@@ -73,19 +60,6 @@ test("an admin translates a lesson, approves with edits, and learners read it bi
   await expect(page.getByText("Quãng đường đi làm của cô ấy dài.")).toBeVisible();
   await expect(page.getByText("[VI] She reads on the train.")).toBeVisible();
   await expect(page.getByText("[VI] It takes an hour.")).toBeHidden(); // still a draft
-  // Hovering a word lights up the piece of the translation that means it, and the other way round.
-  const lit = () =>
-    page.evaluate(() =>
-      [...((CSS as unknown as { highlights?: Map<string, Set<Range>> }).highlights?.get("translation-link") ?? [])].map(
-        (r) => r.toString()
-      )
-    );
-  await hoverText(page, "reads on the train", "train");
-  await expect.poll(lit).toEqual(["train", "train"]);
-  await page.mouse.move(5, 5);
-  await expect.poll(lit).toEqual([]);
-  await hoverText(page, "[VI] She reads", "reads");
-  await expect.poll(lit).toEqual(["reads", "reads"]);
   // No French yet: the page says so.
   await page.getByRole("combobox", { name: "Translation language" }).first().selectOption("fr");
   await expect(page.getByText("There’s no French translation for this lesson yet.")).toBeVisible();
