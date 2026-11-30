@@ -550,24 +550,27 @@ export function ReadingExperience({
       >
         <TranslationNote available={hasTranslations} preview={previewTranslations} chunks={hasChunks} />
 
-        {/* The article's own controls: how to use it, and Analysis Mode (which only the article has). */}
-        {canHearSentences || dictionaryOn || analysis.length ? (
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 font-sans">
-            <p className="text-sm text-muted">
-              {[
-                dictionaryOn ? "Tap a word for its meaning." : "",
-                canHearSentences ? `Tap ${dictionaryOn ? "anywhere else in" : "any"} sentence to hear it.` : "",
-              ]
-                .filter(Boolean)
-                .join(" ")}
-            </p>
+        {/* The article's own controls: how to use it, and its Translation and Analysis Mode switches. */}
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 font-sans">
+          <p className="text-sm text-muted">
+            {[
+              dictionaryOn ? "Tap a word for its meaning." : "",
+              canHearSentences ? `Tap ${dictionaryOn ? "anywhere else in" : "any"} sentence to hear it.` : "",
+            ]
+              .filter(Boolean)
+              .join(" ")}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full border border-line/70 bg-surface py-1.5 pr-1.5 pl-4 shadow-soft">
+              <Switch label="Translation" on={prefs.translate} onChange={(translate) => update({ translate })} />
+            </span>
             {analysis.length ? (
               <span className="rounded-full border border-line/70 bg-surface py-1.5 pr-1.5 pl-4 shadow-soft">
                 <Switch label="Analysis Mode" on={prefs.analysis} onChange={(on) => update({ analysis: on })} />
               </span>
             ) : null}
           </div>
-        ) : null}
+        </div>
 
         {analysisOn ? (
           // Folded by default: its title already shows the five parts' colours; open it for what each one means.
