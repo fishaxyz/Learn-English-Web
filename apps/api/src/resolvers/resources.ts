@@ -2,6 +2,7 @@ import * as questionDrafts from "../modules/assessment/suggestions";
 import * as suggestions from "../modules/lexicon/suggestions";
 import * as translations from "../modules/translations/service";
 import * as analysis from "../modules/analysis/service";
+import * as chunks from "../modules/translations/chunks";
 import * as lexicalItems from "../modules/lexical-items/service";
 import { lessonDownloads } from "../modules/downloads/links";
 import { itemAudio } from "../modules/dictionary/service";
@@ -221,6 +222,14 @@ export const resourceResolvers: Resolvers = {
       const userId = await onLocalization(ctx, localizationId, "content.write");
       return translations.approveTranslations(ctx.db, userId, localizationId, items);
     },
+    draftChunkTranslations: async (_, { localizationId, locale, redoDrafts }, ctx) => {
+      const userId = await onLocalization(ctx, localizationId, "content.write");
+      return chunks.draftChunkTranslations(ctx.db, userId, localizationId, locale, redoDrafts ?? false);
+    },
+    approveChunkTranslations: async (_, { localizationId, locale, items }, ctx) => {
+      const userId = await onLocalization(ctx, localizationId, "content.write");
+      return chunks.approveChunkTranslations(ctx.db, userId, localizationId, locale, items);
+    },
     draftAnalysis: async (_, { localizationId, redoDrafts }, ctx) => {
       const userId = await onLocalization(ctx, localizationId, "content.write");
       return analysis.draftAnalysis(ctx.db, userId, localizationId, redoDrafts ?? false);
@@ -274,6 +283,7 @@ export const resourceResolvers: Resolvers = {
     vocabularyItems: (p, _, ctx) => vocabularyItems(ctx, p.revision),
     speakerNames: (p) => speakerNames(p.revision.speakerNames),
     translations: (p, _, ctx) => translations.approvedTranslations(ctx.db, p.revision.id),
+    chunkTranslations: (p, _, ctx) => chunks.approvedChunkTranslations(ctx.db, p.revision),
     analysis: async (p, _, ctx) =>
       (await analysis.approvedAnalyses(ctx.db, p.revision.id)).map((a) => ({ ...a, clauses: a.clauses.map(toClause) })),
     lexicalItems: async (p, _, ctx) => {
@@ -319,6 +329,7 @@ export const resourceResolvers: Resolvers = {
         })),
       };
     },
+    chunkTranslations: (r, { locale }, ctx) => chunks.chunkTranslationsFor(ctx.db, r, locale),
     analysis: async (r, _, ctx) => {
       const found = await analysis.analysesFor(ctx.db, r);
       return {

@@ -120,6 +120,18 @@ query ReadingLesson($slug: String!) {
         end
         text
       }
+      chunkTranslations {
+        locale
+        blockId
+        start
+        end
+        chunks {
+          start
+          end
+          role
+          text
+        }
+      }
       speakerNames {
         host1
         host2

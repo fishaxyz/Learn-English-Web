@@ -1,0 +1,74 @@
+# --- Chunk-by-chunk translations (ADR 0021): each Analysis Mode chunk of a sentence with its own translation.
+
+"A chunk of a sentence (code points from the sentence's start, and its part) with its translation, if it has one."
+type ChunkPiece {
+  start: Int!
+  end: Int!
+  role: SentenceRole!
+  "The English chunk."
+  source: String!
+  text: String
+}
+
+"An analysed sentence of a draft, its chunks, and their translations (id and status once drafted)."
+type ChunkSentence {
+  blockId: String!
+  start: Int!
+  end: Int!
+  source: String!
+  translationId: ID
+  status: TranslationStatus
+  chunks: [ChunkPiece!]!
+}
+
+type DraftChunkTranslations {
+  "vi for now."
+  locale: String!
+  "The latest chunk translation job: same states as vocabulary suggestions."
+  state: VocabularySuggestionsState!
+  "False when the language model wasn't reachable."
+  usedLanguageModel: Boolean
+  "How many sentences have no approved analysis yet (their chunks come from Analysis Mode)."
+  unanalysed: Int!
+  sentences: [ChunkSentence!]!
+}
+
+extend type Revision {
+  "Editorial: the draft's analysed sentences with their chunk translations in one language (vi for now)."
+  chunkTranslations(locale: String!): DraftChunkTranslations!
+}
+
+"A chunk and its translation, for learners (code points from the sentence's start)."
+type PublicChunk {
+  start: Int!
+  end: Int!
+  role: SentenceRole!
+  text: String!
+}
+
+"An approved chunk-by-chunk translation of one sentence of a published lesson."
+type PublicChunkTranslation {
+  locale: String!
+  blockId: String!
+  start: Int!
+  end: Int!
+  chunks: [PublicChunk!]!
+}
+
+extend type ReadingResource {
+  "Approved chunk-by-chunk translations, every language."
+  chunkTranslations: [PublicChunkTranslation!]!
+}
+
+input ChunkTranslationApproval {
+  id: ID!
+  "One translation per chunk, in order: the drafted ones, or the editor's edits."
+  texts: [String!]!
+}
+
+extend type Mutation {
+  "Editors: translate the chunks of analysed sentences without fitting translations (redoDrafts: unapproved too)."
+  draftChunkTranslations(localizationId: ID!, locale: String!, redoDrafts: Boolean = false): Boolean!
+  "Editors: approve sentences' chunk translations, with their edits. Returns how many were approved."
+  approveChunkTranslations(localizationId: ID!, locale: String!, items: [ChunkTranslationApproval!]!): Int!
+}

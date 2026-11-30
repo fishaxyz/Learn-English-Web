@@ -9,6 +9,7 @@ import { completeQuestionJob, QUESTIONS_JOB } from "../modules/assessment/sugges
 import { completeSuggestJob, VOCAB_JOB } from "../modules/lexicon/suggestions";
 import { ANALYSE_JOB, completeAnalyseJob } from "../modules/analysis/service";
 import { completeTranslateJob, TRANSLATE_JOB } from "../modules/translations/service";
+import { CHUNK_JOB, completeChunkJob } from "../modules/translations/chunks";
 import { siteOfLocalization } from "../modules/resources/editorial";
 import * as dictionary from "../modules/dictionary/service";
 import type { RichTextDocument } from "../modules/rich-text";
@@ -83,6 +84,9 @@ export const audioResolvers: Resolvers = {
       }
       if (type === TRANSLATE_JOB) {
         return ctx.db.transaction(async (tx) => completeTranslateJob(tx, await heldJob(tx, jobId, claimToken), result));
+      }
+      if (type === CHUNK_JOB) {
+        return ctx.db.transaction(async (tx) => completeChunkJob(tx, await heldJob(tx, jobId, claimToken), result));
       }
       if (type === ANALYSE_JOB) {
         return ctx.db.transaction(async (tx) => completeAnalyseJob(tx, await heldJob(tx, jobId, claimToken), result));

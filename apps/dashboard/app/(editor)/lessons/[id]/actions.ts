@@ -11,6 +11,11 @@ import {
   ApproveVocabularySuggestionsDocument,
   ApproveQuestionSuggestionsDocument,
   ApproveTranslationsDocument,
+  ApproveChunkTranslationsDocument,
+  DraftChunkTranslationsDocument,
+  DraftChunkTranslationsJobDocument,
+  type ChunkTranslationApproval,
+  type DraftChunkTranslationsFieldsFragment,
   ApproveAnalysesDocument,
   DraftAnalysisDocument,
   DraftAnalysisJobDocument,
@@ -311,6 +316,47 @@ export async function approveTranslations(
   try {
     const r = await editorMutation(ApproveTranslationsDocument, { localizationId, items });
     return { ok: true, count: r.approveTranslations };
+  } catch (error) {
+    return { ok: false, message: explain(error) };
+  }
+}
+
+/** Chunk-by-chunk translations (ADR 0021): the draft's analysed sentences with their chunk translations. */
+export async function draftChunkTranslations(
+  resourceId: string,
+  locale: string
+): Promise<{ ok: true; chunks: DraftChunkTranslationsFieldsFragment } | { ok: false; message: string }> {
+  try {
+    const r = await editorQuery(DraftChunkTranslationsDocument, { id: resourceId, locale });
+    const draft = r.editorialResource?.localizations[0]?.draft;
+    if (!draft) return { ok: false, message: "There's no draft." };
+    return { ok: true, chunks: draft.chunkTranslations };
+  } catch (error) {
+    return { ok: false, message: explain(error) };
+  }
+}
+
+export async function startChunkTranslations(
+  localizationId: string,
+  locale: string,
+  redoDrafts: boolean
+): Promise<{ ok: boolean; message?: string }> {
+  try {
+    await editorMutation(DraftChunkTranslationsJobDocument, { localizationId, locale, redoDrafts });
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, message: explain(error) };
+  }
+}
+
+export async function approveChunkTranslations(
+  localizationId: string,
+  locale: string,
+  items: ChunkTranslationApproval[]
+): Promise<{ ok: true; count: number } | { ok: false; message: string }> {
+  try {
+    const r = await editorMutation(ApproveChunkTranslationsDocument, { localizationId, locale, items });
+    return { ok: true, count: r.approveChunkTranslations };
   } catch (error) {
     return { ok: false, message: explain(error) };
   }

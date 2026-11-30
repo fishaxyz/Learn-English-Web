@@ -684,3 +684,48 @@ mutation DraftAnalysisJob($localizationId: ID!, $redoDrafts: Boolean) {
 mutation ApproveAnalyses($localizationId: ID!, $items: [AnalysisApproval!]!) {
   approveAnalyses(localizationId: $localizationId, items: $items)
 }
+
+fragment DraftChunkTranslationsFields on DraftChunkTranslations {
+  locale
+  state
+  usedLanguageModel
+  unanalysed
+  sentences {
+    blockId
+    start
+    end
+    source
+    translationId
+    status
+    chunks {
+      start
+      end
+      role
+      source
+      text
+    }
+  }
+}
+
+query DraftChunkTranslations($id: ID!, $locale: String!) {
+  editorialResource(id: $id) {
+    id
+    localizations {
+      id
+      draft {
+        id
+        chunkTranslations(locale: $locale) {
+          ...DraftChunkTranslationsFields
+        }
+      }
+    }
+  }
+}
+
+mutation DraftChunkTranslationsJob($localizationId: ID!, $locale: String!, $redoDrafts: Boolean) {
+  draftChunkTranslations(localizationId: $localizationId, locale: $locale, redoDrafts: $redoDrafts)
+}
+
+mutation ApproveChunkTranslations($localizationId: ID!, $locale: String!, $items: [ChunkTranslationApproval!]!) {
+  approveChunkTranslations(localizationId: $localizationId, locale: $locale, items: $items)
+}

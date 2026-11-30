@@ -4,6 +4,7 @@ import type { DraftTranslationsFieldsFragment } from "@english/graphql";
 import { useCallback, useEffect, useState, useTransition } from "react";
 import * as actions from "../app/(editor)/lessons/[id]/actions";
 import type { SectionState } from "./editor-section";
+import { CHUNK_LOCALES, ChunkTranslationsPanel } from "./chunk-translations-panel";
 import { Working } from "./working";
 
 export const TRANSLATION_LANGUAGES = [
@@ -283,6 +284,22 @@ export function TranslationsPanel({
           })}
         </ol>
       ) : null}
+
+      {/* Chunk by chunk (ADR 0021): the analysed sentences' chunks, each translated on its own. */}
+      {CHUNK_LOCALES.includes(locale) ? (
+        <ChunkTranslationsPanel
+          resourceId={resourceId}
+          localizationId={localizationId}
+          lockVersion={lockVersion}
+          locale={locale}
+          name={name}
+          editable={editable}
+          saved={saved}
+          ensureSaved={ensureSaved}
+        />
+      ) : (
+        <p className="text-sm text-muted">Chunk-by-chunk translations are in Vietnamese for now.</p>
+      )}
     </div>
   );
 }

@@ -57,6 +57,15 @@ test("an editor approves a lesson's analysis, and learners see it in Analysis Mo
   await section.getByRole("button", { name: "✓ Approve all drafts (1)" }).click();
   await expect(section.getByText(/2 approved · 0 to check/)).toBeVisible();
 
+  // Chunk by chunk (ADR 0021): the approved chunks get their own Vietnamese (the test stack marks them "[VI] …").
+  const chunks = page.locator("#translation").getByRole("region", { name: "Chunk by chunk" });
+  await chunks.getByRole("button", { name: "Translate chunks" }).click();
+  await expect(chunks.getByText("0 approved · 2 to check · 0 not translated")).toBeVisible({ timeout: 60_000 });
+  await expect(chunks.getByRole("textbox", { name: "Vietnamese for “Her commute”" })).toHaveValue("[VI] Her commute");
+  await chunks.getByRole("textbox", { name: "Vietnamese for “long”" }).fill("dài");
+  await chunks.getByRole("button", { name: "✓ Approve all chunk drafts (2)" }).click();
+  await expect(chunks.getByText("2 approved · 0 to check · 0 not translated")).toBeVisible();
+
   await makeTestVoiceover(page);
   await addQuestion(page, "She reads on the bus.", "FALSE");
   page.once("dialog", (d) => void d.accept());
@@ -105,4 +114,16 @@ test("an editor approves a lesson's analysis, and learners see it in Analysis Mo
   await expect(page.getByText("Analysis Mode: what the colours mean")).toBeVisible();
   await page.getByRole("switch", { name: "Analysis Mode" }).click();
   await expect(article.locator("sup")).toHaveCount(0);
+
+  // Chunk by chunk: each chunk's translation beneath it; pointing at a chunk colours it and its translation.
+  await page.getByRole("switch", { name: "Translation" }).click();
+  await page.getByRole("radiogroup", { name: "Display mode" }).getByRole("radio", { name: "Chunk by chunk" }).click();
+  await expect(article.getByText("Each chunk's translation is beneath it.", { exact: false })).toBeVisible();
+  const longChunk = article.getByText("dài", { exact: true });
+  await expect(longChunk).toBeVisible();
+  await expect(article.getByText("[VI] Her commute", { exact: true })).toBeVisible();
+  const background = () => longChunk.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const before = await background();
+  await longChunk.hover();
+  await expect.poll(background).not.toBe(before);
 });

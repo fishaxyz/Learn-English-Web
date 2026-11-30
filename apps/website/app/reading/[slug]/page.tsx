@@ -3,6 +3,7 @@ import { titleCase } from "@english/config/title-case";
 import { ExerciseRenderer, LessonLayout, minutes } from "@english/ui";
 import { ReadingExperience } from "../../../components/reading-experience";
 import { VoiceTags } from "../../../components/voice-tags";
+import type { Chunk } from "../../../components/chunk-blocks";
 import { ReadingSettings } from "../../../components/reading-settings";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -21,6 +22,13 @@ type Params = Promise<{ slug: string }>;
 function translationsByLanguage(list: { locale: string; blockId: string; start: number; text: string }[]) {
   const out: Record<string, Record<string, string>> = {};
   for (const t of list) (out[t.locale] ??= {})[`${t.blockId}:${t.start}`] = t.text;
+  return out;
+}
+
+/** Each language's chunk translations by sentence (ADR 0021). */
+function chunksByLanguage(list: { locale: string; blockId: string; start: number; chunks: Chunk[] }[]) {
+  const out: Record<string, Record<string, Chunk[]>> = {};
+  for (const t of list) (out[t.locale] ??= {})[`${t.blockId}:${t.start}`] = t.chunks;
   return out;
 }
 
@@ -115,6 +123,7 @@ export default async function ReadingLessonPage({
           speakers={lesson.speakerNames}
           previewTranslations={previewTranslations}
           translations={translationsByLanguage(lesson.translations)}
+          chunkTranslations={chunksByLanguage(lesson.chunkTranslations)}
           questionCount={lesson.exerciseSets.reduce((n, set) => n + set.questions.length, 0)}
           questions={lesson.exerciseSets.map((set) => (
             <ExerciseRenderer key={set.id} set={set} grade={gradeExercises} />
