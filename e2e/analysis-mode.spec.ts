@@ -109,7 +109,13 @@ test("an editor approves a lesson's analysis, and learners see it in Analysis Mo
   const article = page.locator("#panel-article");
   await expect(article.locator("sup")).toHaveCount(0);
   await page.getByRole("switch", { name: "Analysis Mode" }).click();
-  await expect(page.getByText("Analysis Mode: what the colours mean")).toBeVisible();
+  // The legend starts folded, its title showing the five parts; it opens to explain them.
+  const legend = page.locator("summary", { hasText: "Analysis Mode: what the colours mean" });
+  await expect(legend).toBeVisible();
+  await expect(legend.getByText("[S]")).toBeVisible();
+  await expect(page.getByText("who or what does the action")).toBeHidden();
+  await legend.click();
+  await expect(page.getByText("who or what does the action")).toBeVisible();
   await expect(article.locator("sup", { hasText: /^S$/ }).first()).toBeVisible();
   await expect(article.getByText("Adverbial clause · A")).toBeVisible();
   const coloured = await page.evaluate(() => {
@@ -131,7 +137,7 @@ test("an editor approves a lesson's analysis, and learners see it in Analysis Mo
 
   // The choice is remembered, and turning it off removes the colours.
   await page.reload();
-  await expect(page.getByText("Analysis Mode: what the colours mean")).toBeVisible();
+  await expect(page.locator("summary", { hasText: "Analysis Mode: what the colours mean" })).toBeVisible();
   await page.getByRole("switch", { name: "Analysis Mode" }).click();
   await expect(article.locator("sup")).toHaveCount(0);
 

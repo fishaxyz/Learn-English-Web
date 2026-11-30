@@ -1,6 +1,6 @@
 "use client";
 
-import { AnalysisLegend, RichTextRenderer, type BlockExtras, type SpeakerNames } from "@english/ui";
+import { AnalysisLegend, RichTextRenderer, type BlockExtras, type SpeakerNames, ROLE_ORDER, ROLES } from "@english/ui";
 import {
   isValidElement,
   cloneElement,
@@ -570,8 +570,28 @@ export function ReadingExperience({
         ) : null}
 
         {analysisOn ? (
-          <details open className="rounded-2xl border border-line bg-surface px-4 py-3 font-sans text-sm">
-            <summary className="font-semibold">Analysis Mode: what the colours mean</summary>
+          // Folded by default: its title already shows the five parts' colours; open it for what each one means.
+          <details className="group rounded-2xl border border-line bg-surface px-4 py-3 font-sans text-sm">
+            <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1.5 font-semibold [&::-webkit-details-marker]:hidden">
+              <span className="flex items-center gap-2">
+                <span aria-hidden="true" className="text-muted transition-transform group-open:rotate-90">
+                  ▸
+                </span>
+                Analysis Mode: what the colours mean
+              </span>
+              <span className="flex gap-1" aria-label="Subject, Verb, Object, Complement, Adverbial">
+                {ROLE_ORDER.map((r) => (
+                  <span
+                    key={r}
+                    aria-hidden="true"
+                    title={ROLES[r].name}
+                    className={`rounded-md px-1.5 text-xs font-bold ${ROLES[r].mark} ${ROLES[r].letter}`}
+                  >
+                    [{r}]
+                  </span>
+                ))}
+              </span>
+            </summary>
             <AnalysisLegend className="mt-2" />
             {analysis.length < sentenceCount ? (
               <p className="mt-2 text-muted">
