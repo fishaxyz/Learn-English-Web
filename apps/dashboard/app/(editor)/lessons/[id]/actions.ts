@@ -11,6 +11,7 @@ import {
   ApproveVocabularySuggestionsDocument,
   ApproveQuestionSuggestionsDocument,
   ApproveTranslationsDocument,
+  LinkTranslationChunksDocument,
   ApproveChunkTranslationsDocument,
   DraftChunkTranslationsDocument,
   DraftChunkTranslationsJobDocument,
@@ -316,6 +317,20 @@ export async function approveTranslations(
   try {
     const r = await editorMutation(ApproveTranslationsDocument, { localizationId, items });
     return { ok: true, count: r.approveTranslations };
+  } catch (error) {
+    return { ok: false, message: explain(error) };
+  }
+}
+
+/** Chunk links (ADR 0022): links each analysed chunk to its piece of a language's translations. */
+export async function linkTranslationChunks(
+  localizationId: string,
+  locale: string,
+  redo: boolean
+): Promise<{ ok: boolean; message?: string }> {
+  try {
+    await editorMutation(LinkTranslationChunksDocument, { localizationId, locale, redo });
+    return { ok: true };
   } catch (error) {
     return { ok: false, message: explain(error) };
   }

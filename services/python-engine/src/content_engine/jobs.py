@@ -14,6 +14,7 @@ from .dictionary.translate import fake_word_translations, translate_words
 from .dictionary.words import lesson_phrases, lesson_words
 from .graphql_client import GraphQLResponseError, GraphQLTransportError
 from .questions.draft import draft_questions
+from .translations.chunk_links import fake_chunk_links, link_chunks
 from .translations.chunks import fake_chunks, translate_chunks
 from .translations.translate import fake_translate, translate
 from .tts.alignment import Block, WordTiming, turn_timings, word_timings
@@ -37,6 +38,7 @@ JOB_TYPES = [
     "questions.suggest",
     "translations.translate",
     "translations.chunks",
+    "translations.chunklinks",
     "dictionary.words",
     "dictionary.translate",
     "dictionary.voice",
@@ -142,6 +144,27 @@ class ChunksPayload(BaseModel):
     sentences: list[ChunkSentence] = Field(max_length=5000)
 
 
+class LinkChunk(BaseModel):
+    start: int = Field(ge=0)
+    end: int = Field(ge=1)
+    source: str = Field(min_length=1, max_length=2000)
+
+
+class LinkItem(BaseModel):
+    id: str
+    source: str = Field(min_length=1, max_length=4000)
+    text: str = Field(min_length=1, max_length=4000)
+    chunks: list[LinkChunk] = Field(max_length=100)
+
+
+class ChunkLinksPayload(BaseModel):
+    """Translations and their sentences' chunks, to find each chunk's piece of the translation (ADR 0022)."""
+
+    revisionId: str
+    locale: Literal["vi", "fr", "de"]
+    items: list[LinkItem] = Field(max_length=2000)
+
+
 class TextBlock(BaseModel):
     blockId: str = Field(min_length=1, max_length=200)
     text: str = Field(max_length=100_000)
@@ -242,6 +265,8 @@ class JobRunner:
                 self._translate(job)
             elif job.type == "translations.chunks":
                 self._chunks(job)
+            elif job.type == "translations.chunklinks":
+                self._chunk_links(job)
             elif job.type == "tts.generate":
                 self._tts(job)
             elif job.type == "dictionary.words":
@@ -319,6 +344,19 @@ class JobRunner:
             result = fake_chunks(sentences, payload.locale)
         else:
             result = translate_chunks(sentences, payload.locale, self._model, self._log, keep_alive=renew)
+        self._client.execute(COMPLETE, {"job": job.id, "token": job.claimToken, "result": result})
+
+    def _chunk_links(self, job: Claimed) -> None:
+        payload = ChunkLinksPayload.model_validate(job.payload)
+        items = [i.model_dump() for i in payload.items]
+
+        def renew() -> None:
+            self._client.execute(RENEW, {"job": job.id, "token": job.claimToken})
+
+        if self._fake_translations:
+            result = fake_chunk_links(items)
+        else:
+            result = link_chunks(items, payload.locale, self._model, self._log, keep_alive=renew)
         self._client.execute(COMPLETE, {"job": job.id, "token": job.claimToken, "result": result})
 
     def _analysis(self, job: Claimed) -> None:

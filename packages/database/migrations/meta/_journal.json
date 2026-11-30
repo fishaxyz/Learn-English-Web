@@ -197,6 +197,13 @@
       "when": 1796019948391,
       "tag": "0027_chunk_translations",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796039699001,
+      "tag": "0028_translation_chunk_links",
+      "breakpoints": true
     }
   ]
 }

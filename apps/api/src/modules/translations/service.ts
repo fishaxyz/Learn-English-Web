@@ -9,6 +9,7 @@ import { enqueue, markSucceeded, type JobRow } from "../jobs/service";
 import { isLooking, scriptHash } from "../lexicon/suggestions";
 import { lockLocalization } from "../resources/editorial";
 import { blockTexts, sentencesOf, type RichTextDocument } from "../rich-text";
+import { isLinking, queueChunkLinks, relocate, unlinkedCount } from "./chunk-links";
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 const { sentenceTranslations: rows } = schema;
@@ -167,13 +168,16 @@ export async function translationsFor(db: Database, revision: RevisionModel, loc
     const t = byPlace.get(at(s));
     return {
       ...s,
-      translation: t && t.sourceText === s.source ? { id: t.id, text: t.text, status: t.status } : null,
+      translation:
+        t && t.sourceText === s.source ? { id: t.id, text: t.text, status: t.status, chunkLinks: t.chunkLinks } : null,
     };
   });
   return {
     locale,
     state,
     usedLanguageModel: ((job?.resultJson ?? {}) as { ai?: boolean }).ai ?? null,
+    linking: await isLinking(db, revision, locale),
+    unlinked: await unlinkedCount(db, revision.id, locale),
     sentences,
   };
 }
@@ -181,7 +185,14 @@ export async function translationsFor(db: Database, revision: RevisionModel, loc
 /** What learners see: the approved translations of a published revision. */
 export async function approvedTranslations(db: Database, revisionId: string) {
   return db
-    .select({ locale: rows.locale, blockId: rows.blockId, start: rows.start, end: rows.end, text: rows.text })
+    .select({
+      locale: rows.locale,
+      blockId: rows.blockId,
+      start: rows.start,
+      end: rows.end,
+      text: rows.text,
+      chunkLinks: rows.chunkLinks,
+    })
     .from(rows)
     .where(and(eq(rows.revisionId, revisionId), eq(rows.status, "APPROVED")));
 }
@@ -233,6 +244,8 @@ export async function completeTranslateJob(tx: Tx, job: JobRow, raw: unknown) {
   // A sentence that already has a translation (an editor's, or approved) keeps it.
   if (values.length) await tx.insert(rows).values(values).onConflictDoNothing();
   await markSucceeded(tx, job, { translated: values.length, ai: parsed.data.ai });
+  // Analysed sentences get their chunk links next (ADR 0022).
+  if (values.length && parsed.data.ai) await queueChunkLinks(tx, revision, payload.locale, job.createdBy);
   return true;
 }
 
@@ -288,7 +301,7 @@ export async function approveTranslations(
   return db.transaction(async (tx) => {
     const draft = await editableDraft(tx, localizationId);
     const found = await tx
-      .select({ id: rows.id })
+      .select({ id: rows.id, text: rows.text, chunkLinks: rows.chunkLinks })
       .from(rows)
       .where(
         and(
@@ -301,10 +314,15 @@ export async function approveTranslations(
       );
     if (found.length !== clean.length) throw notFound("Translation");
     const now = new Date();
+    const before = new Map(found.map((f) => [f.id, f]));
     for (const item of clean) {
+      const old = before.get(item.id);
+      // An edited translation keeps the chunk links whose words are still in it (ADR 0022).
+      const chunkLinks =
+        old && old.text !== item.text ? relocate(old.text, item.text, old.chunkLinks) : (old?.chunkLinks ?? []);
       await tx
         .update(rows)
-        .set({ text: item.text, status: "APPROVED", decidedBy: actorUserId, decidedAt: now })
+        .set({ text: item.text, chunkLinks, status: "APPROVED", decidedBy: actorUserId, decidedAt: now })
         .where(eq(rows.id, item.id));
     }
     await audit(tx, {

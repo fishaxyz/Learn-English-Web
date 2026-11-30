@@ -4,6 +4,7 @@ import { ExerciseRenderer, LessonLayout, minutes } from "@english/ui";
 import { ReadingExperience } from "../../../components/reading-experience";
 import { VoiceTags } from "../../../components/voice-tags";
 import type { Chunk } from "../../../components/chunk-blocks";
+import type { TranslationLink } from "../../../components/translation-links";
 import { ReadingSettings } from "../../../components/reading-settings";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -29,6 +30,28 @@ function translationsByLanguage(list: { locale: string; blockId: string; start: 
 function chunksByLanguage(list: { locale: string; blockId: string; start: number; chunks: Chunk[] }[]) {
   const out: Record<string, Record<string, Chunk[]>> = {};
   for (const t of list) (out[t.locale] ??= {})[`${t.blockId}:${t.start}`] = t.chunks;
+  return out;
+}
+
+/** Each language's chunk links by sentence (ADR 0022), as the hover code reads them. */
+function linksByLanguage(
+  list: {
+    locale: string;
+    blockId: string;
+    start: number;
+    chunkLinks: { start: number; end: number; targetStart: number; targetEnd: number }[];
+  }[]
+) {
+  const out: Record<string, Record<string, TranslationLink[]>> = {};
+  for (const t of list) {
+    if (!t.chunkLinks.length) continue;
+    (out[t.locale] ??= {})[`${t.blockId}:${t.start}`] = t.chunkLinks.map((l) => ({
+      sourceStart: l.start,
+      sourceEnd: l.end,
+      targetStart: l.targetStart,
+      targetEnd: l.targetEnd,
+    }));
+  }
   return out;
 }
 
@@ -124,6 +147,7 @@ export default async function ReadingLessonPage({
           previewTranslations={previewTranslations}
           translations={translationsByLanguage(lesson.translations)}
           chunkTranslations={chunksByLanguage(lesson.chunkTranslations)}
+          translationLinks={linksByLanguage(lesson.translations)}
           questionCount={lesson.exerciseSets.reduce((n, set) => n + set.questions.length, 0)}
           questions={lesson.exerciseSets.map((set) => (
             <ExerciseRenderer key={set.id} set={set} grade={gradeExercises} />

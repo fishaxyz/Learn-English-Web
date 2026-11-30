@@ -1,5 +1,15 @@
 import { expect, test } from "@playwright/test";
-import { addQuestion, DASHBOARD, EDITOR, linkWord, makeTestVoiceover, saveAndEdit, signIn, WEBSITE } from "./helpers";
+import {
+  addQuestion,
+  DASHBOARD,
+  EDITOR,
+  hoverText,
+  linkWord,
+  makeTestVoiceover,
+  saveAndEdit,
+  signIn,
+  WEBSITE,
+} from "./helpers";
 
 const API = process.env.API_URL ?? "http://localhost:4400";
 
@@ -66,6 +76,16 @@ test("an editor approves a lesson's analysis, and learners see it in Analysis Mo
   await chunks.getByRole("button", { name: "✓ Approve all chunk drafts (2)" }).click();
   await expect(chunks.getByText("2 approved · 0 to check · 0 not translated")).toBeVisible();
 
+  // Chunk links (ADR 0022): translating links each analysed chunk to its piece of the translation (the test stack's
+  // stand-in repeats the English, so each chunk links to itself).
+  const translation = page.locator("#translation");
+  await translation.getByRole("button", { name: "Translate", exact: true }).click();
+  await expect(translation.getByLabel("Chunk links").first()).toContainText("Her commute → Her commute", {
+    timeout: 60_000,
+  });
+  await translation.getByRole("button", { name: "✓ Approve all drafts (2)" }).click();
+  await expect(translation.getByText("2 approved · 0 to check · 0 not translated")).toBeVisible();
+
   await makeTestVoiceover(page);
   await addQuestion(page, "She reads on the bus.", "FALSE");
   page.once("dialog", (d) => void d.accept());
@@ -126,4 +146,22 @@ test("an editor approves a lesson's analysis, and learners see it in Analysis Mo
   const before = await background();
   await longChunk.hover();
   await expect.poll(background).not.toBe(before);
+
+  // Sentence by sentence: pointing at a chunk lights up its piece of the sentence translation, and the other way.
+  await page
+    .getByRole("radiogroup", { name: "Display mode" })
+    .getByRole("radio", { name: "Sentence by sentence" })
+    .click();
+  const lit = () =>
+    page.evaluate(() =>
+      [...((CSS as unknown as { highlights?: Map<string, Set<Range>> }).highlights?.get("translation-link") ?? [])].map(
+        (r) => r.toString()
+      )
+    );
+  await hoverText(page, "Her commute is long", "commute");
+  await expect.poll(lit).toEqual(["Her commute", "Her commute"]);
+  await page.mouse.move(5, 5);
+  await expect.poll(lit).toEqual([]);
+  await hoverText(page, "[VI] She reads books", "books");
+  await expect.poll(lit).toEqual(["books", "books"]);
 });

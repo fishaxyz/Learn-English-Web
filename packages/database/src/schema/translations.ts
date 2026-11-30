@@ -5,6 +5,12 @@ import { resourceRevisions } from "./content";
 import { sites, users } from "./identity";
 
 /**
+ * An Analysis Mode chunk of a sentence (code points from the sentence's start) and the piece of the sentence's
+ * translation that means it (code points into the translation), ADR 0022.
+ */
+export type ChunkLink = { start: number; end: number; targetStart: number; targetEnd: number };
+
+/**
  * A translation of one sentence of a revision's script, for bilingual reading (ADR 0009). The local language model
  * drafts it (DRAFT); an editor checks, edits and approves it (APPROVED). Learners see approved translations of the
  * published revision only. `start`/`end` are code-point offsets into the block, like lexical annotations;
@@ -26,6 +32,8 @@ export const sentenceTranslations = pgTable(
     end: integer().notNull(),
     sourceText: text().notNull(),
     text: text().notNull(),
+    /** Each analysed chunk's piece of this translation (ADR 0022): hovering one lights up the other. */
+    chunkLinks: jsonb().$type<ChunkLink[]>().notNull().default([]),
     /** DRAFT (made by the model, waiting for an editor) or APPROVED. */
     status: text().notNull().default("DRAFT"),
     decidedBy: uuid().references(() => users.id, { onDelete: "set null" }),

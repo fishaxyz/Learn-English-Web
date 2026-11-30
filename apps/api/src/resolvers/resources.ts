@@ -3,6 +3,7 @@ import * as suggestions from "../modules/lexicon/suggestions";
 import * as translations from "../modules/translations/service";
 import * as analysis from "../modules/analysis/service";
 import * as chunks from "../modules/translations/chunks";
+import * as chunkLinks from "../modules/translations/chunk-links";
 import * as lexicalItems from "../modules/lexical-items/service";
 import { lessonDownloads } from "../modules/downloads/links";
 import { itemAudio } from "../modules/dictionary/service";
@@ -222,6 +223,10 @@ export const resourceResolvers: Resolvers = {
       const userId = await onLocalization(ctx, localizationId, "content.write");
       return translations.approveTranslations(ctx.db, userId, localizationId, items);
     },
+    linkTranslationChunks: async (_, { localizationId, locale, redo }, ctx) => {
+      const userId = await onLocalization(ctx, localizationId, "content.write");
+      return chunkLinks.linkTranslationChunks(ctx.db, userId, localizationId, locale, redo ?? false);
+    },
     draftChunkTranslations: async (_, { localizationId, locale, redoDrafts }, ctx) => {
       const userId = await onLocalization(ctx, localizationId, "content.write");
       return chunks.draftChunkTranslations(ctx.db, userId, localizationId, locale, redoDrafts ?? false);
@@ -282,7 +287,12 @@ export const resourceResolvers: Resolvers = {
     vocabulary: (p, _, ctx) => ctx.loaders.annotatedSensesByRevision.load(p.revision.id),
     vocabularyItems: (p, _, ctx) => vocabularyItems(ctx, p.revision),
     speakerNames: (p) => speakerNames(p.revision.speakerNames),
-    translations: (p, _, ctx) => translations.approvedTranslations(ctx.db, p.revision.id),
+    translations: async (p, _, ctx) =>
+      chunkLinks.publicChunkLinks(
+        ctx.db,
+        p.revision.id,
+        await translations.approvedTranslations(ctx.db, p.revision.id)
+      ),
     chunkTranslations: (p, _, ctx) => chunks.approvedChunkTranslations(ctx.db, p.revision),
     analysis: async (p, _, ctx) =>
       (await analysis.approvedAnalyses(ctx.db, p.revision.id)).map((a) => ({ ...a, clauses: a.clauses.map(toClause) })),

@@ -207,3 +207,11 @@ body {
 ::highlight(analysis-a) {
   background-color: var(--color-role-a);
 }
+
+/* Chunk links (ADR 0022): a chunk and the piece of its translation that means it, lit up together. */
+::highlight(translation-link) {
+  background-color: var(--color-pastel-butter);
+  color: var(--color-ink);
+  text-decoration: underline 2px var(--color-pastel-butter-ink);
+  text-underline-offset: 3px;
+}

@@ -27,6 +27,7 @@ import {
 } from "./analysis-marks";
 import { AudioPlayer, type PlayerHandle, type Track } from "./audio-player";
 import { chunkedChildren, type Chunk, type ChunkTranslations } from "./chunk-blocks";
+import { linkAt, showLink, type TranslationLinks } from "./translation-links";
 import { LexicalPanel, type LexicalItem } from "./lexical-panel";
 import { DownloadPanel, type LessonDownload } from "./download-panel";
 import { QuickDictionaryCard, type LessonWord, type OpenWord } from "./quick-dictionary";
@@ -102,6 +103,7 @@ export function ReadingExperience({
   previewTranslations = false,
   analysis = [],
   chunkTranslations = {},
+  translationLinks = {},
   quickDictionary = false,
 }: {
   body: unknown;
@@ -124,6 +126,8 @@ export function ReadingExperience({
   analysis?: SentenceAnalysis[];
   /** Chunk-by-chunk translations (ADR 0021), by language and sentence. */
   chunkTranslations?: ChunkTranslations;
+  /** Each translation's chunk links (ADR 0022), by language and sentence. */
+  translationLinks?: TranslationLinks;
   /** The Quick dictionary card on the article's words (ADR 0014): off for now, the owner's choice. */
   quickDictionary?: boolean;
 }) {
@@ -258,8 +262,25 @@ export function ReadingExperience({
     setNotice(played ? null : "This voice can’t play single sentences. Choose another voice above.");
   }
 
+  // Chunk links (ADR 0022): a chunk and its piece of the translation light up together, where the translation shows.
+  const linkKey = useRef<string | null>(null);
+  function linksOf(key: string) {
+    if (!prefs.translate || prefs.display === "chunks") return undefined;
+    if (prefs.display === "on-demand" && !shown.has(key)) return undefined;
+    return translationLinks[prefs.language]?.[key];
+  }
+  function lightLink(x: number, y: number, target: EventTarget | null) {
+    const found = text.current ? linkAt(text.current, x, y, target, linksOf) : null;
+    const key = found ? `${found.blockId}:${found.start}:${found.link.sourceStart}` : null;
+    if (key === linkKey.current) return;
+    linkKey.current = key;
+    showLink(text.current, found);
+  }
+  useEffect(() => () => showLink(null, null), []);
+
   function onTextPointerMove(e: React.PointerEvent<HTMLDivElement>) {
     if (e.pointerType !== "mouse") return;
+    lightLink(e.clientX, e.clientY, e.target);
     const found = dictionaryOn ? wordUnder(e.clientX, e.clientY) : null;
     if (found) {
       const key = `${found.word.blockId}:${found.word.start}`;
@@ -285,6 +306,8 @@ export function ReadingExperience({
 
   function onTextClick(e: MouseEvent<HTMLDivElement>) {
     if ((e.target as HTMLElement).closest("button, a")) return;
+    // A tap shows a chunk's link too (phones have no hover).
+    lightLink(e.clientX, e.clientY, e.target);
     if (window.getSelection()?.toString()) return; // they're selecting text, not tapping
     if ((e.target as HTMLElement).closest("[data-extra]")) return; // a translation, not the lesson text
     const word = dictionaryOn ? wordUnder(e.clientX, e.clientY) : null;
@@ -357,6 +380,7 @@ export function ReadingExperience({
                     {out.get(span.end)}
                     <span
                       data-extra=""
+                      data-translation={`${blockId}:${span.start}`}
                       lang={lang}
                       className="my-2 block border-l-2 border-accent/40 pl-3 font-sans text-base leading-relaxed text-muted"
                     >
@@ -563,6 +587,8 @@ export function ReadingExperience({
           onPointerMove={onTextPointerMove}
           onPointerLeave={() => {
             showHover(null);
+            linkKey.current = null;
+            showLink(null, null);
             markWord(null, null);
             window.clearTimeout(timers.current.open);
             if (openWord && !openWord.pinned) closeHoverSoon();

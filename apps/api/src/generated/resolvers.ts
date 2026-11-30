@@ -120,6 +120,15 @@ export type ChoicesAnswer = {
   optionIds: Array<Scalars['ID']['output']>;
 };
 
+/** An Analysis Mode chunk of a sentence (code points from its start) and the piece of the translation that means it. */
+export type ChunkLink = {
+  __typename?: 'ChunkLink';
+  end: Scalars['Int']['output'];
+  start: Scalars['Int']['output'];
+  targetEnd: Scalars['Int']['output'];
+  targetStart: Scalars['Int']['output'];
+};
+
 /** A chunk of a sentence (code points from the sentence's start, and its part) with its translation, if it has one. */
 export type ChunkPiece = {
   __typename?: 'ChunkPiece';
@@ -331,11 +340,15 @@ export type DraftChunkTranslations = {
 
 export type DraftTranslations = {
   __typename?: 'DraftTranslations';
+  /** True while this language's chunk links are being drafted. */
+  linking: Scalars['Boolean']['output'];
   /** vi, fr or de. */
   locale: Scalars['String']['output'];
   sentences: Array<TranslationSentence>;
   /** The latest translation job for this language: same states as vocabulary suggestions. */
   state: VocabularySuggestionsState;
+  /** How many translations of analysed sentences have no chunk links yet. */
+  unlinked: Scalars['Int']['output'];
   /** False when the language model wasn't reachable (nothing can be translated without it). */
   usedLanguageModel?: Maybe<Scalars['Boolean']['output']>;
 };
@@ -823,6 +836,8 @@ export type Mutation = {
   failJob: Scalars['Boolean']['output'];
   /** Grades answers on the server. Nothing is stored: practice is anonymous in the MVP. */
   gradePractice: PracticeResult;
+  /** Editors: link each analysed chunk to its piece of the translations (redo: all again). In the background. */
+  linkTranslationChunks: Scalars['Boolean']['output'];
   manageLexicalSense: EditorialSense;
   publishLexicalSense: EditorialSense;
   /** Admins and owners: publish a draft straight away, without the review queue. Recorded in the audit log. */
@@ -984,6 +999,13 @@ export type MutationFailJobArgs = {
 
 export type MutationGradePracticeArgs = {
   input: GradePracticeInput;
+};
+
+
+export type MutationLinkTranslationChunksArgs = {
+  locale: Scalars['String']['input'];
+  localizationId: Scalars['ID']['input'];
+  redo?: InputMaybe<Scalars['Boolean']['input']>;
 };
 
 
@@ -1205,6 +1227,8 @@ export type PublicSentenceAnalysis = {
 export type PublicTranslation = {
   __typename?: 'PublicTranslation';
   blockId: Scalars['String']['output'];
+  /** Each approved chunk's piece of the translation: hovering one lights up the other. */
+  chunkLinks: Array<ChunkLink>;
   end: Scalars['Int']['output'];
   locale: Scalars['String']['output'];
   start: Scalars['Int']['output'];
@@ -1609,6 +1633,8 @@ export type SentenceRole =
 
 export type SentenceTranslation = {
   __typename?: 'SentenceTranslation';
+  /** Each analysed chunk's piece of this translation (ADR 0022), drafted by the local language model. */
+  chunkLinks: Array<ChunkLink>;
   id: Scalars['ID']['output'];
   status: TranslationStatus;
   text: Scalars['String']['output'];
@@ -1998,6 +2024,7 @@ export type ResolversTypes = {
   CefrLevel: CefrLevel;
   ChoiceAnswer: ResolverTypeWrapper<ChoiceAnswer>;
   ChoicesAnswer: ResolverTypeWrapper<ChoicesAnswer>;
+  ChunkLink: ResolverTypeWrapper<ChunkLink>;
   ChunkPiece: ResolverTypeWrapper<ChunkPiece>;
   ChunkSentence: ResolverTypeWrapper<ChunkSentence>;
   ChunkTranslationApproval: ChunkTranslationApproval;
@@ -2153,6 +2180,7 @@ export type ResolversParentTypes = {
   Boolean: Scalars['Boolean']['output'];
   ChoiceAnswer: ChoiceAnswer;
   ChoicesAnswer: ChoicesAnswer;
+  ChunkLink: ChunkLink;
   ChunkPiece: ChunkPiece;
   ChunkSentence: ChunkSentence;
   ChunkTranslationApproval: ChunkTranslationApproval;
@@ -2330,6 +2358,13 @@ export type ChoicesAnswerResolvers<ContextType = GraphQLContext, ParentType exte
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 };
 
+export type ChunkLinkResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['ChunkLink'] = ResolversParentTypes['ChunkLink']> = {
+  end?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  start?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  targetEnd?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  targetStart?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+};
+
 export type ChunkPieceResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['ChunkPiece'] = ResolversParentTypes['ChunkPiece']> = {
   end?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   role?: Resolver<ResolversTypes['SentenceRole'], ParentType, ContextType>;
@@ -2454,9 +2489,11 @@ export type DraftChunkTranslationsResolvers<ContextType = GraphQLContext, Parent
 };
 
 export type DraftTranslationsResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['DraftTranslations'] = ResolversParentTypes['DraftTranslations']> = {
+  linking?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   locale?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   sentences?: Resolver<Array<ResolversTypes['TranslationSentence']>, ParentType, ContextType>;
   state?: Resolver<ResolversTypes['VocabularySuggestionsState'], ParentType, ContextType>;
+  unlinked?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   usedLanguageModel?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
 };
 
@@ -2756,6 +2793,7 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   draftChunkTranslations?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDraftChunkTranslationsArgs, 'locale' | 'localizationId' | 'redoDrafts'>>;
   failJob?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationFailJobArgs, 'claimToken' | 'error' | 'jobId' | 'retryable'>>;
   gradePractice?: Resolver<ResolversTypes['PracticeResult'], ParentType, ContextType, RequireFields<MutationGradePracticeArgs, 'input'>>;
+  linkTranslationChunks?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationLinkTranslationChunksArgs, 'locale' | 'localizationId' | 'redo'>>;
   manageLexicalSense?: Resolver<ResolversTypes['EditorialSense'], ParentType, ContextType, RequireFields<MutationManageLexicalSenseArgs, 'input'>>;
   publishLexicalSense?: Resolver<ResolversTypes['EditorialSense'], ParentType, ContextType, RequireFields<MutationPublishLexicalSenseArgs, 'lockVersion' | 'senseId'>>;
   publishNow?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationPublishNowArgs, 'localizationId' | 'lockVersion'>>;
@@ -2839,6 +2877,7 @@ export type PublicSentenceAnalysisResolvers<ContextType = GraphQLContext, Parent
 
 export type PublicTranslationResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['PublicTranslation'] = ResolversParentTypes['PublicTranslation']> = {
   blockId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  chunkLinks?: Resolver<Array<ResolversTypes['ChunkLink']>, ParentType, ContextType>;
   end?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   locale?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   start?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -3005,6 +3044,7 @@ export type SentencePartResolvers<ContextType = GraphQLContext, ParentType exten
 };
 
 export type SentenceTranslationResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['SentenceTranslation'] = ResolversParentTypes['SentenceTranslation']> = {
+  chunkLinks?: Resolver<Array<ResolversTypes['ChunkLink']>, ParentType, ContextType>;
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
   status?: Resolver<ResolversTypes['TranslationStatus'], ParentType, ContextType>;
   text?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
@@ -3171,6 +3211,7 @@ export type Resolvers<ContextType = GraphQLContext> = {
   AudioTrack?: AudioTrackResolvers<ContextType>;
   ChoiceAnswer?: ChoiceAnswerResolvers<ContextType>;
   ChoicesAnswer?: ChoicesAnswerResolvers<ContextType>;
+  ChunkLink?: ChunkLinkResolvers<ContextType>;
   ChunkPiece?: ChunkPieceResolvers<ContextType>;
   ChunkSentence?: ChunkSentenceResolvers<ContextType>;
   ClaimedJob?: ClaimedJobResolvers<ContextType>;

@@ -7,10 +7,20 @@ enum TranslationStatus {
   APPROVED
 }
 
+"An Analysis Mode chunk of a sentence (code points from its start) and the piece of the translation that means it."
+type ChunkLink {
+  start: Int!
+  end: Int!
+  targetStart: Int!
+  targetEnd: Int!
+}
+
 type SentenceTranslation {
   id: ID!
   text: String!
   status: TranslationStatus!
+  "Each analysed chunk's piece of this translation (ADR 0022), drafted by the local language model."
+  chunkLinks: [ChunkLink!]!
 }
 
 "One sentence of a draft's script (code-point offsets into its block), with its translation if it has one."
@@ -29,6 +39,10 @@ type DraftTranslations {
   state: VocabularySuggestionsState!
   "False when the language model wasn't reachable (nothing can be translated without it)."
   usedLanguageModel: Boolean
+  "True while this language's chunk links are being drafted."
+  linking: Boolean!
+  "How many translations of analysed sentences have no chunk links yet."
+  unlinked: Int!
   sentences: [TranslationSentence!]!
 }
 
@@ -50,6 +64,8 @@ type PublicTranslation {
   start: Int!
   end: Int!
   text: String!
+  "Each approved chunk's piece of the translation: hovering one lights up the other."
+  chunkLinks: [ChunkLink!]!
 }
 
 extend type ReadingResource {
@@ -62,4 +78,6 @@ extend type Mutation {
   translateDraft(localizationId: ID!, locale: String!, redoDrafts: Boolean = false): Boolean!
   "Editors: approve translations, with their edits. Returns how many were approved."
   approveTranslations(localizationId: ID!, items: [TranslationApproval!]!): Int!
+  "Editors: link each analysed chunk to its piece of the translations (redo: all again). In the background."
+  linkTranslationChunks(localizationId: ID!, locale: String!, redo: Boolean = false): Boolean!
 }
