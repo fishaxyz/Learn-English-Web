@@ -1,4 +1,4 @@
-import { EditorialListDocument, WordBankCountDocument } from "@english/graphql";
+import { EditorialListDocument } from "@english/graphql";
 import type { Metadata } from "next";
 import Link from "next/link";
 import * as I from "../../components/icons";
@@ -17,11 +17,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const viewer = await getViewer();
   const membership = membershipFor(viewer, (await searchParams).site);
   const siteId = membership.site.id;
-  const [{ editorialResources }, { editorialSenses }] = await Promise.all([
-    // Every lesson (up to 1000), so the counts are right.
-    editorQuery(EditorialListDocument, { siteId, first: 1000 }),
-    editorQuery(WordBankCountDocument, { siteId }),
-  ]);
+  // Every lesson (up to 1000), so the counts are right.
+  const { editorialResources } = await editorQuery(EditorialListDocument, { siteId, first: 1000 });
   const rows = readingRows(editorialResources);
   const count = (tab: Parameters<typeof inTab>[1]) => rows.filter((r) => inTab(r, tab)).length;
   const recent = rows
@@ -29,7 +26,6 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
     .slice(0, 6);
   const waiting = rows.filter((r) => inTab(r, "review"));
-  const words = editorialSenses.length;
   // Lessons still being worked on: drafts and lessons in review.
   const open = rows.filter((r) => inTab(r, "drafts") || inTab(r, "review"));
   const ready = open.filter(isReady).length;
@@ -38,7 +34,6 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     { label: "Published readings", value: count("published"), href: "/lessons?tab=published", tone: "bg-pink" },
     { label: "Drafts", value: count("drafts"), href: "/lessons?tab=drafts", tone: "bg-sun" },
     { label: "In review", value: count("review"), href: "/lessons?tab=review", tone: "bg-sky" },
-    { label: "Words in the word bank", value: words >= 100 ? "100+" : words, href: "/words", tone: "bg-good-soft" },
   ];
 
   return (
@@ -60,7 +55,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         ) : null}
       </div>
 
-      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <ul className="grid gap-3 sm:grid-cols-3">
         {cards.map((c) => (
           <li key={c.label}>
             <Link
@@ -168,7 +163,6 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             </h2>
             {[
               { href: "/lessons", label: "Reading Library", icon: I.BookIcon },
-              { href: "/words", label: "Lexical Studio", icon: I.LayersIcon },
               { href: "/account", label: "Account", icon: I.AccountIcon },
             ].map((s) => (
               <Link key={s.href} href={s.href} className="flex items-center gap-3 rounded-2xl px-2 py-2 hover:bg-paper">

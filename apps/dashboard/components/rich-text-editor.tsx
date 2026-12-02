@@ -143,15 +143,12 @@ export function RichTextEditor({
   onChange,
   searchSenses,
   onSenseChosen,
-  newWordHref,
 }: {
   initial: unknown;
   editable: boolean;
   onChange: (doc: JSONContent) => void;
   searchSenses: (query: string) => Promise<SearchResult>;
   onSenseChosen: (sense: SenseCardFragment) => void;
-  /** Where to create a word that isn't in the word bank yet (opened in a new tab, prefilled). */
-  newWordHref: (headword: string) => string;
 }) {
   // Options must stay the same object-for-object between renders, or Tiptap keeps re-creating the editor.
   const [content] = useState(() => startingContent(initial));
@@ -326,15 +323,7 @@ export function RichTextEditor({
             {searching ? <p className="text-muted">Searching…</p> : null}
             {!searching && panel.results?.length === 0 ? (
               <p className="text-muted">
-                No published meaning found. Only published words can be linked.{" "}
-                <a
-                  href={newWordHref(panel.query)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="font-medium text-accent underline"
-                >
-                  Add “{panel.query}” to the word bank
-                </a>
+                No published meaning found. Only words already in the word bank can be linked.
               </p>
             ) : null}
             <ul className="mt-1 flex flex-col gap-1">
@@ -365,19 +354,6 @@ export function RichTextEditor({
                 ))
               )}
             </ul>
-            {panel.results?.length ? (
-              <p className="mt-2 text-muted">
-                Not the right meaning?{" "}
-                <a
-                  href={newWordHref(panel.query)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="font-medium text-accent underline"
-                >
-                  Add a new one to the word bank
-                </a>
-              </p>
-            ) : null}
           </div>
         </div>
       ) : null}

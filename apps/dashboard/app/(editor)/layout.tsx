@@ -6,7 +6,6 @@ import { LogOutIcon, SearchIcon } from "../../components/icons";
 import { SidebarNav } from "../../components/sidebar-nav";
 import { UserMenu } from "../../components/user-menu";
 import { ThemePicker } from "@english/ui";
-import { LiveSearch } from "../../components/live-search";
 import { DictionaryOverviewDocument } from "@english/graphql";
 import { editorQuery } from "../../lib/api";
 import { serverEnv } from "../../lib/env";
@@ -60,7 +59,6 @@ export default async function EditorLayout({ children }: { children: ReactNode }
             items={[
               { href: "/lessons", label: "Reading Library", icon: "book" },
               { label: "Listening Studio", icon: "headphones" },
-              { href: "/words", label: "Lexical Studio", icon: "layers" },
               { href: "/dictionary", label: "Quick dictionary", icon: "book" },
               { label: "Question Bank", icon: "question" },
               { label: "Blog", icon: "article" },
@@ -84,7 +82,7 @@ export default async function EditorLayout({ children }: { children: ReactNode }
       <div className="flex min-w-0 flex-1 flex-col gap-6">
         <header className="flex items-center gap-3">
           {/* Results follow the typing: it opens the readings list filtered by what's typed so far. */}
-          <Suspense fallback={<div className="max-w-xl flex-1" />}>
+          {/* <Suspense fallback={<div className="max-w-xl flex-1" />}>
             <LiveSearch
               path="/lessons"
               id="top-search"
@@ -98,7 +96,7 @@ export default async function EditorLayout({ children }: { children: ReactNode }
               }
               inputClassName="w-full rounded-full border border-line/70 bg-surface py-2.5 pl-11 pr-4 text-sm shadow-soft focus-visible:outline-2 focus-visible:outline-accent"
             />
-          </Suspense>
+          </Suspense> */}
           <div className="ml-auto flex items-center gap-1">
             <ThemePicker />
             <UserMenu

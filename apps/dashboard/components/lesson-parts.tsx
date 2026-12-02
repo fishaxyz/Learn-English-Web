@@ -376,7 +376,6 @@ export function ScriptFields({
         onChange={onBody}
         searchSenses={(q) => searchSenses(site.domain, q)}
         onSenseChosen={onSenseChosen}
-        newWordHref={(headword) => `/words/new?${new URLSearchParams({ site: site.id, headword })}`}
       />
       {footer}
     </div>

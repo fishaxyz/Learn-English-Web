@@ -19,6 +19,10 @@ test("an editor finds a reading in the Reading Library", async ({ page }) => {
   await expect(page).toHaveURL(new RegExp(`q=${slug}`));
   await expect(page.getByRole("table").getByRole("link", { name: title })).toBeVisible();
 
+  // Lexical Studio is gone from the sidebar.
+  await expect(
+    page.getByRole("navigation", { name: "Dashboard" }).getByRole("link", { name: "Lexical Studio" })
+  ).toHaveCount(0);
   await page.getByRole("navigation", { name: "Dashboard" }).getByRole("link", { name: "Reading Library" }).click();
   await expect(page.getByRole("heading", { name: "Reading Library" })).toBeVisible();
   await expect(page).toHaveURL(/\/lessons$/); // the plain list, before searching it again

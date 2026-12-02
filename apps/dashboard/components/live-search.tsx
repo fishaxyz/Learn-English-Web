@@ -20,7 +20,7 @@ export function LiveSearch({
   inputClassName,
   icon,
 }: {
-  /** The page whose results it shows (`/lessons`, `/words`). */
+  /** The page whose results it shows (`/lessons`). */
   path: string;
   id: string;
   label: string;
