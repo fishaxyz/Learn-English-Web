@@ -7,12 +7,11 @@ import { AppError } from "../../errors";
  * Nothing is stored and the learner's text is never logged.
  */
 
-// Free writing: one sentence. An answer to a question: a few sentences.
-export const MAX_WORDS = 40;
-export const MAX_CHARS = 400;
-export const MAX_ANSWER_WORDS = 80;
-export const MAX_ANSWER_CHARS = 800;
+// Both modes: up to 300 words (the website checks them a paragraph at a time).
+export const MAX_WORDS = 300;
+export const MAX_CHARS = 2400;
 export const MAX_QUESTION_CHARS = 300;
+export const HINT_LANGUAGES = ["vi", "fr", "de"] as const;
 
 const issue = z.object({
   start: z.number().int().min(0),
@@ -23,50 +22,59 @@ const issue = z.object({
   label: z.string(),
   explanation: z.string(),
 });
-const rewrite = z.object({ text: z.string(), note: z.string() });
-const result = z.object({
-  question: z.string().nullable(),
-  relevance: z.object({ verdict: z.enum(["YES", "PARTLY", "NO"]), feedback: z.string() }).nullable(),
+const correction = z.object({
   original: z.string(),
   corrected: z.string(),
   isCorrect: z.boolean(),
-  issues: z.array(issue).max(100),
-  natural: rewrite,
-  academic: rewrite,
-  comment: z.string().max(300).default(""),
+  issues: z.array(issue).max(300),
 });
+const review = z.object({
+  comment: z.string().max(300),
+  relevance: z.object({ verdict: z.enum(["YES", "PARTLY", "NO"]), feedback: z.string() }).nullable(),
+});
+const rewrite = z.object({ text: z.string(), note: z.string() });
+const rewrites = z.object({ natural: rewrite, academic: rewrite });
 const asked = z.object({ question: z.string().min(1).max(MAX_QUESTION_CHARS) });
+const translated = z.object({ text: z.string().max(300), translation: z.string().max(400) });
 const hinted = z.object({
   ideas: z.array(z.string().max(300)).min(1).max(5),
-  words: z.array(z.string().max(80)).max(8),
-  starter: z.string().max(300),
+  words: z.array(translated).max(12),
+  structures: z
+    .array(z.object({ pattern: z.string().max(200), example: z.string().max(400), translation: z.string().max(500) }))
+    .max(6),
+  starter: translated,
 });
 
-export type WritingCheckResult = z.infer<typeof result>;
+export type WritingCorrectionResult = z.infer<typeof correction>;
+export type WritingReviewResult = z.infer<typeof review>;
+export type WritingRewritesResult = z.infer<typeof rewrites>;
 export type WritingHintsResult = z.infer<typeof hinted>;
 export type QuestionLevel = "A2" | "B1" | "B2" | "C1";
+export type HintLanguage = (typeof HINT_LANGUAGES)[number];
 export type WritingService = {
-  check: (text: string, question: string | null) => Promise<WritingCheckResult>;
+  check: (text: string) => Promise<WritingCorrectionResult>;
+  review: (text: string, question: string | null) => Promise<WritingReviewResult>;
+  rewrite: (text: string, question: string | null) => Promise<WritingRewritesResult>;
   question: (level: QuestionLevel) => Promise<string>;
-  hints: (question: string, level: QuestionLevel) => Promise<WritingHintsResult>;
+  hints: (question: string, level: QuestionLevel, language: HintLanguage) => Promise<WritingHintsResult>;
 };
 
 const tidy = (s: string) => s.replace(/\s+/g, " ").trim();
-const tooLong = (words: number) =>
-  new AppError(
-    "VALIDATION_ERROR",
-    words === MAX_WORDS ? `Write one sentence of at most ${words} words.` : `Write at most ${words} words.`
-  );
+const tooLong = () => new AppError("VALIDATION_ERROR", `Write at most ${MAX_WORDS} words.`);
 
-/** The learner's text and question, tidied, or VALIDATION_ERROR with a message they can act on. */
-export function validWriting(text: string, question?: string | null): { text: string; question: string | null } {
+/** The learner's text, tidied, or VALIDATION_ERROR with a message they can act on. */
+export function validText(text: string): string {
   const writing = tidy(text);
-  const q = question ? tidy(question) : "";
   if (!writing) throw new AppError("VALIDATION_ERROR", "Write something first.");
+  if (writing.length > MAX_CHARS || writing.split(" ").length > MAX_WORDS) throw tooLong();
+  return writing;
+}
+
+/** An optional question, tidied (null when there's none), or VALIDATION_ERROR when it's too long. */
+export function validOptionalQuestion(question: string | null | undefined): string | null {
+  const q = question ? tidy(question) : "";
   if (q.length > MAX_QUESTION_CHARS) throw new AppError("VALIDATION_ERROR", "That question is too long.");
-  const [words, chars] = q ? [MAX_ANSWER_WORDS, MAX_ANSWER_CHARS] : [MAX_WORDS, MAX_CHARS];
-  if (writing.length > chars || writing.split(" ").length > words) throw tooLong(words);
-  return { text: writing, question: q || null };
+  return q || null;
 }
 
 /** The question hints are asked for, tidied, or VALIDATION_ERROR. */
@@ -74,6 +82,12 @@ export function validQuestion(question: string): string {
   const q = tidy(question);
   if (!q || q.length > MAX_QUESTION_CHARS) throw new AppError("VALIDATION_ERROR", "Ask for a new question first.");
   return q;
+}
+
+export function hintLanguage(language: string | null | undefined): HintLanguage {
+  const l = (language ?? "vi") as HintLanguage;
+  if (!HINT_LANGUAGES.includes(l)) throw new AppError("VALIDATION_ERROR", "Hints come in vi, fr or de.");
+  return l;
 }
 
 /** Questions are written for A2–C1: the very first and very last levels are asked one step in. */
@@ -89,9 +103,10 @@ const unavailable = () =>
 /** Calls the writing service at `baseUrl`; without one, everything answers UNAVAILABLE. */
 export function createWritingService(
   baseUrl: string | undefined,
-  { timeoutMs = 180_000, fetchImpl = fetch }: { timeoutMs?: number; fetchImpl?: typeof fetch } = {}
+  // A 300-word paragraph can take a few minutes on a CPU.
+  { timeoutMs = 300_000, fetchImpl = fetch }: { timeoutMs?: number; fetchImpl?: typeof fetch } = {}
 ): WritingService {
-  async function call(path: string, body: unknown, ms: number) {
+  async function call<T>(path: string, body: unknown, schema: z.ZodType<T>): Promise<T> {
     if (!baseUrl) throw unavailable();
     let res: Response;
     try {
@@ -99,35 +114,22 @@ export function createWritingService(
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(ms),
+        signal: AbortSignal.timeout(timeoutMs),
       });
     } catch {
       throw unavailable();
     }
-    return res;
+    if (res.status === 400) throw tooLong();
+    if (!res.ok) throw unavailable();
+    const parsed = schema.safeParse(await res.json().catch(() => null));
+    if (!parsed.success) throw unavailable();
+    return parsed.data;
   }
   return {
-    async check(text, question) {
-      const res = await call("/check", question ? { text, question } : { text }, timeoutMs);
-      if (res.status === 400) throw tooLong(question ? MAX_ANSWER_WORDS : MAX_WORDS);
-      if (!res.ok) throw unavailable();
-      const parsed = result.safeParse(await res.json().catch(() => null));
-      if (!parsed.success) throw unavailable();
-      return parsed.data;
-    },
-    async question(level) {
-      const res = await call("/question", { level }, 60_000);
-      if (!res.ok) throw unavailable();
-      const parsed = asked.safeParse(await res.json().catch(() => null));
-      if (!parsed.success) throw unavailable();
-      return parsed.data.question;
-    },
-    async hints(question, level) {
-      const res = await call("/hints", { question, level }, 60_000);
-      if (!res.ok) throw unavailable();
-      const parsed = hinted.safeParse(await res.json().catch(() => null));
-      if (!parsed.success) throw unavailable();
-      return parsed.data;
-    },
+    check: (text) => call("/check", { text }, correction),
+    review: (text, question) => call("/review", question ? { text, question } : { text }, review),
+    rewrite: (text, question) => call("/rewrite", question ? { text, question } : { text }, rewrites),
+    question: async (level) => (await call("/question", { level }, asked)).question,
+    hints: (question, level, language) => call("/hints", { question, level, language }, hinted),
   };
 }

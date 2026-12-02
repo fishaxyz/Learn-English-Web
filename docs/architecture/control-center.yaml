@@ -263,9 +263,11 @@ flows:
       - { from: website, to: api, label: "newWritingQuestion (level)" }
       - { from: writing, to: llama, label: "write a question" }
       - { from: website, to: api, label: "writingHints, when the learner opens them" }
-      - { from: website, to: api, label: "checkWriting (rate-limited)" }
+      - { from: website, to: api, label: "checkWriting, a paragraph at a time (rate-limited)" }
       - { from: api, to: writing, label: "POST /check" }
-      - { from: writing, to: llama, label: "minimal correction, answers the question?, natural + academic" }
+      - { from: writing, to: llama, label: "minimal correction per paragraph" }
+      - { from: website, to: api, label: "reviewWriting: comment, answers the question?" }
+      - { from: website, to: api, label: "rewriteWriting on request: natural + academic" }
       - { from: writing, to: api, label: "mistakes (ERRANT), reasons, versions" }
       - { from: api, to: website, label: "marks, explanations, two versions" }
 
@@ -284,7 +286,7 @@ frontend:
     paths: [apps/website/components/audio-player.tsx]
   - id: writing-page
     name: Writing check page
-    description: Two modes, Answer a question (AI question by level, up to 80 words, with a verdict) and Free writing (one sentence, 40 words). Marks each mistake on the learner's words by colour (grammar, word choice, spelling, punctuation), explains it, and shows a natural and an academic version.
+    description: Two modes, Answer a question (AI question by level, with a verdict and translated hints) and Free writing, both up to 300 words checked a paragraph at a time. Marks each mistake on the learner's words by colour (grammar, word choice, spelling, punctuation), explains it, and shows a natural and an academic version.
     paths: [apps/website/app/writing/page.tsx, apps/website/components/writing-check.tsx]
   - id: website-api
     name: Website's API client

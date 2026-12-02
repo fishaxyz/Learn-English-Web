@@ -3,74 +3,86 @@
 import {
   CheckWritingDocument,
   NewWritingQuestionDocument,
+  ReviewWritingDocument,
+  RewriteWritingDocument,
   WritingHintsDocument,
   type CefrLevel,
   type CheckWritingMutation,
+  type ReviewWritingMutation,
+  type RewriteWritingMutation,
   type WritingHintsMutation,
 } from "@english/graphql";
 import { headers } from "next/headers";
 import { ApiError, visitorMutation } from "../../lib/api";
 
-export type WritingCheck = CheckWritingMutation["checkWriting"];
-export type CheckOutcome = { ok: true; result: WritingCheck } | { ok: false; message: string };
-export type QuestionOutcome = { ok: true; question: string } | { ok: false; message: string };
+export type Correction = CheckWritingMutation["checkWriting"];
+export type Review = ReviewWritingMutation["reviewWriting"];
+export type Rewrites = RewriteWritingMutation["rewriteWriting"];
 export type Hints = WritingHintsMutation["writingHints"];
-export type HintsOutcome = { ok: true; hints: Hints } | { ok: false; message: string };
+type Outcome<T> = { ok: true; value: T } | { ok: false; message: string };
 
 const MESSAGES: Record<string, string> = {
   RATE_LIMITED: "You've asked a lot in a short time. Wait a minute, then try again.",
   UNAVAILABLE: "The writing check isn't available right now. Try again in a minute.",
 };
 const LEVELS: CefrLevel[] = ["A1", "A2", "B1", "B2", "C1", "C2"];
+const LANGUAGES = ["vi", "fr", "de"];
+const MAX_TEXT = 4000;
+const MAX_QUESTION = 300;
 
 async function visitor() {
   const h = await headers();
   return h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? h.get("x-real-ip") ?? null;
 }
 
-function problem(error: unknown): string {
-  if (error instanceof ApiError) {
-    if (error.code === "VALIDATION_ERROR") return error.message;
-    const known = MESSAGES[error.code];
-    if (known) return known;
+async function run<T>(call: (visitor: string | null) => Promise<T>): Promise<Outcome<T>> {
+  try {
+    return { ok: true, value: await call(await visitor()) };
+  } catch (error) {
+    if (error instanceof ApiError) {
+      if (error.code === "VALIDATION_ERROR") return { ok: false, message: error.message };
+      const known = MESSAGES[error.code];
+      if (known) return { ok: false, message: known };
+    }
+    return { ok: false, message: "Something went wrong. Try again in a moment." };
   }
-  return "Something went wrong. Try again in a moment.";
 }
 
-/** Checks free writing, or an answer to `question` (ADR 0026). Nothing is stored. */
-export async function checkWriting(text: string, question: string | null): Promise<CheckOutcome> {
-  if (typeof text !== "string" || text.length > 3000) return { ok: false, message: "Write something shorter." };
-  if (question !== null && (typeof question !== "string" || question.length > 300)) {
-    return { ok: false, message: "That question can't be used. Ask for a new one." };
-  }
-  try {
-    const data = await visitorMutation(CheckWritingDocument, { text, question }, await visitor());
-    return { ok: true, result: data.checkWriting };
-  } catch (error) {
-    return { ok: false, message: problem(error) };
-  }
+const badText = (text: unknown) => typeof text !== "string" || !text.trim() || text.length > MAX_TEXT;
+const badQuestion = (q: unknown) => q !== null && (typeof q !== "string" || q.length > MAX_QUESTION);
+const refused = { ok: false as const, message: "That can't be checked. Write it again and retry." };
+
+/** Marks one paragraph's mistakes (ADR 0026). Nothing is stored. */
+export async function checkWriting(text: string): Promise<Outcome<Correction>> {
+  if (badText(text)) return refused;
+  return run(async (v) => (await visitorMutation(CheckWritingDocument, { text }, v)).checkWriting);
+}
+
+/** The teacher's comment on the whole text and, for an answer, whether it answers the question. */
+export async function reviewWriting(text: string, question: string | null): Promise<Outcome<Review>> {
+  if (badText(text) || badQuestion(question)) return refused;
+  return run(async (v) => (await visitorMutation(ReviewWritingDocument, { text, question }, v)).reviewWriting);
+}
+
+/** A paragraph's natural and academic versions. */
+export async function rewriteWriting(text: string, question: string | null): Promise<Outcome<Rewrites>> {
+  if (badText(text) || badQuestion(question)) return refused;
+  return run(async (v) => (await visitorMutation(RewriteWritingDocument, { text, question }, v)).rewriteWriting);
 }
 
 /** A new question to answer, written for the level. */
-export async function newQuestion(level: CefrLevel): Promise<QuestionOutcome> {
+export async function newQuestion(level: CefrLevel): Promise<Outcome<string>> {
   if (!LEVELS.includes(level)) return { ok: false, message: "Choose a level." };
-  try {
-    const data = await visitorMutation(NewWritingQuestionDocument, { level }, await visitor());
-    return { ok: true, question: data.newWritingQuestion };
-  } catch (error) {
-    return { ok: false, message: problem(error) };
-  }
+  return run(async (v) => (await visitorMutation(NewWritingQuestionDocument, { level }, v)).newWritingQuestion);
 }
 
-/** Ideas, useful words and a starter for a question, at its level. */
-export async function writingHints(question: string, level: CefrLevel): Promise<HintsOutcome> {
-  if (typeof question !== "string" || !question.trim() || question.length > 300 || !LEVELS.includes(level)) {
+/** Ideas, words, sentence structures and a starter for a question, translated into the learner's language. */
+export async function writingHints(question: string, level: CefrLevel, language: string): Promise<Outcome<Hints>> {
+  if (badText(question) || question.length > MAX_QUESTION || !LEVELS.includes(level)) {
     return { ok: false, message: "Ask for a new question first." };
   }
-  try {
-    const data = await visitorMutation(WritingHintsDocument, { question, level }, await visitor());
-    return { ok: true, hints: data.writingHints };
-  } catch (error) {
-    return { ok: false, message: problem(error) };
-  }
+  const lang = LANGUAGES.includes(language) ? language : "vi";
+  return run(
+    async (v) => (await visitorMutation(WritingHintsDocument, { question, level, language: lang }, v)).writingHints
+  );
 }

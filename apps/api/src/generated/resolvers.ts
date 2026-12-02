@@ -833,11 +833,10 @@ export type Mutation = {
   /** Admins: take the resource off the site. Its revisions are kept. */
   archiveResource: EditorialResource;
   /**
-   * Checks the learner's writing: free writing is one sentence (at most 40 words); an answer to a question may be a
-   * few sentences (at most 80 words) and is also judged against the question. Public and rate-limited; UNAVAILABLE
-   * when the checker isn't running.
+   * Marks one paragraph's mistakes (the website checks a text a paragraph at a time). Both writing modes allow up to
+   * 300 words. Public and rate-limited; UNAVAILABLE when the checker isn't running.
    */
-  checkWriting: WritingCheck;
+  checkWriting: WritingCorrection;
   claimJob?: Maybe<ClaimedJob>;
   completeJob: Scalars['Boolean']['output'];
   createJobUpload: MediaUpload;
@@ -877,8 +876,12 @@ export type Mutation = {
   resumeDictionaryVoicing: Scalars['Boolean']['output'];
   /** Reviewers: send it back to the editor. */
   returnToDraft: EditorialResource;
+  /** The teacher's comment on the whole text and, for an answer, whether it answers the question. */
+  reviewWriting: WritingReview;
   /** Editors: voice words again in the current voices; `all` voices every word again (uses credits). */
   revoiceDictionaryEntries: Scalars['Int']['output'];
+  /** A paragraph's natural and academic versions, written when the learner asks. */
+  rewriteWriting: WritingRewrites;
   /** Editors: replace the draft's exercises. Validated as a whole. */
   saveExerciseSets: EditorialResource;
   /** Editors: the UK and US voices words are said in. */
@@ -896,7 +899,7 @@ export type Mutation = {
   /** Editors: correct an entry (every lesson using the word shows the change). */
   updateDictionaryEntry: DictionaryEntry;
   updateDraft: EditorialResource;
-  /** Ideas, useful words and a starter for a question, at the level. Public and rate-limited with newWritingQuestion. */
+  /** Ideas, useful words, sentence structures and a starter for a question, translated into vi, fr or de. */
   writingHints: WritingHints;
 };
 
@@ -963,7 +966,6 @@ export type MutationArchiveResourceArgs = {
 
 
 export type MutationCheckWritingArgs = {
-  question?: InputMaybe<Scalars['String']['input']>;
   text: Scalars['String']['input'];
 };
 
@@ -1105,10 +1107,22 @@ export type MutationReturnToDraftArgs = {
 };
 
 
+export type MutationReviewWritingArgs = {
+  question?: InputMaybe<Scalars['String']['input']>;
+  text: Scalars['String']['input'];
+};
+
+
 export type MutationRevoiceDictionaryEntriesArgs = {
   all?: InputMaybe<Scalars['Boolean']['input']>;
   ids?: InputMaybe<Array<Scalars['ID']['input']>>;
   siteId: Scalars['ID']['input'];
+};
+
+
+export type MutationRewriteWritingArgs = {
+  question?: InputMaybe<Scalars['String']['input']>;
+  text: Scalars['String']['input'];
 };
 
 
@@ -1167,6 +1181,7 @@ export type MutationUpdateDraftArgs = {
 
 
 export type MutationWritingHintsArgs = {
+  language?: InputMaybe<Scalars['String']['input']>;
   level: CefrLevel;
   question: Scalars['String']['input'];
 };
@@ -1770,6 +1785,13 @@ export type TrackSpeaker = {
   voiceName: Scalars['String']['output'];
 };
 
+/** A word, phrase or sentence with its translation. */
+export type TranslatedText = {
+  __typename?: 'TranslatedText';
+  text: Scalars['String']['output'];
+  translation: Scalars['String']['output'];
+};
+
 /** The meaning in another language. */
 export type Translation = {
   __typename?: 'Translation';
@@ -1938,24 +1960,15 @@ export type WritingCategory =
   | 'SPELLING'
   | 'WORD_CHOICE';
 
-export type WritingCheck = {
-  __typename?: 'WritingCheck';
-  /** The same idea in formal, academic English. */
-  academic: WritingRewrite;
-  /** The teacher's few words at the end: one thing done well, one to work on (may be empty). */
-  comment: Scalars['String']['output'];
+/** One paragraph (or a whole text) marked: its mistakes on the learner's words. */
+export type WritingCorrection = {
+  __typename?: 'WritingCorrection';
   /** The text with only its mistakes fixed. */
   corrected: Scalars['String']['output'];
   isCorrect: Scalars['Boolean']['output'];
   issues: Array<WritingIssue>;
-  /** How a native speaker would say it in everyday English. */
-  natural: WritingRewrite;
   /** The text as checked (spaces tidied); issue positions point into it. */
   original: Scalars['String']['output'];
-  /** The question answered, or null for free writing. */
-  question?: Maybe<Scalars['String']['output']>;
-  /** Whether the answer answers the question (null for free writing). */
-  relevance?: Maybe<WritingRelevance>;
 };
 
 /** Help for a learner with no ideas: never an answer, just a way in. */
@@ -1963,10 +1976,12 @@ export type WritingHints = {
   __typename?: 'WritingHints';
   /** Three short questions to ask yourself, to find what to say. */
   ideas: Array<Scalars['String']['output']>;
-  /** The first few words of an answer, ending with "...". */
-  starter: Scalars['String']['output'];
-  /** Useful words and phrases for the answer, at the level. */
-  words: Array<Scalars['String']['output']>;
+  /** The first few words of an answer, ending with "...", translated. */
+  starter: TranslatedText;
+  /** Sentence structures that suit the question. */
+  structures: Array<WritingStructure>;
+  /** Useful words and phrases, a little above the level, translated. */
+  words: Array<TranslatedText>;
 };
 
 /** One mistake in the learner's text. start and end count Unicode code points (end exclusive); a missing word has start == end, where it should go. */
@@ -1991,11 +2006,38 @@ export type WritingRelevance = {
   verdict: AnswerVerdict;
 };
 
+/** The teacher's view of the whole text. */
+export type WritingReview = {
+  __typename?: 'WritingReview';
+  /** A few words at the bottom: one thing done well, one to work on (may be empty). */
+  comment: Scalars['String']['output'];
+  /** Whether the answer answers the question (null for free writing). */
+  relevance?: Maybe<WritingRelevance>;
+};
+
 /** A better way to say it, and what makes it so. */
 export type WritingRewrite = {
   __typename?: 'WritingRewrite';
   note: Scalars['String']['output'];
   text: Scalars['String']['output'];
+};
+
+/** A paragraph said two better ways. */
+export type WritingRewrites = {
+  __typename?: 'WritingRewrites';
+  /** The same ideas in formal, academic English. */
+  academic: WritingRewrite;
+  /** How a native speaker would say it in everyday English. */
+  natural: WritingRewrite;
+};
+
+/** An impressive sentence structure, with an example for the question and the example's translation. */
+export type WritingStructure = {
+  __typename?: 'WritingStructure';
+  example: Scalars['String']['output'];
+  /** The pattern, with "..." for the learner's words. */
+  pattern: Scalars['String']['output'];
+  translation: Scalars['String']['output'];
 };
 
 /** Do the statements agree with the views of the writer? */
@@ -2255,6 +2297,7 @@ export type ResolversTypes = {
   TextSegment: ResolverTypeWrapper<TextSegment>;
   Topic: ResolverTypeWrapper<TopicModel>;
   TrackSpeaker: ResolverTypeWrapper<TrackSpeaker>;
+  TranslatedText: ResolverTypeWrapper<TranslatedText>;
   Translation: ResolverTypeWrapper<Translation>;
   TranslationApproval: TranslationApproval;
   TranslationInput: TranslationInput;
@@ -2275,11 +2318,14 @@ export type ResolversTypes = {
   VoiceoverMode: VoiceoverMode;
   WordTiming: ResolverTypeWrapper<WordTiming>;
   WritingCategory: WritingCategory;
-  WritingCheck: ResolverTypeWrapper<WritingCheck>;
+  WritingCorrection: ResolverTypeWrapper<WritingCorrection>;
   WritingHints: ResolverTypeWrapper<WritingHints>;
   WritingIssue: ResolverTypeWrapper<WritingIssue>;
   WritingRelevance: ResolverTypeWrapper<WritingRelevance>;
+  WritingReview: ResolverTypeWrapper<WritingReview>;
   WritingRewrite: ResolverTypeWrapper<WritingRewrite>;
+  WritingRewrites: ResolverTypeWrapper<WritingRewrites>;
+  WritingStructure: ResolverTypeWrapper<WritingStructure>;
   YesNoNotGivenQuestion: ResolverTypeWrapper<QuestionModel>;
 };
 
@@ -2400,6 +2446,7 @@ export type ResolversParentTypes = {
   TextSegment: TextSegment;
   Topic: TopicModel;
   TrackSpeaker: TrackSpeaker;
+  TranslatedText: TranslatedText;
   Translation: Translation;
   TranslationApproval: TranslationApproval;
   TranslationInput: TranslationInput;
@@ -2413,11 +2460,14 @@ export type ResolversParentTypes = {
   Voice: Voice;
   VoiceCatalog: VoiceCatalog;
   WordTiming: WordTiming;
-  WritingCheck: WritingCheck;
+  WritingCorrection: WritingCorrection;
   WritingHints: WritingHints;
   WritingIssue: WritingIssue;
   WritingRelevance: WritingRelevance;
+  WritingReview: WritingReview;
   WritingRewrite: WritingRewrite;
+  WritingRewrites: WritingRewrites;
+  WritingStructure: WritingStructure;
   YesNoNotGivenQuestion: QuestionModel;
 };
 
@@ -2901,7 +2951,7 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   approveTranslations?: Resolver<ResolversTypes['Int'], ParentType, ContextType, RequireFields<MutationApproveTranslationsArgs, 'items' | 'localizationId'>>;
   approveVocabularySuggestions?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationApproveVocabularySuggestionsArgs, 'ids' | 'localizationId' | 'lockVersion'>>;
   archiveResource?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationArchiveResourceArgs, 'resourceId'>>;
-  checkWriting?: Resolver<ResolversTypes['WritingCheck'], ParentType, ContextType, RequireFields<MutationCheckWritingArgs, 'text'>>;
+  checkWriting?: Resolver<ResolversTypes['WritingCorrection'], ParentType, ContextType, RequireFields<MutationCheckWritingArgs, 'text'>>;
   claimJob?: Resolver<Maybe<ResolversTypes['ClaimedJob']>, ParentType, ContextType, RequireFields<MutationClaimJobArgs, 'types'>>;
   completeJob?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationCompleteJobArgs, 'claimToken' | 'jobId' | 'result'>>;
   createJobUpload?: Resolver<ResolversTypes['MediaUpload'], ParentType, ContextType, RequireFields<MutationCreateJobUploadArgs, 'claimToken' | 'contentType' | 'jobId'>>;
@@ -2925,7 +2975,9 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   requestVoiceovers?: Resolver<Array<ResolversTypes['AudioTrack']>, ParentType, ContextType, RequireFields<MutationRequestVoiceoversArgs, 'localizationId' | 'voiceIds'>>;
   resumeDictionaryVoicing?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationResumeDictionaryVoicingArgs, 'siteId'>>;
   returnToDraft?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationReturnToDraftArgs, 'localizationId' | 'lockVersion'>>;
+  reviewWriting?: Resolver<ResolversTypes['WritingReview'], ParentType, ContextType, RequireFields<MutationReviewWritingArgs, 'text'>>;
   revoiceDictionaryEntries?: Resolver<ResolversTypes['Int'], ParentType, ContextType, RequireFields<MutationRevoiceDictionaryEntriesArgs, 'all' | 'siteId'>>;
+  rewriteWriting?: Resolver<ResolversTypes['WritingRewrites'], ParentType, ContextType, RequireFields<MutationRewriteWritingArgs, 'text'>>;
   saveExerciseSets?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationSaveExerciseSetsArgs, 'localizationId' | 'lockVersion' | 'sets'>>;
   setDictionaryVoices?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationSetDictionaryVoicesArgs, 'siteId' | 'voiceUk' | 'voiceUs'>>;
   startDraft?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationStartDraftArgs, 'localizationId'>>;
@@ -2935,7 +2987,7 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   translateDraft?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationTranslateDraftArgs, 'locale' | 'localizationId' | 'redoDrafts'>>;
   updateDictionaryEntry?: Resolver<ResolversTypes['DictionaryEntry'], ParentType, ContextType, RequireFields<MutationUpdateDictionaryEntryArgs, 'id' | 'input' | 'siteId'>>;
   updateDraft?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationUpdateDraftArgs, 'input'>>;
-  writingHints?: Resolver<ResolversTypes['WritingHints'], ParentType, ContextType, RequireFields<MutationWritingHintsArgs, 'level' | 'question'>>;
+  writingHints?: Resolver<ResolversTypes['WritingHints'], ParentType, ContextType, RequireFields<MutationWritingHintsArgs, 'language' | 'level' | 'question'>>;
 };
 
 export type PageInfoResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['PageInfo'] = ResolversParentTypes['PageInfo']> = {
@@ -3239,6 +3291,11 @@ export type TrackSpeakerResolvers<ContextType = GraphQLContext, ParentType exten
   voiceName?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 };
 
+export type TranslatedTextResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['TranslatedText'] = ResolversParentTypes['TranslatedText']> = {
+  text?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  translation?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+};
+
 export type TranslationResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['Translation'] = ResolversParentTypes['Translation']> = {
   locale?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   text?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
@@ -3317,22 +3374,18 @@ export type WordTimingResolvers<ContextType = GraphQLContext, ParentType extends
   startMs?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 };
 
-export type WritingCheckResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['WritingCheck'] = ResolversParentTypes['WritingCheck']> = {
-  academic?: Resolver<ResolversTypes['WritingRewrite'], ParentType, ContextType>;
-  comment?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+export type WritingCorrectionResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['WritingCorrection'] = ResolversParentTypes['WritingCorrection']> = {
   corrected?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   isCorrect?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   issues?: Resolver<Array<ResolversTypes['WritingIssue']>, ParentType, ContextType>;
-  natural?: Resolver<ResolversTypes['WritingRewrite'], ParentType, ContextType>;
   original?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  question?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
-  relevance?: Resolver<Maybe<ResolversTypes['WritingRelevance']>, ParentType, ContextType>;
 };
 
 export type WritingHintsResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['WritingHints'] = ResolversParentTypes['WritingHints']> = {
   ideas?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
-  starter?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  words?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
+  starter?: Resolver<ResolversTypes['TranslatedText'], ParentType, ContextType>;
+  structures?: Resolver<Array<ResolversTypes['WritingStructure']>, ParentType, ContextType>;
+  words?: Resolver<Array<ResolversTypes['TranslatedText']>, ParentType, ContextType>;
 };
 
 export type WritingIssueResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['WritingIssue'] = ResolversParentTypes['WritingIssue']> = {
@@ -3350,9 +3403,25 @@ export type WritingRelevanceResolvers<ContextType = GraphQLContext, ParentType e
   verdict?: Resolver<ResolversTypes['AnswerVerdict'], ParentType, ContextType>;
 };
 
+export type WritingReviewResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['WritingReview'] = ResolversParentTypes['WritingReview']> = {
+  comment?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  relevance?: Resolver<Maybe<ResolversTypes['WritingRelevance']>, ParentType, ContextType>;
+};
+
 export type WritingRewriteResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['WritingRewrite'] = ResolversParentTypes['WritingRewrite']> = {
   note?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   text?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+};
+
+export type WritingRewritesResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['WritingRewrites'] = ResolversParentTypes['WritingRewrites']> = {
+  academic?: Resolver<ResolversTypes['WritingRewrite'], ParentType, ContextType>;
+  natural?: Resolver<ResolversTypes['WritingRewrite'], ParentType, ContextType>;
+};
+
+export type WritingStructureResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['WritingStructure'] = ResolversParentTypes['WritingStructure']> = {
+  example?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  pattern?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  translation?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 };
 
 export type YesNoNotGivenQuestionResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['YesNoNotGivenQuestion'] = ResolversParentTypes['YesNoNotGivenQuestion']> = {
@@ -3458,6 +3527,7 @@ export type Resolvers<ContextType = GraphQLContext> = {
   TextSegment?: TextSegmentResolvers<ContextType>;
   Topic?: TopicResolvers<ContextType>;
   TrackSpeaker?: TrackSpeakerResolvers<ContextType>;
+  TranslatedText?: TranslatedTextResolvers<ContextType>;
   Translation?: TranslationResolvers<ContextType>;
   TranslationSentence?: TranslationSentenceResolvers<ContextType>;
   TrueFalseNotGivenQuestion?: TrueFalseNotGivenQuestionResolvers<ContextType>;
@@ -3468,11 +3538,14 @@ export type Resolvers<ContextType = GraphQLContext> = {
   Voice?: VoiceResolvers<ContextType>;
   VoiceCatalog?: VoiceCatalogResolvers<ContextType>;
   WordTiming?: WordTimingResolvers<ContextType>;
-  WritingCheck?: WritingCheckResolvers<ContextType>;
+  WritingCorrection?: WritingCorrectionResolvers<ContextType>;
   WritingHints?: WritingHintsResolvers<ContextType>;
   WritingIssue?: WritingIssueResolvers<ContextType>;
   WritingRelevance?: WritingRelevanceResolvers<ContextType>;
+  WritingReview?: WritingReviewResolvers<ContextType>;
   WritingRewrite?: WritingRewriteResolvers<ContextType>;
+  WritingRewrites?: WritingRewritesResolvers<ContextType>;
+  WritingStructure?: WritingStructureResolvers<ContextType>;
   YesNoNotGivenQuestion?: YesNoNotGivenQuestionResolvers<ContextType>;
 };
 

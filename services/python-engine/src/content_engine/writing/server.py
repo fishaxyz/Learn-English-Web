@@ -1,8 +1,10 @@
 """The Writing check's own small HTTP service (ADR 0026), reachable only inside Docker, called only by the API.
 
-POST /check {"text": "...", "question": "..." (optional)} → the check (see check.py).
-POST /question {"level": "B1"} → {"question": "..."}, a new question to answer.
-POST /hints {"question": "...", "level": "B1"} → {"ideas": [...], "words": [...], "starter": "..."}.
+POST /check {"text"} → one paragraph's mistakes (see check.py).
+POST /review {"text", "question"?} → the teacher's comment, and whether an answer answers its question.
+POST /rewrite {"text", "question"?} → a paragraph's natural and academic versions.
+POST /question {"level"} → {"question"}, a new question to answer.
+POST /hints {"question", "level", "language"} → ideas, words, structures and a starter, translated.
 GET /health → {"status": "ok"}.
 Nothing is stored, and learners' sentences are never logged: only timings and outcomes.
 """
@@ -20,10 +22,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from ..logs import setup_logging
 from ..vocab.llm import LanguageModel
-from .check import MAX_QUESTION_CHARS, TooLong, _annotator, check_writing
-from .correctors import LEVELS, Corrector, CorrectorError, FakeCorrector, LlmCorrector
+from .check import MAX_QUESTION_CHARS, TooLong, _annotator, check_writing, review_writing, rewrite_writing
+from .correctors import LANGUAGES, LEVELS, Corrector, CorrectorError, FakeCorrector, Hints, LlmCorrector
 
-MAX_BODY = 4096
+MAX_BODY = 16_384
 
 
 class WritingSettings(BaseSettings):
@@ -33,7 +35,8 @@ class WritingSettings(BaseSettings):
     writing_provider: Literal["llm", "fake"] | None = None
     llm_base_url: HttpUrl | None = None
     llm_model: str = "qwen3-14b"
-    writing_timeout_seconds: float = Field(default=110.0, gt=0, le=600)
+    # A 300-word paragraph can take a few minutes on a CPU.
+    writing_timeout_seconds: float = Field(default=290.0, gt=0, le=900)
     writing_port: int = Field(default=8500, gt=0, lt=65536)
     log_level: Literal["debug", "info", "warn", "error"] = "info"
 
@@ -50,6 +53,53 @@ def make_corrector(settings: WritingSettings) -> Corrector | None:
     if settings.llm_base_url is None:
         return None
     return LlmCorrector(LanguageModel(str(settings.llm_base_url), settings.llm_model, settings.writing_timeout_seconds))
+
+
+class BadRequest(ValueError):
+    pass
+
+
+def _str(body: dict[str, object], key: str, required: bool = True) -> str | None:
+    value = body.get(key)
+    if value is None and not required:
+        return None
+    if not isinstance(value, str):
+        raise BadRequest(key)
+    return value
+
+
+def _hints_result(hints: Hints) -> dict[str, object]:
+    return {
+        "ideas": hints.ideas,
+        "words": [{"text": w.text, "translation": w.translation} for w in hints.words],
+        "structures": [
+            {"pattern": s.pattern, "example": s.example, "translation": s.translation} for s in hints.structures
+        ],
+        "starter": {"text": hints.starter.text, "translation": hints.starter.translation},
+    }
+
+
+def answer(corrector: Corrector, path: str, body: dict[str, object]) -> dict[str, object]:
+    """One request's result. Raises BadRequest, TooLong, ValueError (empty text) or CorrectorError."""
+    if path == "/check":
+        return check_writing(_str(body, "text") or "", corrector)
+    if path == "/review":
+        return review_writing(_str(body, "text") or "", corrector, _str(body, "question", required=False))
+    if path == "/rewrite":
+        return rewrite_writing(_str(body, "text") or "", corrector, _str(body, "question", required=False))
+    level = body.get("level")
+    if level not in LEVELS:
+        raise BadRequest("level")
+    if path == "/question":
+        return {"question": corrector.question(str(level))}
+    question = (_str(body, "question") or "").strip()
+    language = body.get("language", "vi")
+    if not question or len(question) > MAX_QUESTION_CHARS or language not in LANGUAGES:
+        raise BadRequest("question")
+    return _hints_result(corrector.hints(question, str(level), str(language)))
+
+
+PATHS = ("/check", "/review", "/rewrite", "/question", "/hints")
 
 
 def make_handler(corrector: Corrector | None, log: logging.Logger) -> type[BaseHTTPRequestHandler]:
@@ -82,7 +132,7 @@ def make_handler(corrector: Corrector | None, log: logging.Logger) -> type[BaseH
             return body if isinstance(body, dict) else None
 
         def do_POST(self) -> None:
-            if self.path not in ("/check", "/question", "/hints"):
+            if self.path not in PATHS:
                 self._send(404, {"error": "not_found"})
                 return
             body = self._body()
@@ -93,69 +143,20 @@ def make_handler(corrector: Corrector | None, log: logging.Logger) -> type[BaseH
                 self._send(503, {"error": "unavailable"})
                 return
             started = time.monotonic()
-            if self.path == "/question":
-                level = body.get("level")
-                if level not in LEVELS:
-                    self._send(400, {"error": "invalid"})
-                    return
-                try:
-                    asked = corrector.question(str(level))
-                except CorrectorError as error:
-                    log.warning("question failed", extra={"reason": str(error), "ms": _ms(started)})
-                    self._send(503, {"error": "unavailable"})
-                    return
-                log.info("asked", extra={"ms": _ms(started), "level": level})
-                self._send(200, {"question": asked})
-                return
-            if self.path == "/hints":
-                self._hints(body, started)
-                return
-            text, question = body.get("text"), body.get("question")
-            if not isinstance(text, str) or not (question is None or isinstance(question, str)):
-                self._send(400, {"error": "invalid"})
-                return
             try:
-                result = check_writing(text, corrector, question)
+                result = answer(corrector, self.path, body)
             except TooLong:
                 self._send(400, {"error": "too_long"})
                 return
-            except ValueError:
+            except ValueError:  # BadRequest, or an empty text
                 self._send(400, {"error": "invalid"})
                 return
             except CorrectorError as error:
-                log.warning("check failed", extra={"reason": str(error), "ms": _ms(started)})
+                log.warning("failed", extra={"path": self.path, "reason": str(error), "ms": _ms(started)})
                 self._send(503, {"error": "unavailable"})
                 return
-            issues = result["issues"]
-            log.info(
-                "checked",
-                extra={
-                    "ms": _ms(started),
-                    "issues": len(issues) if isinstance(issues, list) else 0,
-                    "answer": question is not None,
-                },
-            )
+            log.info("answered", extra={"path": self.path, "ms": _ms(started)})
             self._send(200, result)
-
-        def _hints(self, body: dict[str, object], started: float) -> None:
-            question, level = body.get("question"), body.get("level")
-            if not isinstance(question, str) or not question.strip() or len(question) > MAX_QUESTION_CHARS:
-                self._send(400, {"error": "invalid"})
-                return
-            if level not in LEVELS:
-                self._send(400, {"error": "invalid"})
-                return
-            if corrector is None:  # checked before this is called; here for the type checker
-                self._send(503, {"error": "unavailable"})
-                return
-            try:
-                hints = corrector.hints(question.strip(), str(level))
-            except CorrectorError as error:
-                log.warning("hints failed", extra={"reason": str(error), "ms": _ms(started)})
-                self._send(503, {"error": "unavailable"})
-                return
-            log.info("hinted", extra={"ms": _ms(started), "level": level})
-            self._send(200, {"ideas": hints.ideas, "words": hints.words, "starter": hints.starter})
 
     return Handler
 

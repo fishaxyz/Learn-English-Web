@@ -65,7 +65,19 @@ The owner asked for a second mode next to free writing, and chose:
   also writes the teacher's comment at the bottom (`comment`, at most 15 words: one thing done well, one to work
   on), with an "Excellent!" stamp when there are no mistakes.
 
-## Consequences
+## Update: longer writing and richer hints
+
+- **Up to 300 words in both modes** (free writing is no longer one sentence). On this Mac a 300-word text takes
+  several minutes, so the work is split: `checkWriting` marks **one paragraph** (the website sends them in turn and
+  the paper fills in as each is done, numbering the marks through the whole text); `reviewWriting` then reads the
+  whole text for the teacher's comment and, for an answer, the verdict; `rewriteWriting` writes a paragraph's
+  natural and academic versions **only when the learner presses its button** ("Better versions"). The writing rate
+  limit is 30 a minute, enough for a few paragraphs, a review and some rewrites.
+- **Hints** now give three ideas, 8–10 useful words and phrases a little above the level, three or four
+  impressive sentence structures that suit the question (conditionals, cleft sentences, inversion, contrast…, each
+  with an example), and a starter, all **translated into the learner's Reading language** (vi, fr or de;
+  Vietnamese by default). They take up to a minute on this Mac.
+
 
 - **Slow on this Mac.** The model runs on the CPU (Metal crashes on macOS 13.4, ADR 0007): about 20–40 seconds a
   sentence, so the page shows a counter. With the GPU, or a smaller model (Qwen3-8B), it would be several times

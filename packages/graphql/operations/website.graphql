@@ -213,13 +213,8 @@ query DictionarySearch($query: String!, $ours: Boolean) {
   }
 }
 
-mutation CheckWriting($text: String!, $question: String) {
-  checkWriting(text: $text, question: $question) {
-    question
-    relevance {
-      verdict
-      feedback
-    }
+mutation CheckWriting($text: String!) {
+  checkWriting(text: $text) {
     original
     corrected
     isCorrect
@@ -232,6 +227,21 @@ mutation CheckWriting($text: String!, $question: String) {
       label
       explanation
     }
+  }
+}
+
+mutation ReviewWriting($text: String!, $question: String) {
+  reviewWriting(text: $text, question: $question) {
+    comment
+    relevance {
+      verdict
+      feedback
+    }
+  }
+}
+
+mutation RewriteWriting($text: String!, $question: String) {
+  rewriteWriting(text: $text, question: $question) {
     natural {
       text
       note
@@ -240,7 +250,6 @@ mutation CheckWriting($text: String!, $question: String) {
       text
       note
     }
-    comment
   }
 }
 
@@ -248,10 +257,21 @@ mutation NewWritingQuestion($level: CefrLevel!) {
   newWritingQuestion(level: $level)
 }
 
-mutation WritingHints($question: String!, $level: CefrLevel!) {
-  writingHints(question: $question, level: $level) {
+mutation WritingHints($question: String!, $level: CefrLevel!, $language: String) {
+  writingHints(question: $question, level: $level, language: $language) {
     ideas
-    words
-    starter
+    words {
+      text
+      translation
+    }
+    structures {
+      pattern
+      example
+      translation
+    }
+    starter {
+      text
+      translation
+    }
   }
 }

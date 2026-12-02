@@ -1,4 +1,9 @@
-"""Who corrects the writing and asks the questions: the local language model, or a fixed fake for tests."""
+"""The AI behind the Writing check (ADR 0026): the local language model, or a fixed fake for tests.
+
+The work is split so long writing comes back a paragraph at a time: `correct` marks one paragraph's mistakes,
+`review` judges the whole text (does it answer the question? the teacher's comment), and `rewrite` writes the
+natural and academic versions of one paragraph only when the learner asks. `question` and `hints` help them start.
+"""
 
 import random
 import re
@@ -8,6 +13,7 @@ from typing import Any, Literal, Protocol
 from ..vocab.llm import LanguageModel, LanguageModelError
 
 LEVELS = ("A2", "B1", "B2", "C1")
+LANGUAGES = {"vi": "Vietnamese", "fr": "French", "de": "German"}
 Verdict = Literal["YES", "PARTLY", "NO"]
 
 
@@ -21,9 +27,21 @@ class Note:
 
 
 @dataclass
+class Correction:
+    corrected: str
+    notes: list[Note] = field(default_factory=list)
+
+
+@dataclass
 class Rewrite:
     text: str
     note: str
+
+
+@dataclass
+class Rewrites:
+    natural: Rewrite
+    academic: Rewrite
 
 
 @dataclass
@@ -35,98 +53,136 @@ class Relevance:
 
 
 @dataclass
-class Correction:
-    corrected: str
-    notes: list[Note] = field(default_factory=list)
-    natural: Rewrite = field(default_factory=lambda: Rewrite("", ""))
-    academic: Rewrite = field(default_factory=lambda: Rewrite("", ""))
+class Review:
+    """The teacher's view of the whole text: the comment at the bottom, and (for an answer) the verdict."""
+
+    comment: str
     relevance: Relevance | None = None
-    # The teacher's few words at the end, like the note under marked homework.
-    comment: str = ""
+
+
+@dataclass
+class Translated:
+    text: str
+    translation: str
+
+
+@dataclass
+class Structure:
+    """A sentence pattern worth using ("Not only ... but also ..."), an example for this question, translated."""
+
+    pattern: str
+    example: str
+    translation: str
 
 
 @dataclass
 class Hints:
-    """Help for a learner with no ideas: things to write about, words to use, and a way to start."""
+    """Help for a learner with no ideas: things to think about, words and structures to use, a way to start."""
 
     ideas: list[str]
-    words: list[str]
-    starter: str
+    words: list[Translated]
+    structures: list[Structure]
+    starter: Translated
 
 
 class CorrectorError(Exception):
-    """The corrector couldn't be reached or answered something unusable."""
+    """The model couldn't be reached or answered something unusable."""
 
 
 class Corrector(Protocol):
-    def correct(self, text: str, question: str | None = None) -> Correction: ...
+    def correct(self, text: str) -> Correction: ...
+
+    def review(self, text: str, question: str | None) -> Review: ...
+
+    def rewrite(self, text: str, question: str | None) -> Rewrites: ...
 
     def question(self, level: str) -> str: ...
 
-    def hints(self, question: str, level: str) -> Hints: ...
+    def hints(self, question: str, level: str, language: str) -> Hints: ...
 
 
-SYSTEM = (
-    "You are a kind, precise English teacher checking writing by a learner. Explanations are in simple English "
+TEACHER = (
+    "You are a kind, precise English teacher marking writing by a learner. Explanations are in simple English "
     "(B1 level), one short sentence each, and say the rule, not just the answer."
 )
 
-CHANGES: dict[str, Any] = {
-    "type": "array",
-    "maxItems": 20,
-    "items": {
-        "type": "object",
-        "properties": {
-            "original": {"type": "string"},
-            "corrected": {"type": "string"},
-            "explanation": {"type": "string"},
+CORRECT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "corrected": {"type": "string"},
+        "changes": {
+            "type": "array",
+            "maxItems": 40,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "original": {"type": "string"},
+                    "corrected": {"type": "string"},
+                    "explanation": {"type": "string"},
+                },
+                "required": ["original", "corrected", "explanation"],
+            },
         },
-        "required": ["original", "corrected", "explanation"],
     },
+    "required": ["corrected", "changes"],
 }
 
-
-def schema(with_question: bool) -> dict[str, Any]:
-    props: dict[str, Any] = {
-        "corrected": {"type": "string"},
-        "changes": CHANGES,
-        "natural": {"type": "string"},
-        "natural_note": {"type": "string"},
-        "academic": {"type": "string"},
-        "academic_note": {"type": "string"},
-        "comment": {"type": "string"},
-    }
-    if with_question:
-        props |= {"answers": {"enum": ["YES", "PARTLY", "NO"]}, "answer_feedback": {"type": "string"}}
-    return {"type": "object", "properties": props, "required": list(props)}
-
-
 # The learner's text comes last: everything before it is the same each time, so llama.cpp reuses its work on it.
-PROMPT = """Check the learner's writing at the end.
+CORRECT_PROMPT = """Mark the learner's writing at the end.
 
 1. "corrected": the same text with the FEWEST changes that fix grammar, spelling, punctuation and wrong or \
 unnatural word choices (e.g. "make a photo" -> "take a photo"). Keep the learner's meaning, words and style \
 wherever they are already correct. If nothing is wrong, copy the text exactly.
 2. "changes": one item per change you made: the "original" words, the "corrected" words (empty when a word is \
 taken out), and an "explanation" of that exact change.
-3. "natural": how a native speaker would say it in everyday conversation; "natural_note": what makes it sound \
-natural (one sentence).
-4. "academic": the same idea as a writer of an essay or report would put it: formal, precise vocabulary and \
-structures (e.g. "help me find" -> "enable me to obtain", "a lot of" -> "a considerable number of"), no \
-contractions or slang. Never copy "corrected": change at least the everyday words ("very", "good", "get", \
-"help", "a lot") into academic ones. "academic_note": what makes it academic (one sentence).
-5. "comment": what a kind teacher writes at the bottom of marked homework: at most 15 words, one thing done \
-well and one thing to work on (e.g. "Good ideas! Watch your past tenses."), or praise if there are no mistakes.
-Names, numbers and quoted words stay as they are.{question_task}
+Names, numbers and quoted words stay as they are.
+
+Learner's writing:
+{text}"""
+
+REVIEW_PROMPT = """Read the learner's writing at the end{about}.
+
+"comment": what a kind teacher writes at the bottom of marked homework: at most 20 words, one thing done well \
+and one thing to work on (e.g. "Good ideas! Watch your past tenses."), or praise if it is excellent.{question_task}
 
 {question_line}Learner's writing:
 {text}"""
 
 QUESTION_TASK = """
-6. "answers": does the writing answer the question? YES (fully and on topic), PARTLY (on topic but misses part of \
+"answers": does the writing answer the question? YES (fully and on topic), PARTLY (on topic but misses part of \
 what was asked, e.g. says what but not why), or NO (off topic). "answer_feedback": one or two sentences to the \
 learner: what they did well and what to add or change to answer the question better. Judge the ideas, not the \
-grammar. In 3 and 4, the versions answer the question too, keeping the learner's ideas."""
+grammar."""
+
+REWRITE_PROMPT = """Rewrite the learner's writing at the end in two ways, keeping their ideas{about}.
+
+"natural": how a native speaker would say it in everyday English; "natural_note": what makes it sound natural \
+(one sentence).
+"academic": as a writer of an essay or report would put it: formal, precise vocabulary and structures (e.g. \
+"help me find" -> "enable me to obtain", "a lot of" -> "a considerable number of"), no contractions or slang. \
+Never copy the learner's text: change at least the everyday words ("very", "good", "get", "help", "a lot") into \
+academic ones. "academic_note": what makes it academic (one sentence).
+
+{question_line}Learner's writing:
+{text}"""
+
+
+def _question_line(question: str | None) -> str:
+    return f"Question the learner is answering:\n{question}\n\n" if question else ""
+
+
+def review_schema(with_question: bool) -> dict[str, Any]:
+    props: dict[str, Any] = {"comment": {"type": "string"}}
+    if with_question:
+        props |= {"answers": {"enum": ["YES", "PARTLY", "NO"]}, "answer_feedback": {"type": "string"}}
+    return {"type": "object", "properties": props, "required": list(props)}
+
+
+REWRITE_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {k: {"type": "string"} for k in ("natural", "natural_note", "academic", "academic_note")},
+    "required": ["natural", "natural_note", "academic", "academic_note"],
+}
 
 QUESTION_SYSTEM = (
     "You write short, clear writing prompts for English learners. One question, with no answer and no instructions."
@@ -165,6 +221,51 @@ LEVEL_HINTS = {
     "C1": "can discuss society, trends or arguments; precise vocabulary; at most 28 words",
 }
 
+HINTS_SYSTEM = (
+    "You help English learners who don't know what to write. You give ideas, words and sentence patterns, never a "
+    "full answer. Translations are short, natural and accurate."
+)
+TRANSLATED: dict[str, Any] = {
+    "type": "object",
+    "properties": {"text": {"type": "string"}, "translation": {"type": "string"}},
+    "required": ["text", "translation"],
+}
+HINTS_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "ideas": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "string"}},
+        "words": {"type": "array", "minItems": 8, "maxItems": 10, "items": TRANSLATED},
+        "structures": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 4,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "pattern": {"type": "string"},
+                    "example": {"type": "string"},
+                    "translation": {"type": "string"},
+                },
+                "required": ["pattern", "example", "translation"],
+            },
+        },
+        "starter": TRANSLATED,
+    },
+    "required": ["ideas", "words", "structures", "starter"],
+}
+HINTS_PROMPT = """Question for a CEFR {level} learner:
+{question}
+
+Help them write an answer. Translations are in {language}.
+"ideas": three short questions the learner can ask themselves to find what to say.
+"words": eight to ten useful words, phrases or collocations for answering, a little above this level to make \
+the answer impressive (e.g. "a great way to unwind"), each with its "translation".
+"structures": three or four impressive sentence structures that suit THIS question, chosen from kinds such as \
+conditionals, cleft sentences, inversion, comparison, contrast, cause and effect, or relative clauses (pick what \
+fits; vary them): the "pattern" with "..." for the learner's words, an "example" sentence using it about this \
+question, and the example's "translation".
+"starter": the first few words of an answer ending with "..." (not a whole sentence), and its "translation"."""
+
 
 class LlmCorrector:
     """The local language model (llama.cpp, ADR 0007), asked for JSON that follows a schema."""
@@ -173,87 +274,65 @@ class LlmCorrector:
         self._model = model
         self._pick = pick or random.Random()  # noqa: S311 - variety, not security
 
-    def correct(self, text: str, question: str | None = None) -> Correction:
-        prompt = PROMPT.format(
-            text=text,
-            question_task=QUESTION_TASK if question else "",
-            question_line=f"Question the learner is answering:\n{question}\n\n" if question else "",
-        )
+    def _json(self, system: str, prompt: str, schema: dict[str, Any], tokens: int, temp: float = 0.2) -> Any:
         try:
-            data = self._model.json(SYSTEM, prompt, schema(bool(question)), max_tokens=1400 if question else 900)
+            return self._model.json(system, prompt, schema, max_tokens=tokens, temperature=temp)
         except LanguageModelError as error:
             raise CorrectorError(str(error)) from None
-        return _from_answer(data, text, with_question=bool(question))
+
+    def correct(self, text: str) -> Correction:
+        # Room for a corrected copy and a note per change: a few tokens a word, plus the notes.
+        tokens = 400 + len(text.split()) * 6
+        data = self._json(TEACHER, CORRECT_PROMPT.format(text=text), CORRECT_SCHEMA, tokens)
+        return _correction_from(data, text)
+
+    def review(self, text: str, question: str | None) -> Review:
+        prompt = REVIEW_PROMPT.format(
+            text=text,
+            about=", an answer to the question" if question else "",
+            question_task=QUESTION_TASK if question else "",
+            question_line=_question_line(question),
+        )
+        return _review_from(self._json(TEACHER, prompt, review_schema(bool(question)), 300), bool(question))
+
+    def rewrite(self, text: str, question: str | None) -> Rewrites:
+        prompt = REWRITE_PROMPT.format(
+            text=text, about=" (it answers the question)" if question else "", question_line=_question_line(question)
+        )
+        data = self._json(TEACHER, prompt, REWRITE_SCHEMA, 300 + len(text.split()) * 8)
+        return _rewrites_from(data, text)
 
     def question(self, level: str) -> str:
         topic, kind = self._pick.choice(TOPICS), self._pick.choice(KINDS)
         prompt = (
-            f"Write one question for a CEFR {level} English learner to answer in two to four sentences. "
+            f"Write one question for a CEFR {level} English learner to answer in a short paragraph or two. "
             f"Topic: {topic}. The question {kind}. Level: {LEVEL_HINTS.get(level, LEVEL_HINTS['B1'])}."
         )
-        try:
-            data = self._model.json(
-                QUESTION_SYSTEM,
-                prompt,
-                {"type": "object", "properties": {"question": {"type": "string"}}, "required": ["question"]},
-                max_tokens=120,
-                temperature=0.9,
-            )
-        except LanguageModelError as error:
-            raise CorrectorError(str(error)) from None
-        question = _text(data.get("question"), 300)
+        schema = {"type": "object", "properties": {"question": {"type": "string"}}, "required": ["question"]}
+        question = _text(self._json(QUESTION_SYSTEM, prompt, schema, 120, temp=0.9).get("question"), 300)
         if not question:
             raise CorrectorError("no question")
         return question if question.endswith("?") else f"{question.rstrip('.')}?"
 
-    def hints(self, question: str, level: str) -> Hints:
-        prompt = (
-            f"Question for a CEFR {level} learner:\n{question}\n\n"
-            '"ideas": three short questions the learner can ask themselves to find what to say (e.g. "Which app do '
-            'you open first in the morning?"). "words": four to six useful words or phrases for answering, at this '
-            'level. "starter": the first few words of an answer, ending with "..." (not a whole sentence).'
-        )
-        try:
-            data = self._model.json(HINTS_SYSTEM, prompt, HINTS_SCHEMA, max_tokens=260, temperature=0.6)
-        except LanguageModelError as error:
-            raise CorrectorError(str(error)) from None
-        return _hints_from(data)
+    def hints(self, question: str, level: str, language: str) -> Hints:
+        prompt = HINTS_PROMPT.format(question=question, level=level, language=LANGUAGES.get(language, "Vietnamese"))
+        return _hints_from(self._json(HINTS_SYSTEM, prompt, HINTS_SCHEMA, 1100, temp=0.6))
 
 
-HINTS_SYSTEM = (
-    "You help English learners who don't know what to write. You give ideas, never a full answer, in simple "
-    "English at the learner's level."
-)
-HINTS_SCHEMA: dict[str, Any] = {
-    "type": "object",
-    "properties": {
-        "ideas": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "string"}},
-        "words": {"type": "array", "minItems": 4, "maxItems": 6, "items": {"type": "string"}},
-        "starter": {"type": "string"},
-    },
-    "required": ["ideas", "words", "starter"],
-}
-
-
-def _hints_from(data: dict[str, Any]) -> Hints:
-    ideas = [_text(i, 200) for i in data.get("ideas", []) if _text(i, 200)][:3]
-    words = [_text(w, 60) for w in data.get("words", []) if _text(w, 60)][:6]
-    starter = _text(data.get("starter"), 200)
-    if not ideas:
-        raise CorrectorError("no ideas")
-    return Hints(ideas, words, starter)
-
-
-def _text(value: object, limit: int = 1200) -> str:
+def _text(value: object, limit: int = 4000) -> str:
     return value.strip()[:limit] if isinstance(value, str) else ""
 
 
-def _from_answer(data: dict[str, Any], text: str, with_question: bool) -> Correction:
+def _correction_from(data: dict[str, Any], text: str) -> Correction:
     notes = [
-        Note(_text(c.get("original"), 200), _text(c.get("corrected"), 200), _text(c.get("explanation"), 300))
+        Note(_text(c.get("original"), 300), _text(c.get("corrected"), 300), _text(c.get("explanation"), 300))
         for c in data.get("changes", [])
         if isinstance(c, dict)
     ]
+    return Correction(corrected=_text(data.get("corrected")) or text, notes=[n for n in notes if n.explanation])
+
+
+def _review_from(data: dict[str, Any], with_question: bool) -> Review:
     relevance = None
     if with_question:
         verdict = data.get("answers")
@@ -261,14 +340,35 @@ def _from_answer(data: dict[str, Any], text: str, with_question: bool) -> Correc
             verdict=verdict if verdict in ("YES", "PARTLY", "NO") else "PARTLY",
             feedback=_text(data.get("answer_feedback"), 500),
         )
-    return Correction(
-        corrected=_text(data.get("corrected")) or text,
-        notes=[n for n in notes if n.explanation],
-        natural=Rewrite(_text(data.get("natural")), _text(data.get("natural_note"), 300)),
-        academic=Rewrite(_text(data.get("academic")), _text(data.get("academic_note"), 300)),
-        relevance=relevance,
-        comment=_text(data.get("comment"), 200),
+    return Review(comment=_text(data.get("comment"), 200), relevance=relevance)
+
+
+def _rewrites_from(data: dict[str, Any], text: str) -> Rewrites:
+    return Rewrites(
+        natural=Rewrite(_text(data.get("natural")) or text, _text(data.get("natural_note"), 300)),
+        academic=Rewrite(_text(data.get("academic")) or text, _text(data.get("academic_note"), 300)),
     )
+
+
+def _translated(value: object, limit: int) -> Translated | None:
+    if not isinstance(value, dict):
+        return None
+    text = _text(value.get("text"), limit)
+    return Translated(text, _text(value.get("translation"), limit)) if text else None
+
+
+def _hints_from(data: dict[str, Any]) -> Hints:
+    ideas = [_text(i, 200) for i in data.get("ideas", []) if _text(i, 200)][:3]
+    words = [w for w in (_translated(w, 80) for w in data.get("words", [])) if w][:10]
+    structures = [
+        Structure(_text(s.get("pattern"), 120), _text(s.get("example"), 300), _text(s.get("translation"), 300))
+        for s in data.get("structures", [])
+        if isinstance(s, dict) and _text(s.get("pattern"), 120) and _text(s.get("example"), 300)
+    ][:4]
+    starter = _translated(data.get("starter"), 200) or Translated("", "")
+    if not ideas:
+        raise CorrectorError("no ideas")
+    return Hints(ideas, words, structures, starter)
 
 
 # The fake knows a handful of mistakes, so browser tests can see every part of the result without a model:
@@ -290,12 +390,12 @@ SMALL = {"what", "why", "how", "do", "you", "your", "is", "it", "the", "a", "to"
 
 
 class FakeCorrector:
-    """Fixed answers for tests: a few known mistakes, marked rewrites, and questions from a list."""
+    """Fixed answers for tests: a few known mistakes, marked rewrites, questions from a list."""
 
     def __init__(self) -> None:
         self._asked = 0
 
-    def correct(self, text: str, question: str | None = None) -> Correction:
+    def correct(self, text: str) -> Correction:
         corrected = text
         notes: list[Note] = []
         for pattern, fix, why, needs in FAKE_FIXES:
@@ -305,24 +405,26 @@ class FakeCorrector:
             if match:
                 corrected = corrected[: match.start()] + fix + corrected[match.end() :]
                 notes.append(Note(match.group(0), fix, why))
-        base = corrected.rstrip(".!? ")
+        return Correction(corrected=corrected, notes=notes)
+
+    def review(self, text: str, question: str | None) -> Review:
         relevance = None
         if question:
             # On topic when the answer shares a content word with the question.
             asked = {w for w in re.findall(r"[a-z]+", question.lower()) if w not in SMALL and len(w) > 2}
-            said = set(re.findall(r"[a-z]+", text.lower()))
-            on_topic = bool(asked & said)
+            on_topic = bool(asked & set(re.findall(r"[a-z]+", text.lower())))
             relevance = Relevance(
                 "YES" if on_topic else "NO",
                 "You answer the question clearly." if on_topic else "Your answer is about something else.",
             )
-        return Correction(
-            corrected=corrected,
-            notes=notes,
+        mistakes = bool(self.correct(text).notes)
+        return Review("Good try! Check your verbs." if mistakes else "Excellent work!", relevance)
+
+    def rewrite(self, text: str, question: str | None) -> Rewrites:
+        base = self.correct(text).corrected.rstrip(".!? ")
+        return Rewrites(
             natural=Rewrite(f"{base}, you know.", "Everyday speech adds small friendly phrases."),
             academic=Rewrite(f"{base}, as noted.", "Academic writing is formal and precise."),
-            relevance=relevance,
-            comment="Good try! Check your verbs." if notes else "Excellent work!",
         )
 
     def question(self, level: str) -> str:
@@ -330,9 +432,14 @@ class FakeCorrector:
         self._asked += 1
         return options[(self._asked - 1) % len(options)]
 
-    def hints(self, question: str, level: str) -> Hints:
+    def hints(self, question: str, level: str, language: str) -> Hints:
+        mark = f"[{language.upper()}]"
         return Hints(
             ideas=["What do you do first?", "Who is with you?", "How does it make you feel?"],
-            words=["usually", "because", "my favourite"],
-            starter="I usually...",
+            words=[Translated(w, f"{mark} {w}") for w in ("usually", "because", "my favourite")],
+            structures=[
+                Structure("What I enjoy most is ...", "What I enjoy most is a quiet breakfast.", f"{mark} quiet"),
+                Structure("Not only ... but also ...", "It is not only tasty but also healthy.", f"{mark} tasty"),
+            ],
+            starter=Translated("I usually...", f"{mark} I usually..."),
         )

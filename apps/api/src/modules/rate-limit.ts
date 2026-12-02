@@ -8,8 +8,8 @@ import { AppError } from "../errors";
 export const RATE_LIMITS = {
   grade: { limit: 30, windowMs: 60_000 },
   search: { limit: 60, windowMs: 60_000 },
-  // The writing check runs the language model: a few sentences a minute is plenty for one learner.
-  writing: { limit: 10, windowMs: 60_000 },
+  // The writing check runs the language model: a 300-word text is a few paragraphs, a review and some rewrites.
+  writing: { limit: 30, windowMs: 60_000 },
   writingQuestion: { limit: 20, windowMs: 60_000 },
 } as const;
 

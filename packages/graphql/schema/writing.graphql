@@ -45,44 +45,70 @@ type WritingRelevance {
   feedback: String!
 }
 
-type WritingCheck {
-  "The question answered, or null for free writing."
-  question: String
-  "Whether the answer answers the question (null for free writing)."
-  relevance: WritingRelevance
+"One paragraph (or a whole text) marked: its mistakes on the learner's words."
+type WritingCorrection {
   "The text as checked (spaces tidied); issue positions point into it."
   original: String!
   "The text with only its mistakes fixed."
   corrected: String!
   isCorrect: Boolean!
   issues: [WritingIssue!]!
+}
+
+"The teacher's view of the whole text."
+type WritingReview {
+  "A few words at the bottom: one thing done well, one to work on (may be empty)."
+  comment: String!
+  "Whether the answer answers the question (null for free writing)."
+  relevance: WritingRelevance
+}
+
+"A paragraph said two better ways."
+type WritingRewrites {
   "How a native speaker would say it in everyday English."
   natural: WritingRewrite!
-  "The same idea in formal, academic English."
+  "The same ideas in formal, academic English."
   academic: WritingRewrite!
-  "The teacher's few words at the end: one thing done well, one to work on (may be empty)."
-  comment: String!
+}
+
+"A word, phrase or sentence with its translation."
+type TranslatedText {
+  text: String!
+  translation: String!
+}
+
+"An impressive sentence structure, with an example for the question and the example's translation."
+type WritingStructure {
+  "The pattern, with \"...\" for the learner's words."
+  pattern: String!
+  example: String!
+  translation: String!
 }
 
 "Help for a learner with no ideas: never an answer, just a way in."
 type WritingHints {
   "Three short questions to ask yourself, to find what to say."
   ideas: [String!]!
-  "Useful words and phrases for the answer, at the level."
-  words: [String!]!
-  "The first few words of an answer, ending with \"...\"."
-  starter: String!
+  "Useful words and phrases, a little above the level, translated."
+  words: [TranslatedText!]!
+  "Sentence structures that suit the question."
+  structures: [WritingStructure!]!
+  "The first few words of an answer, ending with \"...\", translated."
+  starter: TranslatedText!
 }
 
 extend type Mutation {
   """
-  Checks the learner's writing: free writing is one sentence (at most 40 words); an answer to a question may be a
-  few sentences (at most 80 words) and is also judged against the question. Public and rate-limited; UNAVAILABLE
-  when the checker isn't running.
+  Marks one paragraph's mistakes (the website checks a text a paragraph at a time). Both writing modes allow up to
+  300 words. Public and rate-limited; UNAVAILABLE when the checker isn't running.
   """
-  checkWriting(text: String!, question: String): WritingCheck!
+  checkWriting(text: String!): WritingCorrection!
+  "The teacher's comment on the whole text and, for an answer, whether it answers the question."
+  reviewWriting(text: String!, question: String): WritingReview!
+  "A paragraph's natural and academic versions, written when the learner asks."
+  rewriteWriting(text: String!, question: String): WritingRewrites!
   "A new question to answer, written for the level (A1 is asked as A2, C2 as C1). Public and rate-limited."
   newWritingQuestion(level: CefrLevel!): String!
-  "Ideas, useful words and a starter for a question, at the level. Public and rate-limited with newWritingQuestion."
-  writingHints(question: String!, level: CefrLevel!): WritingHints!
+  "Ideas, useful words, sentence structures and a starter for a question, translated into vi, fr or de."
+  writingHints(question: String!, level: CefrLevel!, language: String = "vi"): WritingHints!
 }

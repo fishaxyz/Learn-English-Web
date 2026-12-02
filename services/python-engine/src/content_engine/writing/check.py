@@ -1,11 +1,10 @@
-"""Checks a learner's writing (ADR 0026): one free sentence, or a short answer to a question.
+"""Checks a learner's writing (ADR 0026), up to 300 words, a paragraph at a time.
 
-The corrector (the language model) rewrites the text with as few changes as possible and says why. It's
-never trusted to say *where* a change is: ERRANT compares the learner's words with the corrected ones (both read
-by spaCy), so every issue sits on the exact words and has a type ("verb tense", "article"…). Words no English
-word list knows are flagged as possible spelling mistakes even when the model missed them.
-
-With a question, the corrector also says whether the answer answers it.
+The corrector (the language model) rewrites the text with as few changes as possible and says why. It's never
+trusted to say *where* a change is: ERRANT compares the learner's words with the corrected ones (both read by
+spaCy), so every issue sits on the exact words and has a type ("verb tense", "article"…). Words no English word
+list knows are flagged as possible spelling mistakes even when the model missed them. Reviewing the whole text
+(the teacher's comment; does it answer the question?) and the natural and academic versions are separate steps.
 
 Positions are Unicode code points into the learner's text (AGENTS.md §5.2), end exclusive.
 """
@@ -18,13 +17,11 @@ from typing import Any
 
 from wordfreq import zipf_frequency
 
-from .correctors import Correction, Corrector, Note
+from .correctors import Correction, Corrector, Note, Review, Rewrites
 
-# Free writing: one sentence. Answering a question: a few sentences.
-MAX_WORDS = 40
-MAX_CHARS = 400
-MAX_ANSWER_WORDS = 80
-MAX_ANSWER_CHARS = 800
+# Both modes: up to 300 words in all (and so in any one paragraph).
+MAX_WORDS = 300
+MAX_CHARS = 2400
 MAX_QUESTION_CHARS = 300
 
 GRAMMAR, WORD_CHOICE, SPELLING, PUNCTUATION = "GRAMMAR", "WORD_CHOICE", "SPELLING", "PUNCTUATION"
@@ -119,29 +116,52 @@ def clean(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
-def check_writing(text: str, corrector: Corrector, question: str | None = None) -> dict[str, object]:
-    sentence = clean(text)
-    asked = clean(question or "")[:MAX_QUESTION_CHARS] or None
-    if not sentence:
+def valid_text(text: str) -> str:
+    """The learner's text, tidied; ValueError when empty, TooLong over the limit."""
+    tidy = clean(text)
+    if not tidy:
         raise ValueError("empty")
-    words, chars = (MAX_ANSWER_WORDS, MAX_ANSWER_CHARS) if asked else (MAX_WORDS, MAX_CHARS)
-    if len(sentence) > chars or len(sentence.split(" ")) > words:
-        raise TooLong(f"at most {words} words")
-    correction = corrector.correct(sentence, asked)
-    corrected = clean(correction.corrected) or sentence
+    if len(tidy) > MAX_CHARS or len(tidy.split(" ")) > MAX_WORDS:
+        raise TooLong(f"at most {MAX_WORDS} words")
+    return tidy
+
+
+def valid_question(question: str | None) -> str | None:
+    return clean(question or "")[:MAX_QUESTION_CHARS] or None
+
+
+def check_writing(text: str, corrector: Corrector) -> dict[str, object]:
+    """One paragraph's mistakes, each on the learner's exact words."""
+    paragraph = valid_text(text)
+    correction = corrector.correct(paragraph)
+    corrected = clean(correction.corrected) or paragraph
     with _lock:
-        issues = _issues(sentence, corrected, correction)
-    relevance = correction.relevance if asked else None
+        issues = _issues(paragraph, corrected, correction)
     return {
-        "question": asked,
-        "relevance": {"verdict": relevance.verdict, "feedback": relevance.feedback} if relevance else None,
-        "original": sentence,
+        "original": paragraph,
         "corrected": corrected,
         "isCorrect": not issues,
         "issues": [i.as_result() for i in issues],
-        "natural": {"text": clean(correction.natural.text) or corrected, "note": correction.natural.note},
-        "academic": {"text": clean(correction.academic.text) or corrected, "note": correction.academic.note},
-        "comment": correction.comment,
+    }
+
+
+def review_writing(text: str, corrector: Corrector, question: str | None = None) -> dict[str, object]:
+    """The whole text: the teacher's comment, and whether an answer answers its question."""
+    review: Review = corrector.review(valid_text(text), valid_question(question))
+    relevance = review.relevance if question else None
+    return {
+        "comment": review.comment,
+        "relevance": {"verdict": relevance.verdict, "feedback": relevance.feedback} if relevance else None,
+    }
+
+
+def rewrite_writing(text: str, corrector: Corrector, question: str | None = None) -> dict[str, object]:
+    """A paragraph said naturally and academically."""
+    paragraph = valid_text(text)
+    rewrites: Rewrites = corrector.rewrite(paragraph, valid_question(question))
+    return {
+        "natural": {"text": clean(rewrites.natural.text) or paragraph, "note": rewrites.natural.note},
+        "academic": {"text": clean(rewrites.academic.text) or paragraph, "note": rewrites.academic.note},
     }
 
 
