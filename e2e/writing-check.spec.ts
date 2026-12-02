@@ -57,12 +57,10 @@ test("a learner answers a question in paragraphs, with translated hints, marks, 
   const verdict = result.getByLabel("Does it answer the question?");
   await expect(verdict.getByRole("heading", { name: "Answers the question" })).toBeVisible({ timeout: 30_000 });
   await expect(verdict).toContainText("You answer the question clearly.");
-  await expect(result.getByTestId("teacher-comment")).toHaveText("Good try! Check your verbs.");
   const mistakes = result.getByRole("list", { name: "Mistakes" });
   await expect(mistakes.getByRole("listitem")).toHaveCount(3);
   await expect(mistakes.getByText("Use the past tense for finished actions.")).toBeVisible();
-  // Marks are numbered through the whole answer: the second paragraph's first mark is 1 (the first has none).
-  await expect(result.getByRole("button", { name: "1. Grammar: Verb tense (“go”)" })).toBeVisible();
+  await expect(result.getByRole("button", { name: "Grammar: Verb tense (“go”)" })).toBeVisible();
 
   // Natural and academic versions, a paragraph at a time, only when asked.
   const better = result.getByRole("region", { name: "Better versions" });
@@ -94,7 +92,7 @@ test("a learner answers a question in paragraphs, with translated hints, marks, 
   await expect(page.getByRole("button", { name: "Check", exact: true })).toBeDisabled();
 });
 
-test("a learner checks free writing marked like homework, and the mode is kept in the address", async ({ page }) => {
+test("a learner checks free writing, and the mode is kept in the address", async ({ page }) => {
   await page.goto(`${WEBSITE}/writing`);
   await page.getByRole("tab", { name: /Free writing/ }).click();
   await expect(page).toHaveURL(/mode=free/);
@@ -113,25 +111,14 @@ test("a learner checks free writing marked like homework, and the mode is kept i
   await expect(result.getByText("Grammar · 3")).toBeVisible();
   await expect(result.getByText("Yesterday I went to the shop and bought an apple.", { exact: true })).toBeVisible();
 
-  // Marked on paper like a teacher's red pen: each mistake is numbered, its fix written above it, and explained
-  // in a numbered note in the margin; the teacher signs off with a comment.
+  // Each mistake is marked on the learner's own words and explained in a card; a mark picks its card.
   const mistakes = panel.getByRole("list", { name: "Mistakes" });
   await expect(mistakes.getByRole("listitem")).toHaveCount(3);
   await expect(mistakes.getByText("Verb tense")).toBeVisible();
   await expect(mistakes.getByText("'Buy' is irregular: its past tense is 'bought'.")).toBeVisible();
-  const mark = result.getByRole("button", { name: "1. Grammar: Verb tense (“go”)" });
-  await expect(mark.locator("xpath=..").locator("[data-fix]")).toHaveText("went");
-  await expect(result.getByTestId("teacher-comment")).toHaveText("Good try! Check your verbs.");
-  // Pointing at a mark lights up its note (and the other way round); a click keeps it lit.
-  const lit = mistakes.locator('[aria-current="true"]');
-  await expect(lit).toHaveCount(0);
-  await mark.hover();
-  await expect(lit).toContainText("Use the past tense for finished actions.");
-  await mistakes.getByRole("button", { name: /'Buy' is irregular/ }).hover();
-  await expect(lit).toContainText("'Buy' is irregular");
-  await result.getByRole("button", { name: "3. Grammar: Article or determiner (“a”)" }).click();
-  await page.mouse.move(0, 0);
-  await expect(lit).toContainText("Use 'an' before a vowel sound.");
+  await expect(result.getByTestId("teacher-comment")).toHaveCount(0);
+  await result.getByRole("button", { name: "Grammar: Article or determiner (“a”)" }).click();
+  await expect(mistakes.getByRole("button", { pressed: true })).toContainText("Use 'an' before a vowel sound.");
 
   // One paragraph: one button for its better versions.
   await result.getByRole("button", { name: "✨ Show natural & academic versions", exact: true }).click();
@@ -145,11 +132,10 @@ test("a learner checks free writing marked like homework, and the mode is kept i
   await expect(result.getByRole("heading", { name: "1 thing to fix", exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(mistakes.getByText("Check the spelling")).toBeVisible();
 
-  // A correct text says so, with the teacher's praise and a stamp.
+  // A correct text says so.
   await box.fill("She is a teacher.");
   await panel.getByRole("button", { name: "Check", exact: true }).click();
   await expect(result.getByRole("heading", { name: "✅ No mistakes found" })).toBeVisible({ timeout: 30_000 });
-  await expect(result.getByTestId("teacher-comment")).toContainText("Excellent work!");
 
   // The mode is remembered by the address, and switching keeps each mode's work.
   await page.reload();

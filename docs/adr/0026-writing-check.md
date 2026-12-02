@@ -56,14 +56,11 @@ The owner asked for a second mode next to free writing, and chose:
 - The operation is now `checkWriting(text, question)`; the page has two tabs, remembered in the address
   (`/writing?mode=free`), and each keeps its own text and result when switching. A new question clears the answer.
 - About 30–40 seconds for a short answer on this Mac.
-- **Marked like homework.** The learner's words are written in blue ink (Patrick Hand) on ruled notebook paper with
-  a red margin rule, and marked with a red pen (Caveat, SIL Open Font License): a hand-drawn wobbly strike with the
-  fix written above, a caret with the word above for a missing word, a struck word to take out, a hand-drawn circle
-  and "?" round a word to check. Fixes right next to each other are written at two heights so they don't collide.
-  Each mark has a circled number; the explanations are numbered notes in the margin (under the paper on narrow
-  screens). Pointing at a mark lights its note and the other way round; a click or tap keeps it lit. The model
-  also writes the teacher's comment at the bottom (`comment`, at most 15 words: one thing done well, one to work
-  on), with an "Excellent!" stamp when there are no mistakes.
+- **The correction box (back to the first version).** Mistakes are coloured on the learner's own words by
+  category, with "N things to fix", category counts, the corrected text, and a card per mistake (wrong → right and
+  why); a click on a mark picks its card. A ruled-paper, red-pen version with margin notes and a teacher's comment
+  was tried and taken back at the owner's request; `reviewWriting` still returns a comment the page doesn't show,
+  and is only called for answers (for the verdict).
 
 ## Update: longer writing and richer hints
 
