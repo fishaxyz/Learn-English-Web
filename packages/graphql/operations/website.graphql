@@ -212,3 +212,28 @@ query DictionarySearch($query: String!, $ours: Boolean) {
     }
   }
 }
+
+mutation CheckSentence($text: String!) {
+  checkSentence(text: $text) {
+    original
+    corrected
+    isCorrect
+    issues {
+      start
+      end
+      original
+      suggestion
+      category
+      label
+      explanation
+    }
+    natural {
+      text
+      note
+    }
+    academic {
+      text
+      note
+    }
+  }
+}

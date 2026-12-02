@@ -1,0 +1,47 @@
+# --- Writing check (ADR 0026): one sentence in; its mistakes, and better ways to say it, out. Nothing is stored.
+
+"What kind of mistake an issue is."
+enum WritingCategory {
+  GRAMMAR
+  WORD_CHOICE
+  SPELLING
+  PUNCTUATION
+}
+
+"One mistake in the learner's sentence. start and end count Unicode code points (end exclusive); a missing word has start == end, where it should go."
+type WritingIssue {
+  start: Int!
+  end: Int!
+  "The learner's words (empty for a missing word)."
+  original: String!
+  "What to write instead (empty: take the words away, or no sure fix for a spelling)."
+  suggestion: String!
+  category: WritingCategory!
+  "The kind of mistake in a learner's words, e.g. \"Verb tense\" or \"Missing article\"."
+  label: String!
+  explanation: String!
+}
+
+"A better way to say the sentence, and what makes it so."
+type WritingRewrite {
+  text: String!
+  note: String!
+}
+
+type SentenceCheck {
+  "The sentence as checked (spaces tidied); issue positions point into it."
+  original: String!
+  "The sentence with only its mistakes fixed."
+  corrected: String!
+  isCorrect: Boolean!
+  issues: [WritingIssue!]!
+  "How a native speaker would say it in everyday English."
+  natural: WritingRewrite!
+  "The same idea in formal, academic English."
+  academic: WritingRewrite!
+}
+
+extend type Mutation {
+  "Checks one sentence (at most 40 words). Public and rate-limited; UNAVAILABLE when the checker isn't running."
+  checkSentence(text: String!): SentenceCheck!
+}

@@ -9,6 +9,7 @@ import type { MediaStorage } from "./modules/media/storage";
 import type { Revalidator } from "./modules/revalidate";
 import type { LessonPart } from "./modules/resources/checklist";
 import type { VoiceCatalog } from "./modules/tts/voices";
+import type { WritingChecker } from "./modules/writing/service";
 
 /** What the API's resolvers get for each request. Request-scoped: nothing here is shared between users. */
 export type GraphQLContext = {
@@ -34,6 +35,8 @@ export type GraphQLContext = {
   isWorker: boolean;
   /** Parts a reading lesson must have finished before review or publishing. */
   requiredParts: readonly LessonPart[];
+  /** Checks one sentence with the writing service (ADR 0026). */
+  writing: WritingChecker;
 };
 
 /** Long-lived things the server is built from. */
@@ -49,6 +52,8 @@ export type ApiDependencies = {
   trustProxy: boolean;
   storage: MediaStorage;
   voices: VoiceCatalog;
+  /** Checks one sentence (ADR 0026); without it, checks answer UNAVAILABLE. */
+  writing?: WritingChecker;
   /** The worker's shared secret; worker operations are refused when it isn't set. */
   workerToken: string | undefined;
   /** Parts a reading lesson must have finished before review or publishing (the server requires all four). */

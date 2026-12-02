@@ -1,0 +1,336 @@
+"use client";
+
+import { useEffect, useRef, useState, useTransition } from "react";
+import { checkSentence, type SentenceCheck } from "../app/writing/actions";
+
+/**
+ * The Writing check (ADR 0026): the learner writes one sentence; the result marks each mistake on their own words,
+ * explains it, and offers a natural and an academic version. Positions from the API count Unicode code points.
+ */
+
+const MAX_WORDS = 40;
+
+type Issue = SentenceCheck["issues"][number];
+type Category = Issue["category"];
+
+const CATEGORY: Record<Category, { name: string; mark: string; chip: string }> = {
+  GRAMMAR: {
+    name: "Grammar",
+    mark: "bg-pastel-pink text-pastel-pink-ink decoration-pastel-pink-ink",
+    chip: "bg-pastel-pink text-pastel-pink-ink",
+  },
+  WORD_CHOICE: {
+    name: "Word choice",
+    mark: "bg-pastel-lilac text-pastel-lilac-ink decoration-pastel-lilac-ink",
+    chip: "bg-pastel-lilac text-pastel-lilac-ink",
+  },
+  SPELLING: {
+    name: "Spelling",
+    mark: "bg-pastel-butter text-pastel-butter-ink decoration-pastel-butter-ink",
+    chip: "bg-pastel-butter text-pastel-butter-ink",
+  },
+  PUNCTUATION: {
+    name: "Punctuation",
+    mark: "bg-pastel-sky text-pastel-sky-ink decoration-pastel-sky-ink",
+    chip: "bg-pastel-sky text-pastel-sky-ink",
+  },
+};
+
+const EXAMPLES = [
+  "Yesterday I go to the shop and buyed a apple.",
+  "I am very interesting in learn english because it help me for find a good job.",
+  "Can you make a photo of us?",
+];
+
+const wordsIn = (text: string) => text.trim().split(/\s+/).filter(Boolean).length;
+
+export function WritingCheck() {
+  const [text, setText] = useState("");
+  const [result, setResult] = useState<SentenceCheck | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [pending, start] = useTransition();
+  const words = wordsIn(text);
+  const tooLong = words > MAX_WORDS;
+
+  const check = () => {
+    if (!text.trim() || tooLong || pending) return;
+    setProblem(null);
+    setSelected(null);
+    start(async () => {
+      const outcome = await checkSentence(text);
+      if (outcome.ok) setResult(outcome.result);
+      else {
+        setResult(null);
+        setProblem(outcome.message);
+      }
+    });
+  };
+
+  return (
+    <div className="flex flex-col gap-6">
+      <form
+        className="flex flex-col gap-3 rounded-3xl border border-line bg-surface p-5 shadow-soft sm:p-6"
+        onSubmit={(e) => {
+          e.preventDefault();
+          check();
+        }}
+      >
+        <label htmlFor="sentence" className="font-bold">
+          Your sentence
+        </label>
+        <textarea
+          id="sentence"
+          value={text}
+          rows={3}
+          maxLength={600}
+          spellCheck
+          placeholder="Write one sentence in English…"
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+              e.preventDefault();
+              check();
+            }
+          }}
+          className="w-full resize-y rounded-2xl border border-line bg-paper px-4 py-3 font-serif text-lg leading-relaxed outline-none focus:border-accent focus:ring-2 focus:ring-accent/30"
+        />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className={`text-sm ${tooLong ? "font-semibold text-bad" : "text-muted"}`} aria-live="polite">
+            {words} / {MAX_WORDS} words{tooLong ? ": make it shorter, one sentence at a time." : ""}
+          </p>
+          <button
+            type="submit"
+            disabled={!text.trim() || tooLong || pending}
+            className="rounded-full bg-gradient-to-br from-accent to-accent-strong px-6 py-2.5 font-bold text-on-accent shadow-button transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {pending ? "Checking…" : "Check"}
+          </button>
+        </div>
+        {!text && !result ? (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-muted">Try an example:</span>
+            {EXAMPLES.map((example) => (
+              <button
+                key={example}
+                type="button"
+                onClick={() => setText(example)}
+                className="rounded-full border border-line bg-paper px-3 py-1 text-left hover:border-accent hover:text-accent"
+              >
+                {example}
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </form>
+
+      <div aria-live="polite" className="contents">
+        {pending ? <Checking /> : null}
+        {!pending && problem ? (
+          <p role="alert" className="rounded-2xl bg-bad-soft px-5 py-4 font-semibold text-bad">
+            {problem}
+          </p>
+        ) : null}
+        {!pending && result ? <Result result={result} selected={selected} onSelect={setSelected} /> : null}
+      </div>
+    </div>
+  );
+}
+
+/** The model takes a while on this computer: say so, and count the seconds. */
+function Checking() {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setSeconds((s) => s + 1), 1000);
+    return () => clearInterval(id);
+  }, []);
+  return (
+    <div role="status" className="flex items-center gap-4 rounded-3xl border border-line bg-surface px-5 py-4">
+      <span
+        aria-hidden="true"
+        className="size-5 animate-spin rounded-full border-2 border-accent border-t-transparent"
+      />
+      <div>
+        <p className="font-bold">Checking your sentence… {seconds} s</p>
+        <p className="text-sm text-muted">Grammar, word choice, then a natural and an academic version.</p>
+      </div>
+    </div>
+  );
+}
+
+function Result({
+  result,
+  selected,
+  onSelect,
+}: {
+  result: SentenceCheck;
+  selected: number | null;
+  onSelect: (i: number | null) => void;
+}) {
+  const { issues } = result;
+  const cards = useRef<(HTMLLIElement | null)[]>([]);
+  const pick = (i: number) => {
+    onSelect(i);
+    cards.current[i]?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  };
+  const counts = issues.reduce<Partial<Record<Category, number>>>(
+    (acc, i) => ({ ...acc, [i.category]: (acc[i.category] ?? 0) + 1 }),
+    {}
+  );
+  return (
+    <section aria-label="Result" className="flex flex-col gap-6">
+      <div className="flex flex-col gap-4 rounded-3xl border border-line bg-surface p-5 shadow-soft sm:p-6">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="mr-auto text-xl font-extrabold">
+            {result.isCorrect
+              ? "✅ No mistakes found"
+              : `${issues.length} ${issues.length === 1 ? "thing" : "things"} to fix`}
+          </h2>
+          {(Object.keys(CATEGORY) as Category[])
+            .filter((c) => counts[c])
+            .map((c) => (
+              <span key={c} className={`rounded-full px-3 py-1 text-xs font-bold ${CATEGORY[c].chip}`}>
+                {CATEGORY[c].name} · {counts[c]}
+              </span>
+            ))}
+        </div>
+        <Marked sentence={result.original} issues={issues} selected={selected} onPick={pick} />
+        {!result.isCorrect ? (
+          <p className="text-sm">
+            <span className="font-bold text-good">Corrected: </span>
+            <span className="font-serif text-base">{result.corrected}</span>
+          </p>
+        ) : null}
+      </div>
+
+      {issues.length ? (
+        <ol aria-label="Mistakes" className="grid gap-3 md:grid-cols-2">
+          {issues.map((issue, i) => (
+            <li
+              key={`${issue.start}-${issue.end}-${i}`}
+              ref={(el) => {
+                cards.current[i] = el;
+              }}
+            >
+              <button
+                type="button"
+                aria-pressed={selected === i}
+                onClick={() => onSelect(selected === i ? null : i)}
+                className={`flex h-full w-full flex-col gap-2 rounded-2xl border bg-surface p-4 text-left transition hover:border-accent ${selected === i ? "border-accent ring-2 ring-accent/30" : "border-line"}`}
+              >
+                <span className="flex items-center gap-2">
+                  <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${CATEGORY[issue.category].chip}`}>
+                    {CATEGORY[issue.category].name}
+                  </span>
+                  <span className="text-sm font-semibold text-muted">{issue.label}</span>
+                </span>
+                <Change issue={issue} />
+                <span className="text-sm leading-relaxed">{issue.explanation}</span>
+              </button>
+            </li>
+          ))}
+        </ol>
+      ) : null}
+
+      <div className="grid gap-4 md:grid-cols-2">
+        <Version icon="🗣️" title="Natural" hint="Everyday English" rewrite={result.natural} />
+        <Version icon="🎓" title="Academic" hint="Formal writing" rewrite={result.academic} />
+      </div>
+    </section>
+  );
+}
+
+/** The learner's sentence with each mistake marked; a missing word shows as ‸ where it goes. */
+function Marked({
+  sentence,
+  issues,
+  selected,
+  onPick,
+}: {
+  sentence: string;
+  issues: Issue[];
+  selected: number | null;
+  onPick: (i: number) => void;
+}) {
+  const chars = Array.from(sentence); // code points, as the API counts
+  const parts: React.ReactNode[] = [];
+  let at = 0;
+  issues.forEach((issue, i) => {
+    if (issue.start < at) return; // overlapping marks: the first one wins
+    if (issue.start > at) parts.push(chars.slice(at, issue.start).join(""));
+    const words = chars.slice(issue.start, issue.end).join("");
+    const style = CATEGORY[issue.category];
+    const active = selected === i;
+    parts.push(
+      <button
+        key={i}
+        type="button"
+        onClick={() => onPick(i)}
+        aria-label={`${style.name}: ${issue.label}${words ? ` (“${words}”)` : ""}`}
+        className={`rounded-md px-0.5 underline decoration-2 underline-offset-4 transition ${style.mark} ${active ? "ring-2 ring-accent" : ""}`}
+      >
+        {words || <span aria-hidden="true">‸</span>}
+      </button>
+    );
+    at = issue.end;
+  });
+  if (at < chars.length) parts.push(chars.slice(at).join(""));
+  return <p className="font-serif text-xl leading-loose">{parts}</p>;
+}
+
+function Change({ issue }: { issue: Issue }) {
+  if (!issue.suggestion && !issue.original) return null;
+  return (
+    <span className="flex flex-wrap items-center gap-2 font-serif text-lg">
+      {issue.original ? <span className="text-bad line-through decoration-2">{issue.original}</span> : null}
+      {issue.original && issue.suggestion ? <span aria-label="becomes">→</span> : null}
+      {issue.suggestion ? (
+        <span className="font-semibold text-good">{issue.suggestion}</span>
+      ) : issue.original && issue.category !== "SPELLING" ? (
+        <span className="text-sm text-muted">(take it out)</span>
+      ) : null}
+      {!issue.original && issue.suggestion ? <span className="text-sm text-muted">(add)</span> : null}
+    </span>
+  );
+}
+
+function Version({
+  icon,
+  title,
+  hint,
+  rewrite,
+}: {
+  icon: string;
+  title: string;
+  hint: string;
+  rewrite: SentenceCheck["natural"];
+}) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <article
+      aria-label={`${title} version`}
+      className="flex flex-col gap-3 rounded-3xl border border-line bg-surface p-5 shadow-soft"
+    >
+      <header className="flex items-center gap-2">
+        <span aria-hidden="true" className="text-2xl">
+          {icon}
+        </span>
+        <div className="mr-auto">
+          <h3 className="font-extrabold">{title}</h3>
+          <p className="text-xs text-muted">{hint}</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            void navigator.clipboard?.writeText(rewrite.text).then(() => setCopied(true));
+          }}
+          className="rounded-full border border-line px-3 py-1 text-xs font-semibold hover:border-accent hover:text-accent"
+        >
+          {copied ? "Copied" : "Copy"}
+        </button>
+      </header>
+      <p className="font-serif text-lg leading-relaxed">{rewrite.text}</p>
+      {rewrite.note ? <p className="text-sm text-muted">{rewrite.note}</p> : null}
+    </article>
+  );
+}

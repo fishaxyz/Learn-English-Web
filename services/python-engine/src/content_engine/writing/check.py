@@ -1,0 +1,305 @@
+"""Checks one sentence (ADR 0026).
+
+The corrector (the language model) rewrites the sentence with as few changes as possible and says why. It's
+never trusted to say *where* a change is: ERRANT compares the learner's words with the corrected ones (both read
+by spaCy), so every issue sits on the exact words and has a type ("verb tense", "article"…). Words no English
+word list knows are flagged as possible spelling mistakes even when the model missed them.
+
+Positions are Unicode code points into the learner's sentence (AGENTS.md §5.2), end exclusive.
+"""
+
+import re
+from dataclasses import dataclass
+from functools import cache
+from threading import Lock
+from typing import Any
+
+from wordfreq import zipf_frequency
+
+from .correctors import Correction, Corrector, Note
+
+MAX_WORDS = 40
+MAX_CHARS = 400
+
+GRAMMAR, WORD_CHOICE, SPELLING, PUNCTUATION = "GRAMMAR", "WORD_CHOICE", "SPELLING", "PUNCTUATION"
+
+# ERRANT's error types, in a learner's words.
+LABELS = {
+    "ADJ": "Adjective",
+    "ADJ:FORM": "Adjective form",
+    "ADV": "Adverb",
+    "CONJ": "Linking word",
+    "CONTR": "Contraction",
+    "DET": "Article or determiner",
+    "MORPH": "Word form",
+    "NOUN": "Noun",
+    "NOUN:INFL": "Noun form",
+    "NOUN:NUM": "Singular or plural",
+    "NOUN:POSS": "Possessive",
+    "ORTH": "Capital letters and spacing",
+    "OTHER": "Wording",
+    "PART": "Small word after a verb",
+    "PREP": "Preposition",
+    "PRON": "Pronoun",
+    "PUNCT": "Punctuation",
+    "SPELL": "Spelling",
+    "UNK": "Unclear",
+    "VERB": "Verb",
+    "VERB:FORM": "Verb form",
+    "VERB:INFL": "Verb form",
+    "VERB:SVA": "Subject-verb agreement",
+    "VERB:TENSE": "Verb tense",
+    "WO": "Word order",
+}
+
+# What to say when the model gave no reason for a change.
+REASONS = {
+    "DET": "This noun needs a different article or determiner (a, an, the, this…).",
+    "PREP": "This word usually goes with a different preposition.",
+    "VERB:SVA": "The verb must agree with its subject (he goes, they go).",
+    "VERB:TENSE": "The time of the action needs a different tense.",
+    "VERB:FORM": "After this word, the verb takes a different form (to go, going, gone).",
+    "VERB:INFL": "This verb has an irregular form.",
+    "NOUN:NUM": "Check whether this noun should be singular or plural.",
+    "SPELL": "This word is spelt differently.",
+    "ORTH": "Check capital letters and spaces.",
+    "PUNCT": "The punctuation here helps the reader follow the sentence.",
+    "WO": "English puts these words in a different order.",
+}
+DEFAULT_REASON = "This sounds more correct and natural in English."
+LEXICAL = {"NOUN", "VERB", "ADJ", "ADV", "OTHER"}
+
+
+class TooLong(ValueError):
+    pass
+
+
+@dataclass
+class Issue:
+    start: int
+    end: int
+    original: str
+    suggestion: str
+    category: str
+    label: str
+    explanation: str
+
+    def as_result(self) -> dict[str, object]:
+        return {
+            "start": self.start,
+            "end": self.end,
+            "original": self.original,
+            "suggestion": self.suggestion,
+            "category": self.category,
+            "label": self.label,
+            "explanation": self.explanation,
+        }
+
+
+@cache
+def _annotator() -> Any:
+    import errant
+    import spacy
+
+    return errant.load("en", spacy.load("en_core_web_sm", disable=["ner"]))
+
+
+# spaCy and ERRANT share caches: one sentence at a time (each takes milliseconds; the model is the slow part).
+_lock = Lock()
+
+
+def clean(text: str) -> str:
+    """One line, single spaces: what's checked and what positions point into."""
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def check_sentence(text: str, corrector: Corrector) -> dict[str, object]:
+    sentence = clean(text)
+    if not sentence:
+        raise ValueError("empty")
+    if len(sentence) > MAX_CHARS or len(sentence.split(" ")) > MAX_WORDS:
+        raise TooLong(f"at most {MAX_WORDS} words")
+    correction = corrector.correct(sentence)
+    corrected = clean(correction.corrected) or sentence
+    with _lock:
+        issues = _issues(sentence, corrected, correction)
+    return {
+        "original": sentence,
+        "corrected": corrected,
+        "isCorrect": not issues,
+        "issues": [i.as_result() for i in issues],
+        "natural": {"text": clean(correction.natural.text) or corrected, "note": correction.natural.note},
+        "academic": {"text": clean(correction.academic.text) or corrected, "note": correction.academic.note},
+    }
+
+
+def _issues(sentence: str, corrected: str, correction: Correction) -> list[Issue]:
+    annotator = _annotator()
+    orig = annotator.parse(sentence, tokenise=True)
+    issues: list[Issue] = []
+    if corrected != sentence:
+        for edit in annotator.annotate(orig, annotator.parse(corrected, tokenise=True)):
+            if edit.type == "noop":
+                continue
+            start, end = _span(orig, edit.o_start, edit.o_end, len(sentence))
+            issues.append(
+                Issue(
+                    start=start,
+                    end=end,
+                    original=sentence[start:end],
+                    suggestion=edit.c_str,
+                    category=_category(edit.type),
+                    label=_label(edit.type, edit.o_toks if edit.o_toks else edit.c_toks),
+                    explanation=_reason(edit.type, edit.o_str, edit.c_str, correction.notes),
+                )
+            )
+    covered = [(i.start, i.end) for i in issues]
+    for token in orig:
+        if not _unknown_word(token):
+            continue
+        start, end = token.idx, token.idx + len(token.text)
+        if any(a <= start < b or (a == b == start) for a, b in covered):
+            continue
+        issues.append(
+            Issue(
+                start=start,
+                end=end,
+                original=token.text,
+                suggestion="",
+                category=SPELLING,
+                label="Check the spelling",
+                explanation="We couldn't find this word in English word lists. Check how it's spelt.",
+            )
+        )
+    return sorted(issues, key=lambda i: (i.start, i.end))
+
+
+def _span(doc: Any, o_start: int, o_end: int, length: int) -> tuple[int, int]:
+    """Token positions → character positions. A missing word sits where it should go (start == end)."""
+    if o_end > o_start:
+        last = doc[o_end - 1]
+        return doc[o_start].idx, last.idx + len(last.text)
+    at = doc[o_start].idx if o_start < len(doc) else length
+    return at, at
+
+
+def _parts(error_type: str) -> tuple[str, str]:
+    op, _, kind = error_type.partition(":")
+    return op, kind
+
+
+def _category(error_type: str) -> str:
+    op, kind = _parts(error_type)
+    if kind in ("SPELL", "ORTH"):
+        return SPELLING
+    if kind == "PUNCT":
+        return PUNCTUATION
+    if op == "R" and kind in LEXICAL:
+        return WORD_CHOICE
+    return GRAMMAR
+
+
+# A word added or taken away is named by what it is ("for" → preposition), not by ERRANT's guess at the error.
+WORD_TYPES = {
+    "ADP": "preposition",
+    "DET": "article or determiner",
+    "PRON": "pronoun",
+    "AUX": "helping verb",
+    "VERB": "verb",
+    "NOUN": "noun",
+    "ADJ": "adjective",
+    "ADV": "adverb",
+    "CCONJ": "linking word",
+    "SCONJ": "linking word",
+    "PART": "small word",
+    "PUNCT": "punctuation",
+}
+
+
+# spaCy can misread small words in a broken sentence ("help me for find": "for" as a verb); these never change.
+SMALL_WORDS = {
+    **dict.fromkeys(
+        [
+            "about",
+            "above",
+            "across",
+            "after",
+            "against",
+            "along",
+            "among",
+            "around",
+            "at",
+            "before",
+            "behind",
+            "below",
+            "beside",
+            "between",
+            "by",
+            "down",
+            "during",
+            "for",
+            "from",
+            "in",
+            "inside",
+            "into",
+            "near",
+            "of",
+            "off",
+            "on",
+            "onto",
+            "out",
+            "over",
+            "through",
+            "to",
+            "toward",
+            "towards",
+            "under",
+            "until",
+            "up",
+            "upon",
+            "with",
+            "within",
+            "without",
+        ],
+        "preposition",
+    ),
+    **dict.fromkeys(["a", "an", "the"], "article"),
+}
+
+
+def _word_type(token: Any) -> str:
+    return SMALL_WORDS.get(token.lower_) or WORD_TYPES.get(token.pos_, "")
+
+
+def _label(error_type: str, tokens: Any) -> str:
+    op, kind = _parts(error_type)
+    if op in ("M", "U"):
+        kinds = {_word_type(t) for t in tokens} - {""}
+        what = kinds.pop() if len(kinds) == 1 else "word"
+        return f"{'Missing' if op == 'M' else 'Extra'} {what}"
+    return LABELS.get(kind, "Wording")
+
+
+def _reason(error_type: str, o_str: str, c_str: str, notes: list[Note]) -> str:
+    """The model's reason for this change when one matches it (the closest one), otherwise one for its type."""
+    o, c = o_str.lower(), c_str.lower()
+    best: tuple[int, str] | None = None
+    for note in notes:
+        no, nc = note.original.lower(), note.corrected.lower()
+        if (no, nc) == (o, c):
+            return note.explanation
+        if (not c or c in nc) and (not o or o in no) and (o or c):
+            size = len(no) + len(nc)
+            if best is None or size < best[0]:
+                best = (size, note.explanation)
+    if best:
+        return best[1]
+    _, kind = _parts(error_type)
+    return REASONS.get(kind, DEFAULT_REASON)
+
+
+def _unknown_word(token: Any) -> bool:
+    text: str = token.text
+    if not text.isalpha() or len(text) < 2 or token.pos_ == "PROPN" or (text[0].isupper() and token.i > 0):
+        return False
+    return zipf_frequency(text.lower(), "en") == 0

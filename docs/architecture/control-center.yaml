@@ -2,7 +2,7 @@
 # SYNC UP (dashboard /architecture) scans the project, merges these notes, and warns when a note points at a file
 # that no longer exists, or when something new in the code has no note yet. Edit this file as the project changes.
 #
-# Ids that flows and connections use: the Docker services (postgres, migrate, api, website, dashboard, worker), the
+# Ids that flows and connections use: the Docker services (postgres, migrate, api, website, dashboard, worker, writing), the
 # Docker volumes (pgdata, media) and the nodes below.
 # Never write secrets, passwords, keys, emails or connection addresses here.
 
@@ -81,6 +81,10 @@ services:
     kind: job
     description: Python job runner. Claims one job at a time from the API's PostgreSQL queue, runs spaCy, the local AI or ElevenLabs, and sends the result back through the API.
     paths: [services/python-engine/src/content_engine/worker.py, services/python-engine/src/content_engine/jobs.py]
+  writing:
+    kind: job
+    description: The Writing check (ADR 0026). The worker's image running a small HTTP service that only the API calls (no port on this Mac). spaCy reads the sentence, the local AI corrects it and writes a natural and an academic version, ERRANT pins and names each change. Stores nothing.
+    paths: [services/python-engine/src/content_engine/writing/]
 
 workspaces:
   "@english/website": Learner site (Next.js 16, React 19, Tailwind 4).
@@ -90,7 +94,7 @@ workspaces:
   "@english/graphql": Schema-first SDL, each app's operations and generated types.
   "@english/ui": Shared React (lesson layout, rich text, exercises, Analysis Mode) and the shared site theme.
   "@english/config": Environment validation, title case and shared TypeScript settings.
-  content-engine: The Python worker (spaCy, httpx, pydantic), run with uv.
+  content-engine: The Python worker and the Writing check service (spaCy, ERRANT, httpx, pydantic), run with uv.
 
 apiModules:
   analysis: Analysis Mode (sentence parts and clauses), drafts, corrections and approval.
@@ -110,6 +114,7 @@ apiModules:
   sites: Sites and their settings.
   translations: Sentence translations (vi, fr, de), chunk translations (vi) and chunk links.
   tts: Voice catalogue from ElevenLabs, or the silent test voices.
+  writing: The Writing check. Checks the sentence, rate-limits each visitor and passes the writing service's answer on. Nothing stored.
 
 tableGroups:
   identity.ts: Sites, users, Auth.js accounts and sessions, site memberships and passwords.
@@ -138,6 +143,8 @@ connections:
   - { from: worker, to: api, label: "claim jobs, send results, upload audio", protocol: "GraphQL + service token" }
   - { from: worker, to: llama, label: "translations, questions, chunk links", protocol: "HTTP :8400 (OpenAI API)" }
   - { from: worker, to: elevenlabs, label: "speech", protocol: "HTTPS" }
+  - { from: api, to: writing, label: "check one sentence", protocol: "HTTP :8500 (inside Docker)" }
+  - { from: writing, to: llama, label: "correct, natural and academic versions", protocol: "HTTP :8400 (OpenAI API)" }
   - { from: migrate, to: postgres, label: "migrations", protocol: "SQL" }
   - { from: postgres, to: pgdata, label: "data files", protocol: "volume" }
   - { from: dashboard, to: mail, label: "sign-in links", protocol: "SMTP / file" }
@@ -245,12 +252,19 @@ flows:
     steps:
       - { from: editor, to: dashboard, label: "Listening Studio (not built)" }
   - id: writing
-    name: Writing practice
+    name: Writing check (one sentence)
     badge: W
-    color: "#a5a1c2"
-    status: planned
-    summary: Not in the code. Proposed only.
-    steps: []
+    color: "#e0679a"
+    status: built
+    summary: A learner writes one sentence on /writing; the API passes it to the writing service, where the local AI corrects it and writes two better versions and ERRANT marks each mistake on the learner's words. Nothing is stored. Short passages (v2) and an IELTS-style score (v3) are planned.
+    paths: [apps/website/components/writing-check.tsx, apps/api/src/modules/writing/service.ts, services/python-engine/src/content_engine/writing/check.py]
+    steps:
+      - { from: learner, to: website, label: "write a sentence, press Check" }
+      - { from: website, to: api, label: "checkSentence (rate-limited)" }
+      - { from: api, to: writing, label: "POST /check" }
+      - { from: writing, to: llama, label: "minimal correction + natural + academic" }
+      - { from: writing, to: api, label: "mistakes (ERRANT), reasons, versions" }
+      - { from: api, to: website, label: "marks, explanations, two versions" }
 
 frontend:
   - id: reading-page
@@ -265,6 +279,10 @@ frontend:
     name: Audio player
     description: Plays the voice-over and lights up the word or sentence with the CSS Highlight API (no re-render).
     paths: [apps/website/components/audio-player.tsx]
+  - id: writing-page
+    name: Writing check page
+    description: One sentence at a time (40 words). Marks each mistake on the learner's words by colour (grammar, word choice, spelling, punctuation), explains it, and shows a natural and an academic version.
+    paths: [apps/website/app/writing/page.tsx, apps/website/components/writing-check.tsx]
   - id: website-api
     name: Website's API client
     description: Server-side GraphQL with typed documents; nothing secret reaches the browser.
@@ -307,7 +325,7 @@ backend:
 ai:
   - id: qwen
     name: Qwen3-14B on llama-server (local)
-    description: Translations (vi/fr/de), chunk translations, chunk links, question drafts, vocabulary suggestions and missing dictionary translations. Runs on this Mac's CPU; the worker calls it like the OpenAI API.
+    description: Translations (vi/fr/de), chunk translations, chunk links, question drafts, vocabulary suggestions, missing dictionary translations and the Writing check. Runs on this Mac's CPU; the worker and the writing service call it like the OpenAI API.
     status: built
     paths: [services/python-engine/src/content_engine/vocab/llm.py, services/python-engine/src/content_engine/translations/, services/python-engine/src/content_engine/questions/draft.py]
     details: { Where: "this Mac, port 8400, started by hand", Jobs: "translations.translate, translations.chunks, translations.chunklinks, questions.suggest, vocab.suggest, dictionary.translate", When down: "jobs finish with nothing; the editor retries" }
@@ -317,6 +335,12 @@ ai:
     status: built
     paths: [services/python-engine/src/content_engine/vocab/nlp.py, services/python-engine/src/content_engine/analysis/sentences.py, services/python-engine/src/content_engine/dictionary/words.py]
     details: { Where: "worker container", Jobs: "analysis.draft, dictionary.words, vocab.suggest" }
+  - id: errant
+    name: ERRANT (grammar change labels)
+    description: Compares the learner's sentence with the corrected one (both read by spaCy) and names each change (verb tense, article, preposition…) with its exact position, so the AI never has to say where a mistake is. MIT licence.
+    status: built
+    paths: [services/python-engine/src/content_engine/writing/check.py]
+    details: { Where: "writing container", Used by: "the Writing check" }
   - id: tts
     name: ElevenLabs text to speech
     description: Voice-overs with word timings and the dictionary's UK and US word sounds. A silent fake voice is used by tests (TTS_PROVIDER=fake).
@@ -327,7 +351,7 @@ ai:
     name: Test stand-ins
     description: pnpm e2e:stack swaps every paid or slow AI for free stand-ins (silent voices, "[VI]" translations, no LLM).
     status: built
-    paths: [infrastructure/e2e-db.sh]
+    paths: [infrastructure/e2e-db.sh, services/python-engine/src/content_engine/writing/correctors.py]
 
 storage:
   - id: pg
@@ -441,7 +465,9 @@ roadmap:
   - { name: Architecture Control Center, status: built, adr: "0025" }
   - { name: Chunk-by-chunk translations fr / de, status: planned, adr: "0021" }
   - { name: Listening lessons, status: partial, note: lesson kind exists; no studio or page yet }
-  - { name: Writing practice, status: proposed, note: not in the code }
+  - { name: Writing check, one sentence (v1), status: built, adr: "0026" }
+  - { name: Writing check, short passages (v2), status: planned, adr: "0026" }
+  - { name: Writing check, IELTS-style practice score (v3), status: proposed, adr: "0026" }
   - { name: Question Bank, Blog, Media Library, status: planned, note: '"Soon" in the CMS' }
   - { name: Learner accounts and progress, status: planned, note: Phase 5 in docs/ROADMAP.md }
   - { name: Object storage for media (R2 / S3), status: proposed }

@@ -40,6 +40,8 @@ const schema = z.object({
   /** "fake" forces the silent test voices even when a key is set (end-to-end tests: no credits spent). */
   TTS_PROVIDER: z.preprocess((v) => (v === "" ? undefined : v), z.enum(["elevenlabs", "fake"]).optional()),
   ELEVENLABS_API_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(10).optional()),
+  /** The Writing check's service (ADR 0026). Without it, sentence checks answer UNAVAILABLE. */
+  WRITING_SERVICE_URL: z.preprocess((v) => (v === "" ? undefined : v), z.string().url().optional()),
   /** Browser origins allowed to call the API, comma-separated. Server-to-server calls don't need it. */
   CORS_ORIGINS: z
     .string()

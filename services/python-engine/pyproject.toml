@@ -5,6 +5,7 @@ description = "Background worker for the English skills platform: slow and speci
 requires-python = ">=3.13"
 dependencies = [
   "en-core-web-sm",
+  "errant==3.0.2",
   "httpx==0.28.1",
   "pydantic==2.14.3",
   "pydantic-settings==2.16.2",
@@ -14,6 +15,8 @@ dependencies = [
 
 [project.scripts]
 content-engine-worker = "content_engine.worker:main"
+content-engine-writing = "content_engine.writing.server:main"
+content-engine-writing-health = "content_engine.writing.server:healthcheck"
 
 [dependency-groups]
 dev = [
@@ -41,6 +44,10 @@ ignore = ["S101"] # assert is fine in tests
 strict = true
 python_version = "3.13"
 plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["errant"] # ships no type hints
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

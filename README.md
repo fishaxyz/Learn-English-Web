@@ -22,7 +22,7 @@ Status: **Phase 2** (reading slice) and the learner's vocabulary flow ([ADR 0004
 | `packages/graphql`       | GraphQL schema (`schema/*.graphql`) and generated types                            |                  |
 | `packages/ui`            | Shared React components                                                            |                  |
 | `packages/config`        | Shared TypeScript config and environment validation                                |                  |
-| `services/python-engine` | Python background worker; talks only to the API                                    |                  |
+| `services/python-engine` | Python background worker (talks only to the API), and the Writing check service    | 8500 (in Docker) |
 | `infrastructure/`        | Docker Compose and Dockerfiles                                                     | Postgres on 5434 |
 
 The ports avoid the ones other local projects already use (3000, 3100, 3300, 8008, 8100, 8200).
@@ -91,6 +91,13 @@ To run the worker:
 cd services/python-engine
 uv sync --locked
 GRAPHQL_API_URL=http://localhost:4400 uv run content-engine-worker
+```
+
+The Writing check (ADR 0026) is its own small service from the same code. Point the API at it with
+`WRITING_SERVICE_URL=http://localhost:8500`; `WRITING_PROVIDER=fake` gives fixed answers without the language model:
+
+```sh
+LLM_BASE_URL=http://localhost:8400/v1 uv run content-engine-writing
 ```
 
 ## Checks

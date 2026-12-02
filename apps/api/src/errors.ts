@@ -2,7 +2,14 @@ import { GraphQLError } from "graphql";
 
 /** The error codes clients can rely on (AGENTS.md §6). Anything else reaches them only as "Unexpected error." */
 export type ErrorCode =
-  "UNAUTHENTICATED" | "FORBIDDEN" | "VALIDATION_ERROR" | "CONFLICT" | "NOT_FOUND" | "RATE_LIMITED";
+  | "UNAUTHENTICATED"
+  | "FORBIDDEN"
+  | "VALIDATION_ERROR"
+  | "CONFLICT"
+  | "NOT_FOUND"
+  | "RATE_LIMITED"
+  /** A service the request needs isn't running (e.g. the writing check); trying again later may work. */
+  | "UNAVAILABLE";
 
 const CODES = new Set<string>([
   "UNAUTHENTICATED",
@@ -11,6 +18,7 @@ const CODES = new Set<string>([
   "CONFLICT",
   "NOT_FOUND",
   "RATE_LIMITED",
+  "UNAVAILABLE",
 ]);
 
 export class AppError extends GraphQLError {

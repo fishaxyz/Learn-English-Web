@@ -29,6 +29,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: url("/"), changeFrequency: "daily" },
     { url: url("/reading"), changeFrequency: "daily" },
     { url: url("/dictionary"), changeFrequency: "weekly" },
+    { url: url("/writing"), changeFrequency: "monthly" },
     { url: url("/credits"), changeFrequency: "monthly" },
     ...LEVELS.map((l) => ({ url: url(`/levels/${l.toLowerCase()}`) })),
     ...topics.map((t) => ({ url: url(`/topics/${t.slug}`) })),
