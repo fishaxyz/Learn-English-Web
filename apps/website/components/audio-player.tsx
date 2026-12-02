@@ -17,7 +17,11 @@ export type PlayerHandle = {
 };
 
 type Speed = 1 | 0.75;
-const SPEED_LABEL: Record<Speed, string> = { 0.75: "Slower Speed", 1: "Natural Speed" };
+/** The speed toggle's two sides: slow (0.75×) and natural. */
+const SPEEDS: { value: Speed; label: string }[] = [
+  { value: 0.75, label: "Slow" },
+  { value: 1, label: "Natural" },
+];
 const WORD = "read-along";
 const SENTENCE = "read-along-sentence";
 /** Room kept below the spoken sentence when auto-scroll checks it's in view. */
@@ -220,18 +224,25 @@ export const AudioPlayer = forwardRef<
           <span className="w-10 text-sm tabular-nums text-muted">{clock(duration)}</span>
         </div>
         <div className="flex flex-wrap items-center gap-1">
-          <button
-            type="button"
-            title="Change the speed"
-            onClick={() => {
-              const next: Speed = speed === 1 ? 0.75 : 1;
-              setSpeed(next);
-              if (audio.current) audio.current.playbackRate = next;
-            }}
-            className={`${button} bg-paper`}
-          >
-            {SPEED_LABEL[speed]}
-          </button>
+          {/* Speed: a two-sided toggle, the current side highlighted. */}
+          <div role="radiogroup" aria-label="Speed" className="flex rounded-xl bg-paper p-1">
+            {SPEEDS.map((s) => (
+              <button
+                key={s.value}
+                type="button"
+                role="radio"
+                aria-checked={speed === s.value}
+                title={s.value === 1 ? "Natural speed" : "Slow speed (0.75×)"}
+                onClick={() => {
+                  setSpeed(s.value);
+                  if (audio.current) audio.current.playbackRate = s.value;
+                }}
+                className="rounded-lg px-3 py-1.5 text-sm font-medium text-muted transition hover:text-ink aria-checked:bg-accent aria-checked:text-on-accent aria-checked:shadow-sm"
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
           {/* One voice is named under the lesson's title; with several, the learner picks one here. */}
           {tracks.length > 1 ? (
             <div role="group" aria-label="Voice" className="flex flex-wrap gap-1">

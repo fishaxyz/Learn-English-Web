@@ -128,6 +128,14 @@ test("an admin publishes an essay with Publish now", async ({ page }) => {
   await page.getByRole("button", { name: "Reset" }).first().click();
   await expect(translated).toHaveCSS("color", "rgb(31, 78, 140)");
 
+  // Speed is a Slow | Natural toggle: Natural to start, Slow plays at 0.75×.
+  const speed = page.getByRole("radiogroup", { name: "Speed" });
+  await expect(speed.getByRole("radio", { name: "Natural" })).toHaveAttribute("aria-checked", "true");
+  await speed.getByRole("radio", { name: "Slow" }).click();
+  await expect(speed.getByRole("radio", { name: "Slow" })).toHaveAttribute("aria-checked", "true");
+  expect(await page.evaluate(() => document.querySelector("audio")?.playbackRate)).toBe(0.75);
+  await speed.getByRole("radio", { name: "Natural" }).click();
+
   // The listen bar has no Repeat button.
   await expect(page.getByRole("button", { name: /^Repeat/ })).toHaveCount(0);
 });
