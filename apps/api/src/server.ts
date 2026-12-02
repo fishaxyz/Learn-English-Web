@@ -11,7 +11,7 @@ import { createLocalStorage } from "./modules/media/storage";
 import { createDownloads } from "./modules/downloads/handler";
 import { createRevalidator } from "./modules/revalidate";
 import { elevenLabsCatalog, fakeCatalog } from "./modules/tts/voices";
-import { createWritingChecker } from "./modules/writing/service";
+import { createWritingService } from "./modules/writing/service";
 
 const env = loadEnv();
 const log = createLogger(env.LOG_LEVEL, "api");
@@ -42,7 +42,7 @@ const { handler } = createApp(
     voices:
       env.ELEVENLABS_API_KEY && env.TTS_PROVIDER !== "fake" ? elevenLabsCatalog(env.ELEVENLABS_API_KEY) : fakeCatalog,
     workerToken: env.WORKER_SERVICE_TOKEN,
-    writing: createWritingChecker(env.WRITING_SERVICE_URL),
+    writing: createWritingService(env.WRITING_SERVICE_URL),
   },
   {
     corsOrigins: env.CORS_ORIGINS,

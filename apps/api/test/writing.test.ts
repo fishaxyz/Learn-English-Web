@@ -2,12 +2,14 @@ import type { Database } from "@english/database";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app";
 import { createRateLimiter } from "../src/modules/rate-limit";
-import { createWritingChecker, type SentenceCheckResult, type WritingChecker } from "../src/modules/writing/service";
+import { createWritingService, type WritingCheckResult, type WritingService } from "../src/modules/writing/service";
 import { testDeps } from "./deps";
 
 // The Writing check (ADR 0026): the API checks the input, rate-limits and passes the writing service's answer on.
 
-const ANSWER: SentenceCheckResult = {
+const FREE: WritingCheckResult = {
+  question: null,
+  relevance: null,
   original: "He go home.",
   corrected: "He goes home.",
   isCorrect: false,
@@ -25,95 +27,160 @@ const ANSWER: SentenceCheckResult = {
   natural: { text: "He's going home.", note: "n" },
   academic: { text: "He returns home.", note: "a" },
 };
+const ANSWER: WritingCheckResult = {
+  ...FREE,
+  question: "Why do you like summer?",
+  relevance: { verdict: "PARTLY", feedback: "Say why, too." },
+};
 
-const QUERY = `mutation($text: String!) { checkSentence(text: $text) {
+const CHECK = `mutation($text: String!, $question: String) { checkWriting(text: $text, question: $question) {
+  question relevance { verdict feedback }
   original corrected isCorrect issues { start end original suggestion category label explanation }
   natural { text note } academic { text note } } }`;
+const ASK = `mutation($level: CefrLevel!) { newWritingQuestion(level: $level) }`;
 
-function api(writing?: WritingChecker) {
-  const yoga = createApp(testDeps({ db: {} as Database, rateLimiter: createRateLimiter(), writing }), {
+type Reply = { data?: Record<string, unknown> | null; errors?: { message: string; extensions?: { code?: string } }[] };
+
+function api(writing?: Partial<WritingService>) {
+  const service: WritingService | undefined = writing
+    ? {
+        check: writing.check ?? (async () => FREE),
+        question: writing.question ?? (async () => "Why?"),
+      }
+    : undefined;
+  const yoga = createApp(testDeps({ db: {} as Database, rateLimiter: createRateLimiter(), writing: service }), {
     corsOrigins: [],
     graphiql: false,
     production: false,
   }).yoga;
-  return async (text: string) => {
+  return async (query: string, variables: Record<string, unknown>): Promise<Reply> => {
     const res = await yoga.fetch("http://test/graphql", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ query: QUERY, variables: { text } }),
+      body: JSON.stringify({ query, variables }),
     });
-    return (await res.json()) as {
-      data?: { checkSentence: SentenceCheckResult } | null;
-      errors?: { message: string; extensions?: { code?: string } }[];
-    };
+    return (await res.json()) as Reply;
   };
 }
 
-const code = (r: Awaited<ReturnType<ReturnType<typeof api>>>) => r.errors?.[0]?.extensions?.code;
+const code = (r: Reply) => r.errors?.[0]?.extensions?.code;
 
-describe("checkSentence", () => {
-  it("passes the tidied sentence to the checker and its answer back", async () => {
-    const seen: string[] = [];
-    const check = api(async (text) => {
-      seen.push(text);
-      return ANSWER;
+describe("checkWriting", () => {
+  it("passes free writing, tidied, to the service and its answer back", async () => {
+    const seen: [string, string | null][] = [];
+    const run = api({
+      check: async (text, question) => {
+        seen.push([text, question]);
+        return FREE;
+      },
     });
-    const r = await check("  He   go home. ");
-    expect(seen).toEqual(["He go home."]);
-    expect(r.data?.checkSentence).toEqual(ANSWER);
+    const r = await run(CHECK, { text: "  He   go home. " });
+    expect(seen).toEqual([["He go home.", null]]);
+    expect(r.data?.checkWriting).toEqual(FREE);
   });
 
-  it("refuses empty and over-long sentences before calling the checker", async () => {
-    let calls = 0;
-    const check = api(async () => {
-      calls += 1;
-      return ANSWER;
+  it("passes an answer with its question, and lets it be longer", async () => {
+    const seen: [string, string | null][] = [];
+    const run = api({
+      check: async (text, question) => {
+        seen.push([text, question]);
+        return ANSWER;
+      },
     });
-    const empty = await check("   ");
+    const sixty = Array(60).fill("word").join(" ");
+    const r = await run(CHECK, { text: sixty, question: " Why do you   like summer? " });
+    expect(seen).toEqual([[sixty, "Why do you like summer?"]]);
+    expect(r.data?.checkWriting).toEqual(ANSWER);
+    expect(code(await run(CHECK, { text: sixty }))).toBe("VALIDATION_ERROR"); // free writing: 40 words
+  });
+
+  it("refuses empty and over-long writing before calling the service", async () => {
+    let calls = 0;
+    const run = api({
+      check: async () => {
+        calls += 1;
+        return FREE;
+      },
+    });
+    const empty = await run(CHECK, { text: "   " });
     expect(code(empty)).toBe("VALIDATION_ERROR");
-    expect(empty.errors?.[0]?.message).toBe("Write a sentence first.");
-    expect(code(await check(Array(41).fill("word").join(" ")))).toBe("VALIDATION_ERROR");
+    expect(empty.errors?.[0]?.message).toBe("Write something first.");
+    expect((await run(CHECK, { text: Array(41).fill("word").join(" ") })).errors?.[0]?.message).toBe(
+      "Write one sentence of at most 40 words."
+    );
+    expect((await run(CHECK, { text: Array(81).fill("word").join(" "), question: "Why?" })).errors?.[0]?.message).toBe(
+      "Write at most 80 words."
+    );
+    expect(code(await run(CHECK, { text: "Hi.", question: "q".repeat(301) }))).toBe("VALIDATION_ERROR");
     expect(calls).toBe(0);
   });
 
   it("limits how often one visitor may check", async () => {
-    const check = api(async () => ANSWER);
-    for (let i = 0; i < 10; i++) expect(code(await check("He go home."))).toBeUndefined();
-    expect(code(await check("He go home."))).toBe("RATE_LIMITED");
+    const run = api({});
+    for (let i = 0; i < 10; i++) expect(code(await run(CHECK, { text: "He go home." }))).toBeUndefined();
+    expect(code(await run(CHECK, { text: "He go home." }))).toBe("RATE_LIMITED");
   });
 
   it("says the check is unavailable when there's no writing service", async () => {
-    const r = await api()("He go home.");
+    const r = await api()(CHECK, { text: "He go home." });
     expect(code(r)).toBe("UNAVAILABLE");
     expect(r.errors?.[0]?.message).toMatch(/isn't available right now/);
+  });
+});
+
+describe("newWritingQuestion", () => {
+  it("asks the service for a question at the level, one step in at the ends", async () => {
+    const levels: string[] = [];
+    const run = api({
+      question: async (level) => {
+        levels.push(level);
+        return `A ${level} question?`;
+      },
+    });
+    expect((await run(ASK, { level: "B2" })).data?.newWritingQuestion).toBe("A B2 question?");
+    await run(ASK, { level: "A1" });
+    await run(ASK, { level: "C2" });
+    expect(levels).toEqual(["B2", "A2", "C1"]);
+  });
+
+  it("is rate-limited and unavailable without the service", async () => {
+    const run = api({});
+    for (let i = 0; i < 20; i++) expect(code(await run(ASK, { level: "B1" }))).toBeUndefined();
+    expect(code(await run(ASK, { level: "B1" }))).toBe("RATE_LIMITED");
+    expect(code(await api()(ASK, { level: "B1" }))).toBe("UNAVAILABLE");
   });
 });
 
 describe("the writing service client", () => {
   const reply = (status: number, body: unknown) => async () =>
     new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  const codeOf = async (p: Promise<unknown>) =>
+    p.then(
+      () => "ok",
+      (e: { extensions?: { code?: string } }) => e.extensions?.code
+    );
 
-  it("returns a well-formed answer", async () => {
-    const check = createWritingChecker("http://writing.test", { fetchImpl: reply(200, ANSWER) });
-    await expect(check("He go home.")).resolves.toEqual(ANSWER);
+  it("returns well-formed answers and questions", async () => {
+    await expect(
+      createWritingService("http://w.test", { fetchImpl: reply(200, ANSWER) }).check("x", "q")
+    ).resolves.toEqual(ANSWER);
+    await expect(
+      createWritingService("http://w.test", { fetchImpl: reply(200, { question: "Why?" }) }).question("B1")
+    ).resolves.toBe("Why?");
   });
 
   it("turns refusals, outages and odd answers into errors learners understand", async () => {
-    const codeOf = async (p: Promise<unknown>) =>
-      p.then(
-        () => "ok",
-        (e: { extensions?: { code?: string } }) => e.extensions?.code
-      );
-    expect(await codeOf(createWritingChecker("http://w.test", { fetchImpl: reply(400, {}) })("x"))).toBe(
-      "VALIDATION_ERROR"
-    );
-    expect(await codeOf(createWritingChecker("http://w.test", { fetchImpl: reply(503, {}) })("x"))).toBe("UNAVAILABLE");
-    expect(await codeOf(createWritingChecker("http://w.test", { fetchImpl: reply(200, { odd: 1 }) })("x"))).toBe(
-      "UNAVAILABLE"
-    );
+    const service = (status: number, body: unknown) =>
+      createWritingService("http://w.test", { fetchImpl: reply(status, body) });
+    expect(await codeOf(service(400, {}).check("x", null))).toBe("VALIDATION_ERROR");
+    expect(await codeOf(service(503, {}).check("x", null))).toBe("UNAVAILABLE");
+    expect(await codeOf(service(200, { odd: 1 }).check("x", null))).toBe("UNAVAILABLE");
+    expect(await codeOf(service(200, { question: "" }).question("B1"))).toBe("UNAVAILABLE");
     const down = async () => {
       throw new TypeError("fetch failed");
     };
-    expect(await codeOf(createWritingChecker("http://w.test", { fetchImpl: down })("x"))).toBe("UNAVAILABLE");
+    expect(await codeOf(createWritingService("http://w.test", { fetchImpl: down }).check("x", null))).toBe(
+      "UNAVAILABLE"
+    );
   });
 });

@@ -1,11 +1,13 @@
-"""Checks one sentence (ADR 0026).
+"""Checks a learner's writing (ADR 0026): one free sentence, or a short answer to a question.
 
-The corrector (the language model) rewrites the sentence with as few changes as possible and says why. It's
+The corrector (the language model) rewrites the text with as few changes as possible and says why. It's
 never trusted to say *where* a change is: ERRANT compares the learner's words with the corrected ones (both read
 by spaCy), so every issue sits on the exact words and has a type ("verb tense", "article"…). Words no English
 word list knows are flagged as possible spelling mistakes even when the model missed them.
 
-Positions are Unicode code points into the learner's sentence (AGENTS.md §5.2), end exclusive.
+With a question, the corrector also says whether the answer answers it.
+
+Positions are Unicode code points into the learner's text (AGENTS.md §5.2), end exclusive.
 """
 
 import re
@@ -18,8 +20,12 @@ from wordfreq import zipf_frequency
 
 from .correctors import Correction, Corrector, Note
 
+# Free writing: one sentence. Answering a question: a few sentences.
 MAX_WORDS = 40
 MAX_CHARS = 400
+MAX_ANSWER_WORDS = 80
+MAX_ANSWER_CHARS = 800
+MAX_QUESTION_CHARS = 300
 
 GRAMMAR, WORD_CHOICE, SPELLING, PUNCTUATION = "GRAMMAR", "WORD_CHOICE", "SPELLING", "PUNCTUATION"
 
@@ -113,17 +119,22 @@ def clean(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
-def check_sentence(text: str, corrector: Corrector) -> dict[str, object]:
+def check_writing(text: str, corrector: Corrector, question: str | None = None) -> dict[str, object]:
     sentence = clean(text)
+    asked = clean(question or "")[:MAX_QUESTION_CHARS] or None
     if not sentence:
         raise ValueError("empty")
-    if len(sentence) > MAX_CHARS or len(sentence.split(" ")) > MAX_WORDS:
-        raise TooLong(f"at most {MAX_WORDS} words")
-    correction = corrector.correct(sentence)
+    words, chars = (MAX_ANSWER_WORDS, MAX_ANSWER_CHARS) if asked else (MAX_WORDS, MAX_CHARS)
+    if len(sentence) > chars or len(sentence.split(" ")) > words:
+        raise TooLong(f"at most {words} words")
+    correction = corrector.correct(sentence, asked)
     corrected = clean(correction.corrected) or sentence
     with _lock:
         issues = _issues(sentence, corrected, correction)
+    relevance = correction.relevance if asked else None
     return {
+        "question": asked,
+        "relevance": {"verdict": relevance.verdict, "feedback": relevance.feedback} if relevance else None,
         "original": sentence,
         "corrected": corrected,
         "isCorrect": not issues,
@@ -288,7 +299,8 @@ def _reason(error_type: str, o_str: str, c_str: str, notes: list[Note]) -> str:
         no, nc = note.original.lower(), note.corrected.lower()
         if (no, nc) == (o, c):
             return note.explanation
-        if (not c or c in nc) and (not o or o in no) and (o or c):
+        # Whole words only: "a" must not match inside "many".
+        if (not c or _has_words(nc, c)) and (not o or _has_words(no, o)) and (o or c):
             size = len(no) + len(nc)
             if best is None or size < best[0]:
                 best = (size, note.explanation)
@@ -296,6 +308,10 @@ def _reason(error_type: str, o_str: str, c_str: str, notes: list[Note]) -> str:
         return best[1]
     _, kind = _parts(error_type)
     return REASONS.get(kind, DEFAULT_REASON)
+
+
+def _has_words(text: str, words: str) -> bool:
+    return re.search(rf"(?<!\w){re.escape(words)}(?!\w)", text) is not None
 
 
 def _unknown_word(token: Any) -> bool:

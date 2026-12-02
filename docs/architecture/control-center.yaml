@@ -83,7 +83,7 @@ services:
     paths: [services/python-engine/src/content_engine/worker.py, services/python-engine/src/content_engine/jobs.py]
   writing:
     kind: job
-    description: The Writing check (ADR 0026). The worker's image running a small HTTP service that only the API calls (no port on this Mac). spaCy reads the sentence, the local AI corrects it and writes a natural and an academic version, ERRANT pins and names each change. Stores nothing.
+    description: The Writing check (ADR 0026). The worker's image running a small HTTP service that only the API calls (no port on this Mac). The local AI writes questions, corrects writing, judges whether an answer answers its question and writes a natural and an academic version; spaCy and ERRANT pin and name each change. Stores nothing.
     paths: [services/python-engine/src/content_engine/writing/]
 
 workspaces:
@@ -114,7 +114,7 @@ apiModules:
   sites: Sites and their settings.
   translations: Sentence translations (vi, fr, de), chunk translations (vi) and chunk links.
   tts: Voice catalogue from ElevenLabs, or the silent test voices.
-  writing: The Writing check. Checks the sentence, rate-limits each visitor and passes the writing service's answer on. Nothing stored.
+  writing: The Writing check (answers to questions and free writing) and new questions. Checks the input, rate-limits each visitor and passes the writing service's answer on. Nothing stored.
 
 tableGroups:
   identity.ts: Sites, users, Auth.js accounts and sessions, site memberships and passwords.
@@ -143,8 +143,8 @@ connections:
   - { from: worker, to: api, label: "claim jobs, send results, upload audio", protocol: "GraphQL + service token" }
   - { from: worker, to: llama, label: "translations, questions, chunk links", protocol: "HTTP :8400 (OpenAI API)" }
   - { from: worker, to: elevenlabs, label: "speech", protocol: "HTTPS" }
-  - { from: api, to: writing, label: "check one sentence", protocol: "HTTP :8500 (inside Docker)" }
-  - { from: writing, to: llama, label: "correct, natural and academic versions", protocol: "HTTP :8400 (OpenAI API)" }
+  - { from: api, to: writing, label: "check writing, new questions", protocol: "HTTP :8500 (inside Docker)" }
+  - { from: writing, to: llama, label: "questions, corrections, natural and academic versions", protocol: "HTTP :8400 (OpenAI API)" }
   - { from: migrate, to: postgres, label: "migrations", protocol: "SQL" }
   - { from: postgres, to: pgdata, label: "data files", protocol: "volume" }
   - { from: dashboard, to: mail, label: "sign-in links", protocol: "SMTP / file" }
@@ -252,17 +252,19 @@ flows:
     steps:
       - { from: editor, to: dashboard, label: "Listening Studio (not built)" }
   - id: writing
-    name: Writing check (one sentence)
+    name: Writing check
     badge: W
     color: "#e0679a"
     status: built
-    summary: A learner writes one sentence on /writing; the API passes it to the writing service, where the local AI corrects it and writes two better versions and ERRANT marks each mistake on the learner's words. Nothing is stored. Short passages (v2) and an IELTS-style score (v3) are planned.
+    summary: On /writing a learner answers an AI-written question (a few sentences) or writes one free sentence; the API passes it to the writing service, where the local AI corrects it, says whether it answers the question, and writes two better versions, and ERRANT marks each mistake on the learner's words. Nothing is stored. Short passages (v2) and an IELTS-style score (v3) are planned.
     paths: [apps/website/components/writing-check.tsx, apps/api/src/modules/writing/service.ts, services/python-engine/src/content_engine/writing/check.py]
     steps:
-      - { from: learner, to: website, label: "write a sentence, press Check" }
-      - { from: website, to: api, label: "checkSentence (rate-limited)" }
+      - { from: learner, to: website, label: "get a question, answer it (or write freely), press Check" }
+      - { from: website, to: api, label: "newWritingQuestion (level)" }
+      - { from: writing, to: llama, label: "write a question" }
+      - { from: website, to: api, label: "checkWriting (rate-limited)" }
       - { from: api, to: writing, label: "POST /check" }
-      - { from: writing, to: llama, label: "minimal correction + natural + academic" }
+      - { from: writing, to: llama, label: "minimal correction, answers the question?, natural + academic" }
       - { from: writing, to: api, label: "mistakes (ERRANT), reasons, versions" }
       - { from: api, to: website, label: "marks, explanations, two versions" }
 
@@ -281,7 +283,7 @@ frontend:
     paths: [apps/website/components/audio-player.tsx]
   - id: writing-page
     name: Writing check page
-    description: One sentence at a time (40 words). Marks each mistake on the learner's words by colour (grammar, word choice, spelling, punctuation), explains it, and shows a natural and an academic version.
+    description: Two modes, Answer a question (AI question by level, up to 80 words, with a verdict) and Free writing (one sentence, 40 words). Marks each mistake on the learner's words by colour (grammar, word choice, spelling, punctuation), explains it, and shows a natural and an academic version.
     paths: [apps/website/app/writing/page.tsx, apps/website/components/writing-check.tsx]
   - id: website-api
     name: Website's API client
@@ -465,7 +467,7 @@ roadmap:
   - { name: Architecture Control Center, status: built, adr: "0025" }
   - { name: Chunk-by-chunk translations fr / de, status: planned, adr: "0021" }
   - { name: Listening lessons, status: partial, note: lesson kind exists; no studio or page yet }
-  - { name: Writing check, one sentence (v1), status: built, adr: "0026" }
+  - { name: "Writing check: answer a question, free writing (v1)", status: built, adr: "0026" }
   - { name: Writing check, short passages (v2), status: planned, adr: "0026" }
   - { name: Writing check, IELTS-style practice score (v3), status: proposed, adr: "0026" }
   - { name: Question Bank, Blog, Media Library, status: planned, note: '"Soon" in the CMS' }

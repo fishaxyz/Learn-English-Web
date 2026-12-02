@@ -10,6 +10,7 @@ export const RATE_LIMITS = {
   search: { limit: 60, windowMs: 60_000 },
   // The writing check runs the language model: a few sentences a minute is plenty for one learner.
   writing: { limit: 10, windowMs: 60_000 },
+  writingQuestion: { limit: 20, windowMs: 60_000 },
 } as const;
 
 export type RateLimitName = keyof typeof RATE_LIMITS;

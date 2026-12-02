@@ -1,6 +1,7 @@
 """The Writing check's own small HTTP service (ADR 0026), reachable only inside Docker, called only by the API.
 
-POST /check {"text": "..."} → the check (see check.py). GET /health → {"status": "ok"}.
+POST /check {"text": "...", "question": "..." (optional)} → the check (see check.py).
+POST /question {"level": "B1"} → {"question": "..."}, a new question to answer. GET /health → {"status": "ok"}.
 Nothing is stored, and learners' sentences are never logged: only timings and outcomes.
 """
 
@@ -17,8 +18,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from ..logs import setup_logging
 from ..vocab.llm import LanguageModel
-from .check import TooLong, _annotator, check_sentence
-from .correctors import Corrector, CorrectorError, FakeCorrector, LlmCorrector
+from .check import TooLong, _annotator, check_writing
+from .correctors import LEVELS, Corrector, CorrectorError, FakeCorrector, LlmCorrector
 
 MAX_BODY = 4096
 
@@ -68,28 +69,48 @@ def make_handler(corrector: Corrector | None, log: logging.Logger) -> type[BaseH
             else:
                 self._send(404, {"error": "not_found"})
 
-        def do_POST(self) -> None:
-            if self.path != "/check":
-                self._send(404, {"error": "not_found"})
-                return
+        def _body(self) -> dict[str, object] | None:
             length = int(self.headers.get("content-length") or 0)
             if length <= 0 or length > MAX_BODY:
-                self._send(400, {"error": "invalid"})
-                return
+                return None
             try:
                 body = json.loads(self.rfile.read(length))
-                text = body.get("text") if isinstance(body, dict) else None
-                if not isinstance(text, str):
-                    raise ValueError("no text")
             except ValueError:
+                return None
+            return body if isinstance(body, dict) else None
+
+        def do_POST(self) -> None:
+            if self.path not in ("/check", "/question"):
+                self._send(404, {"error": "not_found"})
+                return
+            body = self._body()
+            if body is None:
                 self._send(400, {"error": "invalid"})
                 return
             if corrector is None:
                 self._send(503, {"error": "unavailable"})
                 return
             started = time.monotonic()
+            if self.path == "/question":
+                level = body.get("level")
+                if level not in LEVELS:
+                    self._send(400, {"error": "invalid"})
+                    return
+                try:
+                    asked = corrector.question(str(level))
+                except CorrectorError as error:
+                    log.warning("question failed", extra={"reason": str(error), "ms": _ms(started)})
+                    self._send(503, {"error": "unavailable"})
+                    return
+                log.info("asked", extra={"ms": _ms(started), "level": level})
+                self._send(200, {"question": asked})
+                return
+            text, question = body.get("text"), body.get("question")
+            if not isinstance(text, str) or not (question is None or isinstance(question, str)):
+                self._send(400, {"error": "invalid"})
+                return
             try:
-                result = check_sentence(text, corrector)
+                result = check_writing(text, corrector, question)
             except TooLong:
                 self._send(400, {"error": "too_long"})
                 return
@@ -101,7 +122,14 @@ def make_handler(corrector: Corrector | None, log: logging.Logger) -> type[BaseH
                 self._send(503, {"error": "unavailable"})
                 return
             issues = result["issues"]
-            log.info("checked", extra={"ms": _ms(started), "issues": len(issues) if isinstance(issues, list) else 0})
+            log.info(
+                "checked",
+                extra={
+                    "ms": _ms(started),
+                    "issues": len(issues) if isinstance(issues, list) else 0,
+                    "answer": question is not None,
+                },
+            )
             self._send(200, result)
 
     return Handler

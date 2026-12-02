@@ -71,7 +71,9 @@ class LanguageModel:
         )
         return self.json(SYSTEM, prompt, SCHEMA, max_tokens=1500)
 
-    def json(self, system: str, prompt: str, schema: dict[str, Any], max_tokens: int) -> dict[str, Any]:
+    def json(
+        self, system: str, prompt: str, schema: dict[str, Any], max_tokens: int, temperature: float = 0.2
+    ) -> dict[str, Any]:
         """One chat request whose answer must follow `schema` (llama.cpp turns it into a grammar)."""
         try:
             res = self._http.post(
@@ -79,7 +81,7 @@ class LanguageModel:
                 json={
                     "model": self._model,
                     "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
-                    "temperature": 0.2,
+                    "temperature": temperature,
                     "max_tokens": max_tokens,
                     "response_format": {"type": "json_schema", "json_schema": {"name": "answer", "schema": schema}},
                     "chat_template_kwargs": {"enable_thinking": False},

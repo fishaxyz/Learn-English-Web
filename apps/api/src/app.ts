@@ -11,7 +11,7 @@ import { LIMITS, useLimits } from "./graphql/limits";
 import type { SiteModel } from "./models";
 import { clientOf } from "./modules/rate-limit";
 import { siteByDomain, siteDomainOf } from "./modules/sites";
-import { createWritingChecker } from "./modules/writing/service";
+import { createWritingService } from "./modules/writing/service";
 import { resolvers } from "./resolvers/index";
 
 export type AppOptions = {
@@ -81,7 +81,7 @@ export function createApp(deps: ApiDependencies, options: AppOptions) {
         voices: deps.voices,
         isWorker: isWorkerToken(request.headers.get("x-worker-token"), deps.workerToken),
         requiredParts: deps.requiredParts ?? [],
-        writing: deps.writing ?? createWritingChecker(undefined),
+        writing: deps.writing ?? createWritingService(undefined),
       };
     },
   });

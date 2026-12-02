@@ -1,12 +1,16 @@
 import type { Resolvers } from "../generated/resolvers";
-import { validSentence } from "../modules/writing/service";
+import { questionLevel, validWriting } from "../modules/writing/service";
 
 export const writingResolvers: Resolvers = {
   Mutation: {
-    checkSentence: async (_, { text }, ctx) => {
-      const sentence = validSentence(text);
+    checkWriting: async (_, args, ctx) => {
+      const { text, question } = validWriting(args.text, args.question);
       ctx.limit("writing");
-      return ctx.writing(sentence);
+      return ctx.writing.check(text, question);
+    },
+    newWritingQuestion: async (_, { level }, ctx) => {
+      ctx.limit("writingQuestion");
+      return ctx.writing.question(questionLevel(level));
     },
   },
 };

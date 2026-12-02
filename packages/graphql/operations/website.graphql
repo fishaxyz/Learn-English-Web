@@ -213,8 +213,13 @@ query DictionarySearch($query: String!, $ours: Boolean) {
   }
 }
 
-mutation CheckSentence($text: String!) {
-  checkSentence(text: $text) {
+mutation CheckWriting($text: String!, $question: String) {
+  checkWriting(text: $text, question: $question) {
+    question
+    relevance {
+      verdict
+      feedback
+    }
     original
     corrected
     isCorrect
@@ -236,4 +241,8 @@ mutation CheckSentence($text: String!) {
       note
     }
   }
+}
+
+mutation NewWritingQuestion($level: CefrLevel!) {
+  newWritingQuestion(level: $level)
 }

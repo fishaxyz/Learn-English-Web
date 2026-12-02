@@ -1,12 +1,63 @@
 import { expect, test } from "@playwright/test";
 import { WEBSITE } from "./helpers";
 
-// The Writing check (ADR 0026), version 1. The e2e stack runs the writing service with fixed fake answers
+// The Writing check (ADR 0026). The e2e stack runs the writing service with fixed fake answers and questions
 // (WRITING_PROVIDER=fake), so this never calls the language model.
-test("a learner checks a sentence and sees its mistakes, explanations and better versions", async ({ page }) => {
+
+test("a learner answers a question and sees whether it answers it, with mistakes and better versions", async ({
+  page,
+}) => {
   await page.goto(WEBSITE);
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Writing" }).click();
-  await expect(page.getByRole("heading", { name: "Check your sentence", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Practise your writing", level: 1 })).toBeVisible();
+
+  // Answer a question is the first mode: pick a level, get a question.
+  await expect(page.getByRole("tab", { name: /Answer a question/ })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("radiogroup", { name: "Level" }).getByRole("radio", { name: "A2" }).click();
+  await page.getByRole("button", { name: "Get a question" }).click();
+  const question = page.getByTestId("writing-question");
+  await expect(question).toHaveText("What do you usually eat for breakfast?");
+
+  // A few sentences: more than one sentence fits, up to 80 words.
+  const answer = page.getByLabel("Your answer");
+  await answer.fill("I usually eat bread for breakfast. Yesterday I go to a cafe and buyed a egg.");
+  await expect(page.getByText("16 / 80 words")).toBeVisible();
+  await page.getByRole("button", { name: "Check", exact: true }).click();
+
+  const result = page.getByRole("region", { name: "Result" });
+  const verdict = result.getByLabel("Does it answer the question?");
+  await expect(verdict.getByRole("heading", { name: "Answers the question" })).toBeVisible({ timeout: 30_000 });
+  await expect(verdict).toContainText("You answer the question clearly.");
+  await expect(result.getByRole("heading", { name: "3 things to fix" })).toBeVisible();
+  await expect(
+    page.getByRole("list", { name: "Mistakes" }).getByText("Use the past tense for finished actions.")
+  ).toBeVisible();
+  await expect(page.getByRole("article", { name: "Academic version" })).toContainText("as noted.");
+
+  // An answer about something else is called out.
+  await answer.fill("My cat is black and very lazy.");
+  await answer.press("ControlOrMeta+Enter");
+  await expect(verdict.getByRole("heading", { name: "Doesn't answer the question" })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(verdict).toContainText("Your answer is about something else.");
+
+  // A new question starts a fresh answer.
+  await page.getByRole("button", { name: "↻ New question" }).click();
+  await expect(question).toHaveText("What did you do last weekend?");
+  await expect(page.getByLabel("Your answer")).toHaveValue("");
+  await expect(result).toHaveCount(0);
+
+  // Answers stop at 80 words.
+  await page.getByLabel("Your answer").fill(Array(81).fill("word").join(" "));
+  await expect(page.getByText("81 / 80 words: make it shorter.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Check", exact: true })).toBeDisabled();
+});
+
+test("a learner checks one sentence in free writing, and the mode is kept in the address", async ({ page }) => {
+  await page.goto(`${WEBSITE}/writing`);
+  await page.getByRole("tab", { name: /Free writing/ }).click();
+  await expect(page).toHaveURL(/mode=free/);
 
   // An example fills the box; the word count follows it.
   const box = page.getByLabel("Your sentence");
@@ -15,26 +66,22 @@ test("a learner checks a sentence and sees its mistakes, explanations and better
   await expect(page.getByText("10 / 40 words")).toBeVisible();
   await page.getByRole("button", { name: "Check", exact: true }).click();
 
-  const result = page.getByRole("region", { name: "Result" });
+  const panel = page.getByRole("tabpanel", { name: /Free writing/ });
+  const result = panel.getByRole("region", { name: "Result" });
   await expect(result.getByRole("heading", { name: "3 things to fix" })).toBeVisible({ timeout: 30_000 });
+  await expect(result.getByLabel("Does it answer the question?")).toHaveCount(0); // no question, no verdict
   await expect(result.getByText("Grammar · 3")).toBeVisible();
   await expect(result.getByText("Yesterday I went to the shop and bought an apple.", { exact: true })).toBeVisible();
 
   // Each mistake is marked on the learner's own words and explained; a mark picks its card.
-  const mistakes = page.getByRole("list", { name: "Mistakes" });
+  const mistakes = panel.getByRole("list", { name: "Mistakes" });
   await expect(mistakes.getByRole("listitem")).toHaveCount(3);
   await expect(mistakes.getByText("Verb tense")).toBeVisible();
-  await expect(mistakes.getByText("Use the past tense for finished actions.")).toBeVisible();
   await expect(mistakes.getByText("'Buy' is irregular: its past tense is 'bought'.")).toBeVisible();
   await result.getByRole("button", { name: "Grammar: Article or determiner (“a”)" }).click();
   await expect(mistakes.getByRole("button", { pressed: true })).toContainText("Use 'an' before a vowel sound.");
-
-  // A natural and an academic way to say it.
-  await expect(page.getByRole("article", { name: "Natural version" })).toContainText(
+  await expect(panel.getByRole("article", { name: "Natural version" })).toContainText(
     "Yesterday I went to the shop and bought an apple, you know."
-  );
-  await expect(page.getByRole("article", { name: "Academic version" })).toContainText(
-    "Academic writing is formal and precise."
   );
 
   // A word no English word list knows is flagged, with a spelling hint rather than a guess.
@@ -45,12 +92,19 @@ test("a learner checks a sentence and sees its mistakes, explanations and better
 
   // A correct sentence says so, and still gets both versions.
   await box.fill("She is a teacher.");
-  await page.getByRole("button", { name: "Check", exact: true }).click();
+  await panel.getByRole("button", { name: "Check", exact: true }).click();
   await expect(result.getByRole("heading", { name: "✅ No mistakes found" })).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByRole("article", { name: "Academic version" })).toContainText("She is a teacher, as noted.");
 
   // One sentence at a time: more than 40 words can't be checked.
   await box.fill(Array(41).fill("word").join(" "));
   await expect(page.getByText("41 / 40 words: make it shorter, one sentence at a time.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Check", exact: true })).toBeDisabled();
+  await expect(panel.getByRole("button", { name: "Check", exact: true })).toBeDisabled();
+
+  // The mode is remembered by the address, and switching keeps each mode's work.
+  await page.reload();
+  await expect(page.getByRole("tab", { name: /Free writing/ })).toHaveAttribute("aria-selected", "true");
+  await page.getByLabel("Your sentence").fill("Kept here.");
+  await page.getByRole("tab", { name: /Answer a question/ }).click();
+  await page.getByRole("tab", { name: /Free writing/ }).click();
+  await expect(page.getByLabel("Your sentence")).toHaveValue("Kept here.");
 });

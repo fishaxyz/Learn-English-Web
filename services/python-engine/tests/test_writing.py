@@ -10,8 +10,8 @@ from http.server import ThreadingHTTPServer
 
 import pytest
 
-from content_engine.writing.check import MAX_WORDS, TooLong, check_sentence
-from content_engine.writing.correctors import Correction, CorrectorError, FakeCorrector, Note, Rewrite
+from content_engine.writing.check import MAX_ANSWER_WORDS, MAX_WORDS, TooLong, check_writing
+from content_engine.writing.correctors import Correction, CorrectorError, FakeCorrector, Note, Relevance, Rewrite
 from content_engine.writing.server import WritingSettings, make_corrector, make_handler
 
 
@@ -19,14 +19,25 @@ class Fixed:
     """A corrector that answers what it's told."""
 
     def __init__(self, corrected: str, notes: list[Note] | None = None) -> None:
-        self.answer = Correction(corrected, notes or [], Rewrite("Natural one.", "n"), Rewrite("Academic one.", "a"))
+        self.answer = Correction(
+            corrected,
+            notes or [],
+            Rewrite("Natural one.", "n"),
+            Rewrite("Academic one.", "a"),
+            Relevance("PARTLY", "Say why, too."),
+        )
+        self.asked: list[str | None] = []
 
-    def correct(self, sentence: str) -> Correction:
+    def correct(self, text: str, question: str | None = None) -> Correction:
+        self.asked.append(question)
         return self.answer
+
+    def question(self, level: str) -> str:
+        return f"A {level} question?"
 
 
 def issues(sentence: str, corrected: str, notes: list[Note] | None = None) -> list[dict[str, object]]:
-    result = check_sentence(sentence, Fixed(corrected, notes))
+    result = check_writing(sentence, Fixed(corrected, notes))
     return result["issues"]  # type: ignore[return-value]
 
 
@@ -72,13 +83,24 @@ def test_the_models_reason_is_used_when_it_matches_otherwise_a_general_one() -> 
     assert "agree" in str(found[0]["explanation"])
 
 
+def test_a_reason_is_matched_on_whole_words() -> None:
+    found = issues(
+        "It is very good idea to learn many thing.",
+        "It is a very good idea to learn many things.",
+        [Note("many thing", "many things", "After 'many', use a plural noun.")],
+    )
+    reasons = {(i["original"], i["suggestion"]): i["explanation"] for i in found}
+    assert reasons[("thing", "things")] == "After 'many', use a plural noun."
+    assert "article" in str(reasons[("", "a")])  # not the plural reason: "a" isn't a word in "many things"
+
+
 def test_unknown_words_are_flagged_even_when_the_model_misses_them() -> None:
     found = issues("The shopkeper was nice to Anna.", "The shopkeper was nice to Anna.")
     assert [(i["original"], i["label"], i["suggestion"]) for i in found] == [("shopkeper", "Check the spelling", "")]
 
 
 def test_a_correct_sentence_has_no_issues_and_still_gets_both_versions() -> None:
-    result = check_sentence("  She   is a teacher. ", Fixed("She is a teacher."))
+    result = check_writing("  She   is a teacher. ", Fixed("She is a teacher."))
     assert result["original"] == "She is a teacher."
     assert result["isCorrect"] is True
     assert result["natural"] == {"text": "Natural one.", "note": "n"}
@@ -94,16 +116,48 @@ def test_positions_count_characters_not_bytes() -> None:
 
 def test_empty_and_too_long_sentences_are_refused() -> None:
     with pytest.raises(ValueError):
-        check_sentence("   ", Fixed(""))
+        check_writing("   ", Fixed(""))
     with pytest.raises(TooLong):
-        check_sentence(" ".join(["word"] * (MAX_WORDS + 1)), Fixed(""))
+        check_writing(" ".join(["word"] * (MAX_WORDS + 1)), Fixed(""))
 
 
 def test_the_fake_corrector_knows_its_mistakes() -> None:
-    result = check_sentence("Yesterday I go to the shop and buyed a apple.", FakeCorrector())
+    result = check_writing("Yesterday I go to the shop and buyed a apple.", FakeCorrector())
     assert result["corrected"] == "Yesterday I went to the shop and bought an apple."
     assert next(i["explanation"] for i in result["issues"]) == "Use the past tense for finished actions."  # type: ignore[index]
     assert str(result["academic"]).endswith("as noted.', 'note': 'Academic writing is formal and precise.'}")
+
+
+def test_an_answer_is_checked_against_its_question_and_may_be_longer() -> None:
+    fixed = Fixed("I like summer because it is warm. I swim a lot.")
+    answer = "I like summer because it is warm. I swim a lot."
+    result = check_writing(answer, fixed, "  What is your favourite season,   and why? ")
+    assert fixed.asked == ["What is your favourite season, and why?"]
+    assert result["question"] == "What is your favourite season, and why?"
+    assert result["relevance"] == {"verdict": "PARTLY", "feedback": "Say why, too."}
+    long_answer = " ".join(["word"] * MAX_ANSWER_WORDS)
+    assert check_writing(long_answer, Fixed(long_answer), "Why?")["original"] == long_answer
+    with pytest.raises(TooLong):
+        check_writing(long_answer + " more", Fixed(""), "Why?")
+    with pytest.raises(TooLong):
+        check_writing(" ".join(["word"] * (MAX_WORDS + 1)), Fixed(""))  # free writing stays one sentence
+
+
+def test_free_writing_has_no_question_and_no_verdict() -> None:
+    fixed = Fixed("She is a teacher.")
+    result = check_writing("She is a teacher.", fixed)
+    assert fixed.asked == [None]
+    assert result["question"] is None and result["relevance"] is None
+
+
+def test_the_fake_asks_questions_by_level_and_judges_the_topic() -> None:
+    fake = FakeCorrector()
+    assert fake.question("A2") == "What do you usually eat for breakfast?"
+    assert fake.question("A2") == "What did you do last weekend?"
+    on = check_writing("I usually eat bread for breakfast.", fake, "What do you usually eat for breakfast?")
+    off = check_writing("My cat is black.", fake, "What do you usually eat for breakfast?")
+    assert on["relevance"] == {"verdict": "YES", "feedback": "You answer the question clearly."}
+    assert off["relevance"] == {"verdict": "NO", "feedback": "Your answer is about something else."}
 
 
 def test_no_model_means_no_corrector_and_fake_is_used_when_asked() -> None:
@@ -112,7 +166,10 @@ def test_no_model_means_no_corrector_and_fake_is_used_when_asked() -> None:
 
 
 class Broken:
-    def correct(self, sentence: str) -> Correction:
+    def correct(self, text: str, question: str | None = None) -> Correction:
+        raise CorrectorError("ConnectError")
+
+    def question(self, level: str) -> str:
         raise CorrectorError("ConnectError")
 
 
@@ -131,8 +188,8 @@ def serve() -> Iterator[object]:
         s.shutdown()
 
 
-def post(url: str, body: object) -> tuple[int, dict[str, object]]:
-    req = urllib.request.Request(url + "/check", data=json.dumps(body).encode(), method="POST")  # noqa: S310
+def post(url: str, body: object, path: str = "/check") -> tuple[int, dict[str, object]]:
+    req = urllib.request.Request(url + path, data=json.dumps(body).encode(), method="POST")  # noqa: S310
     try:
         with urllib.request.urlopen(req, timeout=30) as res:  # noqa: S310
             return res.status, json.loads(res.read())
@@ -148,5 +205,13 @@ def test_the_service_checks_and_says_why_it_cant(serve) -> None:  # type: ignore
     assert post(url, {"text": "word " * 60}) == (400, {"error": "too_long"})
     assert post(serve(Broken()), {"text": "Hi there."}) == (503, {"error": "unavailable"})
     assert post(serve(None), {"text": "Hi there."}) == (503, {"error": "unavailable"})
+    assert post(url, {"level": "B2"}, "/question") == (
+        200,
+        {"question": "Is it better to live in a city or in the country? Why?"},
+    )
+    assert post(url, {"level": "Z9"}, "/question") == (400, {"error": "invalid"})
+    assert post(serve(Broken()), {"level": "B1"}, "/question") == (503, {"error": "unavailable"})
+    status, body = post(url, {"text": "I like summer.", "question": "What is your favourite season, and why?"})
+    assert status == 200 and body["relevance"] == {"verdict": "NO", "feedback": "Your answer is about something else."}
     with urllib.request.urlopen(url + "/health", timeout=5) as res:  # noqa: S310
         assert json.loads(res.read())["status"] == "ok"

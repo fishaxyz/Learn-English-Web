@@ -1,4 +1,5 @@
-# --- Writing check (ADR 0026): one sentence in; its mistakes, and better ways to say it, out. Nothing is stored.
+# --- Writing check (ADR 0026): free writing (one sentence) or a short answer to a question; its mistakes, and
+# better ways to say it. Nothing is stored.
 
 "What kind of mistake an issue is."
 enum WritingCategory {
@@ -8,7 +9,7 @@ enum WritingCategory {
   PUNCTUATION
 }
 
-"One mistake in the learner's sentence. start and end count Unicode code points (end exclusive); a missing word has start == end, where it should go."
+"One mistake in the learner's text. start and end count Unicode code points (end exclusive); a missing word has start == end, where it should go."
 type WritingIssue {
   start: Int!
   end: Int!
@@ -22,16 +23,36 @@ type WritingIssue {
   explanation: String!
 }
 
-"A better way to say the sentence, and what makes it so."
+"A better way to say it, and what makes it so."
 type WritingRewrite {
   text: String!
   note: String!
 }
 
-type SentenceCheck {
-  "The sentence as checked (spaces tidied); issue positions point into it."
+"Whether an answer answers its question."
+enum AnswerVerdict {
+  "Fully, and on topic."
+  YES
+  "On topic, but misses part of what was asked."
+  PARTLY
+  "Off topic."
+  NO
+}
+
+type WritingRelevance {
+  verdict: AnswerVerdict!
+  "What the learner did well, and what to add or change to answer better."
+  feedback: String!
+}
+
+type WritingCheck {
+  "The question answered, or null for free writing."
+  question: String
+  "Whether the answer answers the question (null for free writing)."
+  relevance: WritingRelevance
+  "The text as checked (spaces tidied); issue positions point into it."
   original: String!
-  "The sentence with only its mistakes fixed."
+  "The text with only its mistakes fixed."
   corrected: String!
   isCorrect: Boolean!
   issues: [WritingIssue!]!
@@ -42,6 +63,12 @@ type SentenceCheck {
 }
 
 extend type Mutation {
-  "Checks one sentence (at most 40 words). Public and rate-limited; UNAVAILABLE when the checker isn't running."
-  checkSentence(text: String!): SentenceCheck!
+  """
+  Checks the learner's writing: free writing is one sentence (at most 40 words); an answer to a question may be a
+  few sentences (at most 80 words) and is also judged against the question. Public and rate-limited; UNAVAILABLE
+  when the checker isn't running.
+  """
+  checkWriting(text: String!, question: String): WritingCheck!
+  "A new question to answer, written for the level (A1 is asked as A2, C2 as C1). Public and rate-limited."
+  newWritingQuestion(level: CefrLevel!): String!
 }

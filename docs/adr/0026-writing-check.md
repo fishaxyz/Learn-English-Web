@@ -1,6 +1,6 @@
 # ADR 0026: Writing check
 
-- Status: accepted (version 1: one sentence)
+- Status: accepted (version 1: free writing, and answers to questions)
 - Date: 2026-12-02
 
 ## Context
@@ -35,6 +35,23 @@ Options looked at: Harper (Apache-2.0, in the browser), LanguageTool (LGPL-2.1, 
   their notes. Positions count Unicode code points (AGENTS.md §5.2). The browser's own spell check stays on.
 - **Tests.** `WRITING_PROVIDER=fake` gives fixed corrections for a few known mistakes; `pnpm e2e:stack` uses it, so
   browser tests never call the model. ERRANT runs for real in tests.
+
+## Update: two modes
+
+The owner asked for a second mode next to free writing, and chose:
+
+- **Answer a question.** The AI writes a new question each time ("Get a question" / "↻ New question") for the
+  level the learner picks (A2–C1; `newWritingQuestion`, 20 a minute; A1 is asked as A2 and C2 as C1). Variety
+  comes from a topic and a kind of question (opinion, describe, compare, past experience…) picked at random in
+  Python, at a higher temperature; questions take about 3 seconds. The answer may be a few sentences (at most
+  80 words). The same call that corrects it also says whether it **answers the question**: YES, PARTLY (on topic
+  but misses part of what was asked) or NO (off topic), with one or two sentences of advice, judging ideas, not
+  grammar. The natural and academic versions answer the question too. The question isn't stored either; the
+  browser sends it back with the answer (at most 300 characters).
+- **Free writing** stays one sentence (40 words).
+- The operation is now `checkWriting(text, question)`; the page has two tabs, remembered in the address
+  (`/writing?mode=free`), and each keeps its own text and result when switching. A new question clears the answer.
+- About 30–40 seconds for a short answer on this Mac.
 
 ## Consequences
 
