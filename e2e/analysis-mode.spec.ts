@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import {
   addQuestion,
+  clickText,
   DASHBOARD,
   EDITOR,
   hoverText,
@@ -192,4 +193,20 @@ test("an editor approves a lesson's analysis, and learners see it in Analysis Mo
   await page.mouse.move(5, 5);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect.poll(lit).toEqual([]);
+
+  // Shadowing (ADR 0024): every translation aid goes; a tap on a sentence plays it; turning it off brings them back.
+  await page.getByRole("switch", { name: "Translation" }).click();
+  await expect(article.getByText("[VI] Her commute is long.", { exact: false })).toBeVisible();
+  await page.getByRole("switch", { name: "Shadowing" }).click();
+  await expect(article.getByText("Shadowing: tap a sentence to hear it, then say it aloud.")).toBeVisible();
+  await expect(article.getByText("[VI] Her commute is long.", { exact: false })).toBeHidden();
+  await expect(page.getByRole("switch", { name: "Translation" })).toHaveAttribute("aria-checked", "false");
+  await hoverText(page, "commute", "commute");
+  await page.waitForTimeout(800);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(await lit()).toEqual([]);
+  await clickText(page, "books", "books");
+  await expect.poll(() => page.evaluate(() => document.querySelector("audio")?.paused)).toBe(false);
+  await page.getByRole("switch", { name: "Shadowing" }).click();
+  await expect(article.getByText("[VI] Her commute is long.", { exact: false })).toBeVisible();
 });

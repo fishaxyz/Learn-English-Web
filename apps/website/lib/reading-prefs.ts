@@ -21,6 +21,8 @@ export type ReadingPrefs = {
   quickDictionary: boolean;
   /** Analysis Mode (ADR 0019): the article's sentences coloured by their parts, clauses in brackets. */
   analysis: boolean;
+  /** Shadowing (ADR 0024): listen and repeat. No translations or meaning cards; a tap on a sentence plays it. */
+  shadowing: boolean;
 };
 
 /** Translation languages offered (BCP 47 codes). */
@@ -52,6 +54,7 @@ const DEFAULTS: ReadingPrefs = {
   autoScroll: true,
   quickDictionary: true,
   analysis: false,
+  shadowing: false,
 };
 const listeners = new Set<() => void>();
 let cache: ReadingPrefs | null = null;
@@ -75,6 +78,7 @@ function read(): ReadingPrefs {
       autoScroll: typeof stored?.autoScroll === "boolean" ? stored.autoScroll : DEFAULTS.autoScroll,
       quickDictionary: typeof stored?.quickDictionary === "boolean" ? stored.quickDictionary : DEFAULTS.quickDictionary,
       analysis: typeof stored?.analysis === "boolean" ? stored.analysis : DEFAULTS.analysis,
+      shadowing: typeof stored?.shadowing === "boolean" ? stored.shadowing : DEFAULTS.shadowing,
     };
   } catch {
     cache = DEFAULTS; // storage blocked (private mode) or corrupt: the defaults, never a crash

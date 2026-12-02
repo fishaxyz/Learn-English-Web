@@ -68,19 +68,20 @@ function placeholder(language: string, sentence: string) {
 function TranslationNote({ available, preview, chunks }: { available: boolean; preview: boolean; chunks: boolean }) {
   const [prefs] = useReadingPrefs();
   const name = languageName(prefs.language);
-  const note = !prefs.translate
-    ? null
-    : preview
-      ? "Preview: example translations. Sentences without an example show a stand-in in brackets."
-      : prefs.display === "chunks"
-        ? chunks
-          ? "Each chunk's translation is beneath it. Point at a chunk (or tap it) to see which words go together."
-          : `There’s no chunk-by-chunk ${name} translation for this lesson yet${available ? ": here are whole sentences." : "."}`
-        : !available
-          ? `There’s no ${name} translation for this lesson yet.`
-          : prefs.display === "on-demand"
-            ? "Tap a sentence to see its translation."
-            : null;
+  const note =
+    !prefs.translate || prefs.shadowing
+      ? null
+      : preview
+        ? "Preview: example translations. Sentences without an example show a stand-in in brackets."
+        : prefs.display === "chunks"
+          ? chunks
+            ? "Each chunk's translation is beneath it. Point at a chunk (or tap it) to see which words go together."
+            : `There’s no chunk-by-chunk ${name} translation for this lesson yet${available ? ": here are whole sentences." : "."}`
+          : !available
+            ? `There’s no ${name} translation for this lesson yet.`
+            : prefs.display === "on-demand"
+              ? "Tap a sentence to see its translation."
+              : null;
   return note ? <p className="font-sans text-sm text-muted">{note}</p> : null;
 }
 
@@ -133,6 +134,9 @@ export function ReadingExperience({
   quickDictionary?: boolean;
 }) {
   const [prefs, update] = useReadingPrefs();
+  // Shadowing (ADR 0024) turns every translation aid off without forgetting the learner's Translation choice.
+  const shadowing = prefs.shadowing;
+  const translateOn = prefs.translate && !shadowing;
   const [shown, setShown] = useState<Set<string>>(() => new Set());
   const top = useRef<HTMLDivElement>(null);
   const [tab, setTab] = useState<Tab>("article");
@@ -172,7 +176,7 @@ export function ReadingExperience({
     for (const w of words) map.set(w.blockId, [...(map.get(w.blockId) ?? []), w]);
     return map;
   }, [words]);
-  const dictionaryOn = quickDictionary && prefs.quickDictionary && words.length > 0;
+  const dictionaryOn = quickDictionary && prefs.quickDictionary && words.length > 0 && !shadowing;
   const [openWord, setOpenWord] = useState<OpenWord | null>(null);
   const timers = useRef<{ open?: number; close?: number }>({});
   const hoveredWord = useRef<string | null>(null);
@@ -266,7 +270,7 @@ export function ReadingExperience({
   // Chunk links (ADR 0022): a chunk and its piece of the translation light up together, where the translation shows.
   const linkKey = useRef<string | null>(null);
   function linksOf(key: string) {
-    if (!prefs.translate || prefs.display === "chunks") return undefined;
+    if (!translateOn || prefs.display === "chunks") return undefined;
     if (prefs.display === "on-demand" && !shown.has(key)) return undefined;
     return translationLinks[prefs.language]?.[key];
   }
@@ -281,7 +285,8 @@ export function ReadingExperience({
 
   // Chunk cards (ADR 0023): with the translation off, a word opens its Analysis Mode chunk and what the chunk means.
   const chunkCardsOn =
-    !prefs.translate &&
+    !translateOn &&
+    !shadowing &&
     !dictionaryOn &&
     (Object.keys(translationLinks[prefs.language] ?? {}).length > 0 ||
       Object.keys(chunkTranslations[prefs.language] ?? {}).length > 0);
@@ -464,7 +469,7 @@ export function ReadingExperience({
       return;
     }
     const tapped = sentenceUnder(e.clientX, e.clientY);
-    if (tapped && prefs.translate && prefs.display === "on-demand") {
+    if (tapped && translateOn && prefs.display === "on-demand") {
       const key = `${tapped.blockId}:${tapped.start}`;
       setShown((now) => {
         const next = new Set(now);
@@ -497,7 +502,7 @@ export function ReadingExperience({
     return out;
   }, [chunkTranslations, lang]);
   const hasChunks = Object.keys(chunksHere).length > 0;
-  const chunkMode = prefs.translate && prefs.display === "chunks" && hasChunks;
+  const chunkMode = translateOn && prefs.display === "chunks" && hasChunks;
   // Analysis Mode (ADR 0019): the parts' letters and the clauses' brackets go in the text, their colours on top.
   const analysisOn = prefs.analysis && analysis.length > 0;
   const sentenceCount = useMemo(() => countSentences(body), [body]);
@@ -506,9 +511,9 @@ export function ReadingExperience({
     for (const a of analysis) map.set(a.blockId, [...(map.get(a.blockId) ?? []), a]);
     return map;
   }, [analysis]);
-  useAnalysisHighlights(text, analysis, analysisOn && tab === "article", [prefs.translate, prefs.display, shown, lang]);
+  useAnalysisHighlights(text, analysis, analysisOn && tab === "article", [translateOn, prefs.display, shown, lang]);
   const extras: BlockExtras | undefined =
-    !prefs.translate && !analysisOn
+    !translateOn && !analysisOn
       ? undefined
       : {
           insertAfter: (blockId, text) => {
@@ -516,7 +521,7 @@ export function ReadingExperience({
             if (analysisOn) {
               for (const [at, nodes] of analysisInserts(analysisByBlock.get(blockId) ?? [])) out.set(at, nodes);
             }
-            if (!prefs.translate) return out;
+            if (!translateOn) return out;
             for (const span of sentencesOf(text)) {
               if (prefs.display === "on-demand" && !shown.has(`${blockId}:${span.start}`)) continue;
               const t = translationOf(blockId, text, span);
@@ -700,11 +705,18 @@ export function ReadingExperience({
         {/* The article's own controls: how to use it, and its Translation and Analysis Mode switches. */}
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 font-sans">
           <p className="text-sm text-muted">
-            {[
-              dictionaryOn ? "Tap a word for its meaning." : "",
-              chunkCardsOn ? "Point at (or tap) a phrase for its meaning." : "",
-              canHearSentences ? `Tap ${dictionaryOn ? "anywhere else in" : "any"} sentence to hear it.` : "",
-            ]
+            {(shadowing
+              ? [
+                  canHearSentences
+                    ? "Shadowing: tap a sentence to hear it, then say it aloud."
+                    : "Shadowing: this lesson’s voice can’t play single sentences yet.",
+                ]
+              : [
+                  dictionaryOn ? "Tap a word for its meaning." : "",
+                  chunkCardsOn ? "Point at (or tap) a phrase for its meaning." : "",
+                  canHearSentences ? `Tap ${dictionaryOn ? "anywhere else in" : "any"} sentence to hear it.` : "",
+                ]
+            )
               .filter(Boolean)
               .join(" ")}
           </p>
@@ -712,10 +724,23 @@ export function ReadingExperience({
             <span className="rounded-full border border-line/70 bg-surface py-1.5 pr-1.5 pl-4 shadow-soft">
               <Switch
                 label="Translation"
-                on={prefs.translate}
+                on={translateOn}
                 onChange={(translate) => {
                   closeChunk();
-                  update({ translate });
+                  // Turning the translation on ends Shadowing.
+                  update(translate ? { translate, shadowing: false } : { translate });
+                }}
+              />
+            </span>
+            <span className="rounded-full border border-line/70 bg-surface py-1.5 pr-1.5 pl-4 shadow-soft">
+              <Switch
+                label="Shadowing"
+                on={shadowing}
+                onChange={(on) => {
+                  closeChunk();
+                  closeCard();
+                  setShown(new Set());
+                  update({ shadowing: on });
                 }}
               />
             </span>

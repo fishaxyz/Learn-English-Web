@@ -95,7 +95,7 @@ export function ReadingSettingsControls() {
         label="Display mode"
         options={DISPLAY_LABEL}
         value={prefs.display}
-        onChange={(display) => update({ display, translate: true })}
+        onChange={(display) => update({ display, translate: true, shadowing: false })}
       />
       <hr className="border-line" />
       <Choices<FollowAlong>
