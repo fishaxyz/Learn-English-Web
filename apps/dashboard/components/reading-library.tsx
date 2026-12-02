@@ -88,7 +88,7 @@ function RowMenu({ row, websiteUrl }: { row: ReadingRow; websiteUrl: string }) {
         aria-expanded={!!open}
         ref={button}
         onClick={(e) => setOpen(open ? null : placeBelowOrAbove(e.currentTarget.getBoundingClientRect()))}
-        className="grid size-9 place-items-center rounded-xl border border-line bg-surface hover:border-ink"
+        className="grid size-9 place-items-center rounded-xl border border-line bg-surface hover:border-accent"
       >
         <I.MoreIcon />
       </button>
@@ -302,7 +302,7 @@ export function ReadingLibrary({
             <I.BookIcon width={28} height={28} />
           </span>
           <div>
-            <h1 className="text-4xl font-medium tracking-tight">Reading Library</h1>
+            <h1 className="text-4xl font-extrabold tracking-tight">Reading Library</h1>
             <p className="text-muted">Manage reading lessons for the English learning website.</p>
           </div>
         </div>
@@ -323,7 +323,7 @@ export function ReadingLibrary({
               type="button"
               onClick={() => set({ tab: s.tab })}
               aria-pressed={tab === s.tab}
-              className={`flex w-full items-center gap-3 rounded-3xl border border-line p-4 text-left sm:gap-4 sm:p-5 hover:border-ink aria-pressed:border-ink ${s.tone}`}
+              className={`flex w-full items-center gap-3 rounded-3xl border border-line p-4 text-left sm:gap-4 sm:p-5 hover:border-accent aria-pressed:border-accent ${s.tone}`}
             >
               <span
                 aria-hidden="true"
@@ -349,7 +349,7 @@ export function ReadingLibrary({
                   type="button"
                   aria-pressed={topic === t.slug}
                   onClick={() => set({ topic: topic === t.slug ? "" : t.slug })}
-                  className="flex w-40 flex-col items-center gap-2 rounded-3xl border border-line bg-surface p-4 text-center hover:border-ink aria-pressed:border-ink aria-pressed:ring-2 aria-pressed:ring-ink"
+                  className="flex w-40 flex-col items-center gap-2 rounded-3xl border border-line bg-surface p-4 text-center hover:border-accent aria-pressed:border-accent aria-pressed:ring-2 aria-pressed:ring-accent"
                 >
                   <span
                     aria-hidden="true"
@@ -370,7 +370,7 @@ export function ReadingLibrary({
               type="button"
               aria-label="More topics"
               onClick={() => topicsRow.current?.scrollBy({ left: 340, behavior: "smooth" })}
-              className="absolute right-0 top-1/2 hidden size-10 -translate-y-1/2 place-items-center rounded-full border border-line bg-surface shadow-md hover:border-ink sm:grid"
+              className="absolute right-0 top-1/2 hidden size-10 -translate-y-1/2 place-items-center rounded-full border border-line bg-surface shadow-md hover:border-accent sm:grid"
             >
               <I.ChevronRightIcon />
             </button>
@@ -385,7 +385,7 @@ export function ReadingLibrary({
             type="button"
             aria-current={tab === t.id ? "page" : undefined}
             onClick={() => set({ tab: t.id })}
-            className="-mb-px whitespace-nowrap border-b-2 border-transparent pb-3 text-muted hover:text-ink aria-[current=page]:border-ink aria-[current=page]:font-semibold aria-[current=page]:text-ink"
+            className="-mb-px whitespace-nowrap border-b-2 border-transparent pb-3 text-muted hover:text-ink aria-[current=page]:border-accent aria-[current=page]:font-semibold aria-[current=page]:text-ink"
           >
             {t.label} <span className="text-xs">({rows.filter((r) => inTab(r, t.id)).length})</span>
           </button>
@@ -487,7 +487,7 @@ export function ReadingLibrary({
                 setSearch("");
                 set({ q: "", topic: "", level: "", needs: "" });
               }}
-              className="rounded-full border border-line px-4 py-1.5 text-sm text-ink hover:border-ink"
+              className="rounded-full border border-line px-4 py-1.5 text-sm text-ink hover:border-accent"
             >
               Clear filters
             </button>

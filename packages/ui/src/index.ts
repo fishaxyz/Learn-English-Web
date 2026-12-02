@@ -17,3 +17,6 @@ export {
   type Part,
   type Role,
 } from "./analysis";
+export { ThemePicker } from "./theme-picker";
+export { setTheme, THEMES, useTheme, type ThemeId } from "./theme";
+export { THEME_KEY, THEME_SCRIPT } from "./theme-script";

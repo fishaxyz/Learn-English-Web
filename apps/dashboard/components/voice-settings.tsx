@@ -130,7 +130,7 @@ function HostFields({
               type="button"
               aria-label={`Hear ${voice.name}`}
               onClick={() => play(voice.previewUrl ?? "")}
-              className="rounded-xl border border-line bg-surface px-3 text-ink hover:border-ink"
+              className="rounded-xl border border-line bg-surface px-3 text-ink hover:border-accent"
             >
               ▶
             </button>

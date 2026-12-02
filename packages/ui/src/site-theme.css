@@ -1,0 +1,164 @@
+/* The site theme, shared by the learner website and the dashboard (CMS): light and friendly. Lavender-white paper with soft colour glows, white cards that
+   float on gentle violet shadows, one violet accent, pastel tints for things that should catch the eye, and a
+   rounded sans for everything but the lesson text (which keeps its reading serif). Imported after theme.css, whose
+   tokens (lexical kinds, Analysis Mode parts, right/wrong) it keeps. */
+@theme {
+  --color-paper: #f6f4fd;
+  --color-surface: #ffffff;
+  --color-ink: #23213a;
+  --color-muted: #6c6889;
+  --color-line: #e9e5f6;
+  --color-accent: #7357f6;
+  --color-accent-strong: #5c41e0;
+  --color-accent-soft: #eeeaff;
+  --color-on-accent: #ffffff;
+  /* Pastel tiles (cards, icons), each with an ink dark enough to read on it. */
+  --color-pastel-lilac: #efeaff;
+  --color-pastel-lilac-ink: #5b3fd6;
+  --color-pastel-pink: #ffe8ee;
+  --color-pastel-pink-ink: #b4294f;
+  --color-pastel-mint: #e2f6ea;
+  --color-pastel-mint-ink: #1d7a45;
+  --color-pastel-butter: #fff3d6;
+  --color-pastel-butter-ink: #8a5a00;
+  --color-pastel-sky: #e4f0ff;
+  --color-pastel-sky-ink: #1f5fae;
+  /* Bold feature cards (the Download tab): a fill and the text on it, readable in both themes. */
+  --color-card-indigo: #514b8c;
+  --color-card-indigo-ink: #ffffff;
+  --color-card-teal: #2e7f73;
+  --color-card-teal-ink: #ffffff;
+  --color-card-pink: #f4b6d4;
+  --color-card-pink-ink: #4a1a3a;
+  --color-card-yellow: #fcc457;
+  --color-card-yellow-ink: #4a3100;
+  --shadow-soft: 0 12px 32px -14px rgb(84 62 196 / 0.22), 0 2px 6px rgb(84 62 196 / 0.06);
+  --shadow-lift: 0 22px 44px -18px rgb(84 62 196 / 0.32), 0 4px 10px rgb(84 62 196 / 0.08);
+  --shadow-button: 0 10px 22px -10px rgb(115 87 246 / 0.65);
+  --font-sans: var(--font-nunito), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-nunito), ui-sans-serif, system-ui, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-paper: #13111f;
+    --color-surface: #1d1a2e;
+    --color-ink: #ecebf7;
+    --color-muted: #a5a1c2;
+    --color-line: #302c48;
+    --color-accent: #a493ff;
+    --color-accent-strong: #bdb0ff;
+    --color-accent-soft: #2c2650;
+    --color-on-accent: #14111f;
+    --color-pastel-lilac: #2a2448;
+    --color-pastel-lilac-ink: #c4b8ff;
+    --color-pastel-pink: #3a1f2b;
+    --color-pastel-pink-ink: #ffadc2;
+    --color-pastel-mint: #17301f;
+    --color-pastel-mint-ink: #8fe0ad;
+    --color-pastel-butter: #362a10;
+    --color-pastel-butter-ink: #f5cf7a;
+    --color-pastel-sky: #172840;
+    --color-pastel-sky-ink: #9cc8ff;
+    --shadow-soft: 0 12px 32px -14px rgb(0 0 0 / 0.6), 0 2px 6px rgb(0 0 0 / 0.3);
+    --shadow-lift: 0 22px 44px -18px rgb(0 0 0 / 0.7), 0 4px 10px rgb(0 0 0 / 0.35);
+    --shadow-button: 0 10px 22px -10px rgb(0 0 0 / 0.7);
+  }
+}
+
+/* The "Planner" theme, chosen in the header (`data-theme="planner"` on <html>, remembered in the browser): a
+   digital notebook. Denim navy, butter yellow and sand on dotted paper; cards like stickers (a white rim and a
+   small drop shadow); a handwritten font for the interface. The lesson text keeps its reading serif. */
+:root[data-theme="planner"] {
+  --color-paper: #f7f4ec;
+  --color-surface: #fffdf8;
+  --color-ink: #1f3152;
+  --color-muted: #5d6a80;
+  --color-line: #ddd6c6;
+  --color-accent: #2f4f7f;
+  --color-accent-strong: #1f3a63;
+  --color-accent-soft: #dfe8f2;
+  --color-on-accent: #ffffff;
+  --color-pastel-lilac: #d6e3ef;
+  --color-pastel-lilac-ink: #2f4f7f;
+  --color-pastel-pink: #efe6d6;
+  --color-pastel-pink-ink: #7a5a2c;
+  --color-pastel-mint: #d7e8e6;
+  --color-pastel-mint-ink: #2b5f5a;
+  --color-pastel-butter: #f6e4a6;
+  --color-pastel-butter-ink: #6f5300;
+  --color-pastel-sky: #c9dcec;
+  --color-pastel-sky-ink: #24507e;
+  --color-card-indigo: #2f4f7f;
+  --color-card-teal: #2b6f6a;
+  --color-card-pink: #eadcc2;
+  --color-card-pink-ink: #3b2c14;
+  --color-card-yellow: #f2d47a;
+  --color-card-yellow-ink: #3d2e00;
+  --shadow-soft: 0 0 0 3px #ffffff, 0 5px 12px -4px rgb(31 49 82 / 0.22);
+  --shadow-lift: 0 0 0 3px #ffffff, 0 12px 22px -8px rgb(31 49 82 / 0.3);
+  --shadow-button: 0 3px 0 rgb(31 49 82 / 0.35);
+  --font-sans: var(--font-patrick), var(--font-nunito), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-patrick), var(--font-nunito), ui-sans-serif, system-ui, sans-serif;
+  /* The handwriting runs narrow: everything a touch larger. */
+  font-size: 106.25%;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="planner"] {
+    --color-paper: #14202f;
+    --color-surface: #1c2b3e;
+    --color-ink: #eef1f6;
+    --color-muted: #a8b4c6;
+    --color-line: #2f4058;
+    --color-accent: #f2d47a;
+    --color-accent-strong: #f8e3a3;
+    --color-accent-soft: #2b3a50;
+    --color-on-accent: #14202f;
+    --color-pastel-lilac: #24395a;
+    --color-pastel-lilac-ink: #bcd3ee;
+    --color-pastel-pink: #3a3224;
+    --color-pastel-pink-ink: #ead8b4;
+    --color-pastel-mint: #1d3a3a;
+    --color-pastel-mint-ink: #a8dcd5;
+    --color-pastel-butter: #4a3d14;
+    --color-pastel-butter-ink: #f6e4a6;
+    --color-pastel-sky: #1f3654;
+    --color-pastel-sky-ink: #a9cbef;
+    --shadow-soft: 0 0 0 3px #263852, 0 5px 12px -4px rgb(0 0 0 / 0.5);
+    --shadow-lift: 0 0 0 3px #263852, 0 12px 22px -8px rgb(0 0 0 / 0.6);
+    --shadow-button: 0 3px 0 rgb(0 0 0 / 0.45);
+  }
+}
+/* Dotted notebook paper instead of the glows. */
+:root[data-theme="planner"] body {
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--color-muted) 32%, transparent) 1.1px,
+    transparent 1.6px
+  );
+  background-size: 22px 22px;
+  /* Patrick Hand has one weight: letters get a little room. */
+  letter-spacing: 0.01em;
+}
+
+/* Soft colour glows behind everything, like light through tinted glass. */
+body {
+  background-color: var(--color-paper);
+  background-image:
+    radial-gradient(
+      60rem 36rem at -10% -10%,
+      color-mix(in srgb, var(--color-pastel-lilac) 90%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      48rem 30rem at 110% 0%,
+      color-mix(in srgb, var(--color-pastel-pink) 70%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      50rem 34rem at 50% 115%,
+      color-mix(in srgb, var(--color-pastel-sky) 70%, transparent),
+      transparent 70%
+    );
+  background-attachment: fixed;
+}

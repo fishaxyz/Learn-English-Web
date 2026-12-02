@@ -22,7 +22,7 @@ export default async function WordBank({ searchParams }: { searchParams: Promise
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-sm text-muted">{membership.site.name}</p>
-          <h1 className="text-4xl font-medium tracking-tight">Lexical Studio</h1>
+          <h1 className="text-4xl font-extrabold tracking-tight">Lexical Studio</h1>
           <p className="text-muted">The word bank: words and structures, prepared once and linked in any text.</p>
         </div>
         {can.write(membership.role) ? (

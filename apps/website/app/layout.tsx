@@ -2,9 +2,8 @@ import type { Metadata } from "next";
 import { Literata, Nunito, Patrick_Hand } from "next/font/google";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ThemePicker } from "../components/theme-picker";
+import { ThemePicker, THEME_SCRIPT } from "@english/ui";
 import { siteUrl } from "../lib/env";
-import { THEME_SCRIPT } from "../lib/theme-script";
 import "./globals.css";
 
 // A rounded, friendly sans for the interface (SIL Open Font License); the lesson text keeps Literata.

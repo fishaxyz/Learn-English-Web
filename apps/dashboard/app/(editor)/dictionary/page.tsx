@@ -21,7 +21,7 @@ export default async function QuickDictionary({ searchParams }: { searchParams: 
     <div className="flex flex-col gap-6">
       <div>
         <p className="text-sm text-muted">{membership.site.name}</p>
-        <h1 className="text-4xl font-medium tracking-tight">Quick dictionary</h1>
+        <h1 className="text-4xl font-extrabold tracking-tight">Quick dictionary</h1>
         <p className="max-w-3xl text-muted">
           One dictionary for the whole website. When a lesson is published, its new words are added here (meanings from
           Wiktionary, missing Vietnamese drafted by the local AI) and voiced once in a UK and a US voice. Learners tap a

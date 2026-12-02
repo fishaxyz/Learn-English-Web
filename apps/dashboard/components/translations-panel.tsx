@@ -163,7 +163,7 @@ export function TranslationsPanel({
             type="button"
             aria-pressed={locale === l.locale}
             onClick={() => choose(l.locale)}
-            className="rounded-full border border-line bg-surface px-4 py-1.5 text-sm font-semibold hover:border-accent aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-paper"
+            className="rounded-full border border-line bg-surface px-4 py-1.5 text-sm font-semibold hover:border-accent aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-on-accent"
           >
             {l.name}
           </button>

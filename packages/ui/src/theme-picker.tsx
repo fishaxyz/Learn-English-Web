@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { setTheme, THEMES, useTheme } from "../lib/theme";
+import { setTheme, THEMES, useTheme } from "./theme";
 
-/** The header's theme button: a small menu of the site's looks, each with its colours. */
+/** The header's theme button (website and dashboard): a small menu of the site's looks, each with its colours. */
 export function ThemePicker() {
   const theme = useTheme();
   const menu = useRef<HTMLDetailsElement>(null);

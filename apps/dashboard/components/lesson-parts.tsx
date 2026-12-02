@@ -22,7 +22,7 @@ export type SectionId = (typeof SECTION_IDS)[number];
 /** Every section that folds, the optional ones too (Translation and Analysis aren't needed to publish). */
 const FOLDING_IDS = [...SECTION_IDS, "translation", "analysis"] as const;
 export const TITLES = ["Script", "Voice-over", "Lexical vocabulary", "Questions & quizzes"];
-export const smallButton = "rounded-full border border-line px-3 py-1 hover:border-ink";
+export const smallButton = "rounded-full border border-line px-3 py-1 hover:border-accent";
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** Each part's one-line summary and state, for its header and the side list. */

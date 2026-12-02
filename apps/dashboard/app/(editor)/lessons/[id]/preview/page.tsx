@@ -38,7 +38,7 @@ export default async function Preview({
           ← Back to editing
         </Link>
       </div>
-      <div className="website-look rounded-3xl bg-surface p-4 sm:p-8">
+      <div className="rounded-3xl bg-surface p-4 shadow-soft sm:p-8">
         <LessonLayout
           kind={lesson.kind}
           level={revision.cefrLevel}

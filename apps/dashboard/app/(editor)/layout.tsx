@@ -5,6 +5,7 @@ import { auth, signOut } from "../../auth";
 import { LogOutIcon, SearchIcon } from "../../components/icons";
 import { SidebarNav } from "../../components/sidebar-nav";
 import { UserMenu } from "../../components/user-menu";
+import { ThemePicker } from "@english/ui";
 import { LiveSearch } from "../../components/live-search";
 import { DictionaryOverviewDocument } from "@english/graphql";
 import { editorQuery } from "../../lib/api";
@@ -19,7 +20,7 @@ async function signOutAction() {
 }
 
 /**
- * The dashboard frame: a black sidebar with every section (unbuilt ones marked "Soon"), and a top bar with search
+ * The dashboard frame, in the learner website's theme: a light sidebar card with every section (unbuilt ones marked "Soon"), and a top bar with search
  * and the account menu. On small screens the sidebar becomes a scrolling bar above the page.
  */
 export default async function EditorLayout({ children }: { children: ReactNode }) {
@@ -35,13 +36,22 @@ export default async function EditorLayout({ children }: { children: ReactNode }
   const share = credits?.charactersLimit ? (credits.charactersUsed ?? 0) / credits.charactersLimit : null;
   return (
     <div className="mx-auto flex min-h-dvh max-w-[1500px] flex-col gap-4 p-3 sm:p-4 lg:flex-row">
-      <aside className="flex shrink-0 flex-col gap-3 rounded-[28px] bg-sidebar p-4 text-white lg:sticky lg:top-4 lg:h-[calc(100dvh-2rem)] lg:w-64 lg:gap-2 lg:overflow-y-auto lg:p-5">
+      <aside className="flex shrink-0 flex-col gap-3 rounded-3xl border border-line/70 bg-surface p-4 text-ink shadow-soft lg:sticky lg:top-4 lg:h-[calc(100dvh-2rem)] lg:w-64 lg:gap-2 lg:overflow-y-auto lg:p-5">
+        {/* The website's logo tile, so the CMS reads as the same product. */}
         <Link
           href="/"
-          className="flex items-center gap-2 px-3 pb-2 text-2xl font-semibold tracking-tight focus-visible:outline-2 focus-visible:outline-pink"
+          className="flex items-center gap-2.5 px-1 pb-2 text-xl font-extrabold tracking-tight focus-visible:outline-2 focus-visible:outline-accent"
         >
-          english skills
-          <span aria-hidden="true" className="size-2.5 rounded-full bg-pink" />
+          <span
+            aria-hidden="true"
+            className="grid size-10 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-accent to-accent-strong text-lg text-on-accent shadow-button"
+          >
+            📖
+          </span>
+          <span className="flex flex-col leading-tight">
+            English Skills
+            <span className="text-xs font-bold tracking-wide text-muted uppercase">Dashboard</span>
+          </span>
         </Link>
         <nav aria-label="Dashboard" className="-mx-1 flex gap-1 overflow-x-auto px-1 lg:flex-col lg:overflow-visible">
           <SidebarNav items={[{ href: "/", label: "Dashboard", icon: "home", exact: true }]} />
@@ -86,10 +96,11 @@ export default async function EditorLayout({ children }: { children: ReactNode }
                   <SearchIcon />
                 </span>
               }
-              inputClassName="w-full rounded-full border border-line bg-surface py-2.5 pl-11 pr-4 text-sm focus-visible:outline-2 focus-visible:outline-accent"
+              inputClassName="w-full rounded-full border border-line/70 bg-surface py-2.5 pl-11 pr-4 text-sm shadow-soft focus-visible:outline-2 focus-visible:outline-accent"
             />
           </Suspense>
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center gap-1">
+            <ThemePicker />
             <UserMenu
               email={viewer.email}
               role={membership?.role ?? "VIEWER"}

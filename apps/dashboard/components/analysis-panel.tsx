@@ -192,7 +192,7 @@ export function AnalysisPanel({
     }));
 
   const button = "rounded-full px-3 py-1 text-sm font-semibold disabled:opacity-50";
-  const toolShape = "rounded-full border border-line px-2.5 py-1 text-xs font-semibold hover:border-ink";
+  const toolShape = "rounded-full border border-line px-2.5 py-1 text-xs font-semibold hover:border-accent";
   const tool = `${toolShape} bg-surface`;
   return (
     <div className="flex flex-col gap-4">
@@ -400,7 +400,7 @@ export function AnalysisPanel({
                             setEditing(null);
                             setPicked(null);
                           }}
-                          className={`${button} border border-line bg-surface hover:border-ink`}
+                          className={`${button} border border-line bg-surface hover:border-accent`}
                         >
                           Cancel
                         </button>
@@ -415,7 +415,7 @@ export function AnalysisPanel({
                           setPicked(null);
                         }}
                         disabled={!canAct}
-                        className={`${button} border border-line bg-surface hover:border-ink`}
+                        className={`${button} border border-line bg-surface hover:border-accent`}
                       >
                         Correct
                       </button>

@@ -48,7 +48,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           <p className="text-sm text-muted">
             {membership.site.name} · you&apos;re {membership.role.toLowerCase()}
           </p>
-          <h1 className="text-4xl font-medium tracking-tight sm:text-5xl">Dashboard</h1>
+          <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">Dashboard</h1>
         </div>
         {can.write(membership.role) ? (
           <Link
@@ -68,7 +68,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
               className={`flex h-full flex-col gap-1 rounded-3xl p-5 text-on-pastel transition-transform hover:-translate-y-0.5 ${c.tone}`}
             >
               <span className="font-semibold">{c.label}</span>
-              <span className="text-4xl font-medium tracking-tight">{c.value}</span>
+              <span className="text-4xl font-extrabold tracking-tight">{c.value}</span>
             </Link>
           </li>
         ))}

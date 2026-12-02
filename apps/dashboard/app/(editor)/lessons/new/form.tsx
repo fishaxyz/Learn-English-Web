@@ -170,7 +170,7 @@ export function NewLessonForm({
             ← Reading Library
           </Link>
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-4xl font-medium tracking-tight">New reading</h1>
+            <h1 className="text-4xl font-extrabold tracking-tight">New reading</h1>
             <span className="rounded-full bg-line/70 px-2.5 py-0.5 text-xs font-semibold">Not saved</span>
           </div>
           <p className="text-sm text-muted">{siteName}</p>

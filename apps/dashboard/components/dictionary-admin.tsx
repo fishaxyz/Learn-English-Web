@@ -233,7 +233,7 @@ export function DictionaryAdmin({
       <div className="grid gap-4 md:grid-cols-3">
         <section className={card} aria-label="Words">
           <h2 className="font-semibold">Words</h2>
-          <p className="text-3xl font-medium">{number(overview.entries)}</p>
+          <p className="text-3xl font-extrabold">{number(overview.entries)}</p>
           <ul className="text-sm text-muted">
             <li>{number(overview.waitingVoices)} waiting to be voiced</li>
             {overview.failedVoices ? (
@@ -248,7 +248,7 @@ export function DictionaryAdmin({
           <h2 className="font-semibold">ElevenLabs credits</h2>
           {share !== null ? (
             <>
-              <p className="text-3xl font-medium">{Math.round(share * 100)}%</p>
+              <p className="text-3xl font-extrabold">{Math.round(share * 100)}%</p>
               <div className="h-2 overflow-hidden rounded-full bg-line" aria-hidden="true">
                 <div
                   className={`h-full ${share >= 0.95 ? "bg-bad" : share >= 0.8 ? "bg-sun" : "bg-accent"}`}

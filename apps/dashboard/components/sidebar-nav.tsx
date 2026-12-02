@@ -38,27 +38,29 @@ const isCurrent = (path: string, item: NavItem) =>
 
 const row = "flex items-center gap-3 rounded-full px-3 py-1.5 text-sm whitespace-nowrap";
 
-/** One group of sidebar links. The current section gets a pink icon; unbuilt sections are greyed with "Soon". */
+/** One group of sidebar links. The current section is a filled violet pill; unbuilt sections are greyed with "Soon". */
 export function SidebarNav({ title, items }: { title?: string; items: NavItem[] }) {
   const path = usePathname();
   return (
     <div className="flex shrink-0 gap-1 lg:flex-col">
-      {title ? <p className="hidden px-3 pb-1 pt-2 text-xs text-white/45 lg:block">{title}</p> : null}
+      {title ? (
+        <p className="hidden px-3 pt-3 pb-1 text-xs font-bold tracking-wider text-muted uppercase lg:block">{title}</p>
+      ) : null}
       <ul className="flex gap-1 lg:flex-col">
         {items.map((item) => {
           const Icon = ICONS[item.icon];
           const icon = (
-            <span className="grid size-7 shrink-0 place-items-center rounded-full group-aria-[current=page]:bg-pink group-aria-[current=page]:text-on-pastel">
+            <span className="grid size-7 shrink-0 place-items-center rounded-full bg-accent-soft text-accent group-aria-[current=page]:bg-on-accent/20 group-aria-[current=page]:text-on-accent">
               <Icon />
             </span>
           );
           if (!item.href) {
             return (
               <li key={item.label} className="hidden lg:block">
-                <span aria-disabled="true" className={`${row} cursor-default text-white/35`}>
+                <span aria-disabled="true" className={`${row} cursor-default text-muted/70`}>
                   {icon}
                   {item.label}
-                  <span className="ml-auto rounded-full border border-white/15 px-1.5 text-[10px] uppercase tracking-wider text-white/45">
+                  <span className="ml-auto rounded-full bg-paper px-1.5 text-[10px] font-bold tracking-wider text-muted uppercase">
                     Soon
                   </span>
                 </span>
@@ -70,7 +72,7 @@ export function SidebarNav({ title, items }: { title?: string; items: NavItem[] 
               <Link
                 href={item.href}
                 aria-current={isCurrent(path, item) ? "page" : undefined}
-                className={`group ${row} text-white/80 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-pink aria-[current=page]:bg-white/10 aria-[current=page]:font-medium aria-[current=page]:text-white`}
+                className={`group ${row} font-semibold text-ink hover:bg-accent-soft hover:text-accent focus-visible:outline-2 focus-visible:outline-accent aria-[current=page]:bg-gradient-to-br aria-[current=page]:from-accent aria-[current=page]:to-accent-strong aria-[current=page]:font-bold aria-[current=page]:text-on-accent aria-[current=page]:shadow-button`}
               >
                 {icon}
                 {item.label}
