@@ -39,7 +39,8 @@ Architecture Explorer (branch docs/architecture-explorer) had no protection and 
   the code; zoom, fit, minimap and full screen. Box colour shows what a part does; numbered badges show a flow's steps.
   Every view reads top to bottom (easier to follow than left to right). Boxes and groups can be dragged: a group
   carries its boxes, a box dragged outward makes its group grow, arrows move with their ends (or are redrawn as a
-  stepped line when the ends move apart), and "Tidy up" puts everything back where ELK placed it.
+  stepped line when the ends move apart), and "Tidy up" puts everything back where ELK placed it. "Undo" (or ⌘Z / Ctrl+Z) takes back the last move, fold or
+  tidy-up, up to 50 steps; the history lasts while the view is open.
 
 ## Consequences
 

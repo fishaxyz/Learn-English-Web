@@ -29,7 +29,8 @@ import type { Details, GEdge, GNode, Graph } from "../../lib/architecture/graphs
 /**
  * One Control Center diagram (ADR 0025): ELK places the boxes (groups inside groups, arrows around them), React Flow
  * draws them with zoom, pan, a minimap and full screen. A group's − folds it into one box; a click shows details.
- * Boxes and groups can be dragged (a group carries what's inside it); "Tidy up" puts everything back.
+ * Boxes and groups can be dragged (a group carries what's inside it); "Tidy up" puts everything back; "Undo" (⌘Z or
+ * Ctrl+Z) takes back the last move, fold or tidy-up.
  */
 
 const elk = new ELK();
@@ -238,6 +239,9 @@ const nodeTypes = { box: Box, frame: Frame };
 const edgeTypes = { elk: ElkEdge };
 
 type Laid = { nodes: Node[]; edges: Edge[] };
+/** How the diagram looked before one action, for Undo. */
+type Step = { folded: Set<string>; nodes: Node[] };
+const UNDO_STEPS = 50;
 
 /** Folds groups, places everything with ELK, and returns React Flow's nodes and edges. */
 async function layout(graph: Graph, folded: Set<string>, onFold: (id: string) => void, accent: string): Promise<Laid> {
@@ -420,31 +424,66 @@ function Canvas({ graph, onSelect }: { graph: Graph; onSelect: (d: Details) => v
   const [laid, setLaid] = useState<Laid | null>(null);
   const [nodes, setNodes] = useState<Node[]>([]);
   const onNodesChange = useCallback((changes: NodeChange[]) => setNodes((now) => applyNodeChanges(changes, now)), []);
+
+  // Undo: each action saves how the diagram looked just before it (which groups were folded, where every box was).
+  const [history, setHistory] = useState<Step[]>([]);
+  const now = useRef<Step>({ folded, nodes });
+  useEffect(() => {
+    now.current = { folded, nodes };
+  }, [folded, nodes]);
+  /** Boxes to put back once the layout for an undone fold is ready. */
+  const restore = useRef<Node[] | null>(null);
+  const remember = useCallback(() => setHistory((h) => [...h.slice(1 - UNDO_STEPS), now.current]), []);
+  const undo = useCallback(() => {
+    const last = history.at(-1);
+    if (!last) return;
+    setHistory(history.slice(0, -1));
+    if (last.folded === now.current.folded) setNodes(last.nodes);
+    else {
+      restore.current = last.nodes; // the boxes come back once the unfolded (or folded) layout is ready
+      setFolded(last.folded);
+    }
+  }, [history]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t?.closest("input, textarea, select, [contenteditable='true']")) return;
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        undo();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [undo]);
   const [error, setError] = useState<string | null>(null);
   const flow = useReactFlow();
   const byId = useMemo(() => new Map(graph.nodes.map((n) => [n.id, n])), [graph]);
 
   useEffect(() => {
     let live = true;
-    const toggle = (id: string) =>
+    const toggle = (id: string) => {
+      remember();
       setFolded((now) => {
         const next = new Set(now);
         if (!next.delete(id)) next.add(id);
         return next;
       });
+    };
     const accent = getComputedStyle(document.documentElement).getPropertyValue("--color-muted").trim() || "#6c6889";
     layout(graph, folded, toggle, accent)
       .then((r) => {
         if (!live) return;
         setLaid(r);
-        setNodes(r.nodes);
+        setNodes(restore.current ?? r.nodes);
+        restore.current = null;
         setError(null);
       })
       .catch((e: unknown) => live && setError(String(e)));
     return () => {
       live = false;
     };
-  }, [graph, folded, flow]);
+  }, [graph, folded, flow, remember]);
 
   // Fit once React Flow has measured the boxes (fitting earlier leaves the drawing small and off centre).
   const measured = useNodesInitialized();
@@ -466,6 +505,7 @@ function Canvas({ graph, onSelect }: { graph: Graph; onSelect: (d: Details) => v
       maxZoom={2.5}
       nodesConnectable={false}
       nodesDraggable
+      onNodeDragStart={remember}
       proOptions={{ hideAttribution: true }}
       onNodeClick={(_, n) => {
         const g = byId.get(n.id);
@@ -485,11 +525,21 @@ function Canvas({ graph, onSelect }: { graph: Graph; onSelect: (d: Details) => v
       }}
     >
       <Controls showInteractive={false} position="bottom-left" />
-      <div className="absolute top-3 left-3 z-10">
+      <div className="absolute top-3 left-3 z-10 flex gap-2">
+        <button
+          type="button"
+          title="Take back the last move, fold or tidy-up (⌘Z or Ctrl+Z)"
+          disabled={!history.length}
+          onClick={undo}
+          className="rounded-full border border-line bg-surface px-3 py-1 text-xs font-semibold shadow-sm hover:text-accent disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:text-current"
+        >
+          ↶ Undo
+        </button>
         <button
           type="button"
           title="Put every box back where the layout placed it"
           onClick={() => {
+            remember();
             setNodes(laid.nodes);
             void flow.fitView({ padding: 0.06, duration: 250 });
           }}

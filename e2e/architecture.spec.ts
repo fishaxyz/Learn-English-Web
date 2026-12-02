@@ -30,19 +30,45 @@ test("an owner syncs the Architecture Control Center, and only allowed roles can
   await expect(details.getByText("apps/api/src/app.ts")).toBeVisible();
   await expect(details.getByText("🔵 Scanned")).toBeVisible();
 
-  // Boxes can be dragged; Tidy up puts them back.
+  // Boxes can be dragged; Undo (button or ⌘Z / Ctrl+Z) takes a move back; Tidy up puts everything back.
   const apiBox = diagram.locator(".react-flow__node", { hasText: /^container\s*api/ });
-  const before = await apiBox.boundingBox();
-  if (!before) throw new Error("no api box");
+  const undo = page.getByRole("button", { name: "↶ Undo" });
+  const tidy = page.getByRole("button", { name: "↺ Tidy up" });
   // Its place in the diagram (not on screen, where zoom changes it).
   const placeOf = async () => (await apiBox.getAttribute("style"))?.match(/transform: [^;]+/)?.[0];
+  const drag = async () => {
+    const box = await apiBox.boundingBox();
+    if (!box) throw new Error("no api box");
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2 + 40, { steps: 8 });
+    await page.mouse.up();
+  };
   const placed = await placeOf();
-  await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(before.x + before.width / 2 + 60, before.y + before.height / 2 + 40, { steps: 8 });
-  await page.mouse.up();
-  await expect.poll(async () => (await apiBox.boundingBox())?.x ?? 0).toBeGreaterThan(before.x + 20);
-  await page.getByRole("button", { name: "↺ Tidy up" }).click();
+  await expect(undo).toBeDisabled();
+  await drag();
+  await expect.poll(placeOf).not.toBe(placed);
+  await undo.click();
+  await expect.poll(placeOf).toBe(placed);
+  await expect(undo).toBeDisabled();
+  await drag();
+  await expect.poll(placeOf).not.toBe(placed);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(placeOf).toBe(placed);
+  // Tidy up is an action too: undoing it brings the moved box back where it was dragged.
+  await drag();
+  const moved = await placeOf();
+  await tidy.click();
+  await expect.poll(placeOf).toBe(placed);
+  await undo.click();
+  await expect.poll(placeOf).toBe(moved);
+  await tidy.click();
+  // Folding a group can be undone, and the boxes come back where they were.
+  const compose = diagram.getByRole("button", { name: /^Fold Docker compose/i });
+  await compose.click();
+  await expect(apiBox).toHaveCount(0);
+  await undo.click();
+  await expect(apiBox).toBeVisible();
   await expect.poll(placeOf).toBe(placed);
 
   // Tables come from the code; links come from PostgreSQL.
