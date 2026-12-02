@@ -1,6 +1,8 @@
 import { WordBankDocument } from "@english/graphql";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
+import { LiveSearch } from "../../../components/live-search";
 import { editorQuery } from "../../../lib/api";
 import { can, getViewer, membershipFor } from "../../../lib/viewer";
 import { kindLabel, senseStatus } from "../../../lib/words";
@@ -32,22 +34,17 @@ export default async function WordBank({ searchParams }: { searchParams: Promise
           </Link>
         ) : null}
       </div>
-      <form className="flex gap-2" role="search">
-        <input type="hidden" name="site" value={membership.site.id} />
-        <label htmlFor="q" className="sr-only">
-          Search the word bank
-        </label>
-        <input
+      {/* Results follow the typing. */}
+      <Suspense>
+        <LiveSearch
+          path="/words"
           id="q"
-          name="q"
-          defaultValue={q}
+          label="Search the word bank"
           placeholder="Search…"
-          className="w-full max-w-sm rounded-lg border border-line bg-surface px-3 py-2"
+          className="flex gap-2"
+          inputClassName="w-full max-w-sm rounded-lg border border-line bg-surface px-3 py-2"
         />
-        <button type="submit" className="rounded-full border border-line px-4 py-2 hover:border-accent">
-          Search
-        </button>
-      </form>
+      </Suspense>
       {senses.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-line p-10 text-center text-muted">
           {q ? `Nothing matches “${q}”.` : "The word bank is empty."}

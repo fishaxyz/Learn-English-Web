@@ -68,8 +68,9 @@ test("a published lesson's words get Quick dictionary cards, and editors can cor
   // Editors find the word and give it their own Vietnamese.
   await page.goto(`${DASHBOARD}/dictionary`);
   await expect(page.getByRole("heading", { name: "Quick dictionary", level: 1 })).toBeVisible();
+  // Results follow the typing: there's no Find button.
   await page.getByLabel("Find a word").fill("disrupt");
-  await page.getByRole("button", { name: "Find" }).click();
+  await expect(page.getByRole("button", { name: "Find" })).toHaveCount(0);
   const row = page.getByRole("listitem").filter({ has: page.getByText("disrupt", { exact: true }) });
   await row.getByRole("button", { name: "Edit" }).click();
   await row.getByLabel("Vietnamese").fill("làm gián đoạn, phá vỡ");

@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { auth, signOut } from "../../auth";
 import { LogOutIcon, SearchIcon } from "../../components/icons";
 import { SidebarNav } from "../../components/sidebar-nav";
 import { UserMenu } from "../../components/user-menu";
+import { LiveSearch } from "../../components/live-search";
 import { DictionaryOverviewDocument } from "@english/graphql";
 import { editorQuery } from "../../lib/api";
 import { serverEnv } from "../../lib/env";
@@ -72,21 +73,22 @@ export default async function EditorLayout({ children }: { children: ReactNode }
 
       <div className="flex min-w-0 flex-1 flex-col gap-6">
         <header className="flex items-center gap-3">
-          <form action="/lessons" role="search" className="relative max-w-xl flex-1">
-            <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted">
-              <SearchIcon />
-            </span>
-            <label htmlFor="top-search" className="sr-only">
-              Search readings
-            </label>
-            <input
+          {/* Results follow the typing: it opens the readings list filtered by what's typed so far. */}
+          <Suspense fallback={<div className="max-w-xl flex-1" />}>
+            <LiveSearch
+              path="/lessons"
               id="top-search"
-              name="q"
-              type="search"
+              label="Search readings"
               placeholder="Search readings by title, topic, address…"
-              className="w-full rounded-full border border-line bg-surface py-2.5 pl-11 pr-4 text-sm focus-visible:outline-2 focus-visible:outline-accent"
+              className="relative max-w-xl flex-1"
+              icon={
+                <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted">
+                  <SearchIcon />
+                </span>
+              }
+              inputClassName="w-full rounded-full border border-line bg-surface py-2.5 pl-11 pr-4 text-sm focus-visible:outline-2 focus-visible:outline-accent"
             />
-          </form>
+          </Suspense>
           <div className="ml-auto">
             <UserMenu
               email={viewer.email}

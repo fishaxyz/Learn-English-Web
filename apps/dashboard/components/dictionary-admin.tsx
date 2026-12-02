@@ -5,7 +5,7 @@ import type {
   DictionaryOverviewFieldsFragment as Overview,
   VoiceCatalogQuery,
 } from "@english/graphql";
-import { useId, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import * as actions from "../app/(editor)/dictionary/actions";
 
 type Voice = VoiceCatalogQuery["voiceCatalog"]["voices"][number];
@@ -192,14 +192,23 @@ export function DictionaryAdmin({
       setMessage(r.ok ? { tone: "good", text: done } : { tone: "bad", text: r.message ?? "Something went wrong." });
       await refresh();
     });
-  const find = (e: React.FormEvent) => {
-    e.preventDefault();
-    start(async () => {
-      const r = await actions.searchDictionary(siteId, search);
+  // Results follow the typing, after a short pause; only the latest search's answer is kept.
+  const latest = useRef(0);
+  const typed = useRef(false);
+  const find = (text: string) => {
+    const ask = ++latest.current;
+    void actions.searchDictionary(siteId, text).then((r) => {
+      if (ask !== latest.current) return;
       if (r.ok) setEntries(r.value);
       else setMessage({ tone: "bad", text: r.message });
     });
   };
+  useEffect(() => {
+    if (!typed.current) return;
+    const timer = setTimeout(() => find(search), 250);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search]);
 
   const used = overview.charactersUsed;
   const limit = overview.charactersLimit;
@@ -360,20 +369,29 @@ export function DictionaryAdmin({
       ) : null}
 
       <section className="flex flex-col gap-3" aria-label="Words in the dictionary">
-        <form onSubmit={find} role="search" className="flex gap-2">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            find(search);
+          }}
+          role="search"
+          className="flex gap-2"
+        >
           <label htmlFor={ids.search} className="sr-only">
             Find a word
           </label>
           <input
             id={ids.search}
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              typed.current = true;
+              setSearch(e.target.value);
+            }}
+            type="search"
+            autoComplete="off"
             placeholder="Find a word (starts with)…"
             className={`${input} w-full max-w-sm bg-surface`}
           />
-          <button type="submit" disabled={pending} className={secondary}>
-            Find
-          </button>
         </form>
         <p className="text-sm text-muted">{search.trim() ? "Matching words" : "The newest words"} (up to 50)</p>
         <p className="text-xs text-muted">

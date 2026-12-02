@@ -12,8 +12,16 @@ test("an editor finds a reading in the Reading Library", async ({ page }) => {
   await page.getByLabel("Web address").fill(slug);
   await saveAndEdit(page, title);
 
+  // The top bar's search shows results as the editor types (no Enter, no button): the readings list, filtered.
+  await page.getByLabel("Search readings", { exact: true }).first().pressSequentially(slug.slice(0, 12), { delay: 20 });
+  await expect(page).toHaveURL(new RegExp(`/lessons\\?q=${slug.slice(0, 12)}`));
+  await page.getByLabel("Search readings", { exact: true }).first().fill(slug);
+  await expect(page).toHaveURL(new RegExp(`q=${slug}`));
+  await expect(page.getByRole("table").getByRole("link", { name: title })).toBeVisible();
+
   await page.getByRole("navigation", { name: "Dashboard" }).getByRole("link", { name: "Reading Library" }).click();
   await expect(page.getByRole("heading", { name: "Reading Library" })).toBeVisible();
+  await expect(page).toHaveURL(/\/lessons$/); // the plain list, before searching it again
 
   await page.getByLabel("Search readings", { exact: true }).last().fill(slug);
   await expect(page).toHaveURL(new RegExp(`q=${slug}`));
