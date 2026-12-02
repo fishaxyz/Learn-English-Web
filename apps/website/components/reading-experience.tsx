@@ -38,6 +38,8 @@ const WORD_HIGHLIGHT = "dictionary-word";
 /** How long the pointer rests on a word before its card opens, and lingers away before a hover card closes. */
 const HOVER_OPEN_MS = 350;
 const HOVER_CLOSE_MS = 250;
+/** Shadowing (ADR 0024) is built but hidden for now: set to true to show its switch again. */
+const SHADOWING_SHOWN = false;
 type HighlightRegistry = { set(name: string, h: unknown): void; delete(name: string): void };
 const highlightRegistry = (): HighlightRegistry | null =>
   typeof CSS !== "undefined" && "highlights" in CSS
@@ -135,7 +137,8 @@ export function ReadingExperience({
 }) {
   const [prefs, update] = useReadingPrefs();
   // Shadowing (ADR 0024) turns every translation aid off without forgetting the learner's Translation choice.
-  const shadowing = prefs.shadowing;
+  // Hidden for now: a learner who turned it on before reads normally until it comes back.
+  const shadowing = SHADOWING_SHOWN && prefs.shadowing;
   const translateOn = prefs.translate && !shadowing;
   const [shown, setShown] = useState<Set<string>>(() => new Set());
   const top = useRef<HTMLDivElement>(null);
@@ -732,18 +735,20 @@ export function ReadingExperience({
                 }}
               />
             </span>
-            <span className="rounded-full border border-line/70 bg-surface py-1.5 pr-1.5 pl-4 shadow-soft">
-              <Switch
-                label="Shadowing"
-                on={shadowing}
-                onChange={(on) => {
-                  closeChunk();
-                  closeCard();
-                  setShown(new Set());
-                  update({ shadowing: on });
-                }}
-              />
-            </span>
+            {SHADOWING_SHOWN ? (
+              <span className="rounded-full border border-line/70 bg-surface py-1.5 pr-1.5 pl-4 shadow-soft">
+                <Switch
+                  label="Shadowing"
+                  on={shadowing}
+                  onChange={(on) => {
+                    closeChunk();
+                    closeCard();
+                    setShown(new Set());
+                    update({ shadowing: on });
+                  }}
+                />
+              </span>
+            ) : null}
             {analysis.length ? (
               <span className="rounded-full border border-line/70 bg-surface py-1.5 pr-1.5 pl-4 shadow-soft">
                 <Switch label="Analysis Mode" on={prefs.analysis} onChange={(on) => update({ analysis: on })} />

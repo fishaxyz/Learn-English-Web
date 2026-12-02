@@ -1,6 +1,6 @@
 # ADR 0024: Shadowing switch
 
-- Status: accepted
+- Status: accepted, switch hidden for now (`SHADOWING_SHOWN` in `apps/website/components/reading-experience.tsx`)
 - Date: 2026-12-02
 
 ## Context
