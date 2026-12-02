@@ -90,9 +90,9 @@ test("an admin publishes an essay with Publish now", async ({ page }) => {
   await expect.poll(() => lit("read-along-sentence")).toBe("Others go for a run.");
   expect(await lit("read-along")).toBe("");
 
-  // Combined: the sentence and the word in it. The player's button goes through the three styles.
-  await page.getByRole("button", { name: "Sentence highlight" }).click();
-  await expect(page.getByRole("button", { name: "Combined highlight" })).toBeVisible();
+  // Combined: the sentence and the word in it. Only Reading settings changes the style (no button on the player).
+  await expect(page.getByRole("button", { name: /highlight$/ })).toHaveCount(0);
+  await highlightChoice.getByRole("radio", { name: "Combined" }).click();
   await page.mouse.click(second.x, second.y);
   await expect.poll(() => lit("read-along-sentence")).toBe("Others go for a run.");
   await expect.poll(() => lit("read-along")).toMatch(/^\w+[.,]?$/);

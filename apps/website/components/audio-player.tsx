@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReadingLessonQuery } from "@english/graphql";
-import { FOLLOW_LABEL, useReadingPrefs, type FollowAlong } from "../lib/reading-prefs";
+import { useReadingPrefs } from "../lib/reading-prefs";
 import { blockById, blockText, rangeForSpan, sentenceAt } from "../lib/text-spans";
 import { VoiceTags } from "./voice-tags";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type RefObject } from "react";
@@ -18,12 +18,6 @@ export type PlayerHandle = {
 
 type Speed = 1 | 0.75;
 const SPEED_LABEL: Record<Speed, string> = { 0.75: "Slower Speed", 1: "Natural Speed" };
-const FOLLOW_ORDER: FollowAlong[] = ["word", "sentence", "combined"];
-const FOLLOW_BUTTON: Record<FollowAlong, string> = {
-  word: "Word highlight",
-  sentence: "Sentence highlight",
-  combined: "Combined highlight",
-};
 const WORD = "read-along";
 const SENTENCE = "read-along-sentence";
 /** Room kept below the spoken sentence when auto-scroll checks it's in view. */
@@ -65,7 +59,7 @@ export const AudioPlayer = forwardRef<
   const [now, setNow] = useState(0);
   const [speed, setSpeed] = useState<Speed>(1);
   const [repeat, setRepeat] = useState(false);
-  const [prefs, update] = useReadingPrefs();
+  const [prefs] = useReadingPrefs();
   const stopAt = useRef<number | null>(null);
   const lastSentence = useRef<string | null>(null);
   /** "Current sentence" repeat: the stretch of the recording being looped. */
@@ -286,16 +280,6 @@ export const AudioPlayer = forwardRef<
             className={`${button} bg-paper`}
           >
             {SPEED_LABEL[speed]}
-          </button>
-          <button
-            type="button"
-            title={`Highlight while listening: ${FOLLOW_LABEL[follow]}`}
-            onClick={() =>
-              update({ follow: FOLLOW_ORDER[(FOLLOW_ORDER.indexOf(follow) + 1) % FOLLOW_ORDER.length] ?? "word" })
-            }
-            className={`${button} bg-accent-soft text-accent`}
-          >
-            {FOLLOW_BUTTON[follow]}
           </button>
           <button
             type="button"
