@@ -31,6 +31,7 @@ import { linkAt, showLink, type TranslationLinks } from "./translation-links";
 import { LexicalPanel, type LexicalItem } from "./lexical-panel";
 import { DownloadPanel, type LessonDownload } from "./download-panel";
 import { QuickDictionaryCard, type LessonWord, type OpenWord } from "./quick-dictionary";
+import { ChunkCard, type OpenChunk } from "./chunk-card";
 
 const SENTENCE_HIGHLIGHT = "sentence-hover";
 const WORD_HIGHLIGHT = "dictionary-word";
@@ -278,8 +279,146 @@ export function ReadingExperience({
   }
   useEffect(() => () => showLink(null, null), []);
 
+  // Chunk cards (ADR 0023): with the translation off, a word opens its Analysis Mode chunk and what the chunk means.
+  const chunkCardsOn =
+    !prefs.translate &&
+    !dictionaryOn &&
+    (Object.keys(translationLinks[prefs.language] ?? {}).length > 0 ||
+      Object.keys(chunkTranslations[prefs.language] ?? {}).length > 0);
+  const [openChunk, setOpenChunk] = useState<OpenChunk | null>(null);
+  const chunkTimers = useRef<{ open?: number; close?: number }>({});
+  const litChunk = useRef<string | null>(null);
+  const pointerKind = useRef<string>("mouse");
+
+  /** The chunk under the pointer that has a meaning: its linked piece of the sentence translation, or its chunk translation. */
+  function chunkUnder(x: number, y: number): Omit<OpenChunk, "pinned"> | null {
+    const container = text.current;
+    const at = container ? pointInText(container, x, y) : null;
+    const block = container && at ? blockById(container, at.blockId) : null;
+    if (!container || !at || !block) return null;
+    const whole = blockText(block);
+    const sentence = sentenceAt(whole, at.offset);
+    if (!sentence) return null;
+    const key = `${at.blockId}:${sentence.start}`;
+    const inSentence = at.offset - sentence.start;
+    const link = translationLinks[prefs.language]?.[key]?.find(
+      (l) => l.sourceStart <= inSentence && inSentence < l.sourceEnd
+    );
+    const translation = translations[prefs.language]?.[key];
+    const chunk = chunkTranslations[prefs.language]?.[key]?.find((c) => c.start <= inSentence && inSentence < c.end);
+    const piece =
+      link && translation
+        ? {
+            sourceStart: link.sourceStart,
+            sourceEnd: link.sourceEnd,
+            role: link.role ?? null,
+            meaning: [...translation].slice(link.targetStart, link.targetEnd).join(""),
+          }
+        : chunk
+          ? { sourceStart: chunk.start, sourceEnd: chunk.end, role: chunk.role, meaning: chunk.text }
+          : null;
+    if (!piece || !piece.meaning.trim()) return null;
+    const range = rangeForSpan(
+      container,
+      at.blockId,
+      sentence.start + piece.sourceStart,
+      sentence.start + piece.sourceEnd
+    );
+    // The caret lands on the nearest letter: make sure the pointer is really over the chunk.
+    const rect = range
+      ? [...range.getClientRects()].find(
+          (r) => x >= r.left - 1 && x <= r.right + 1 && y >= r.top - 1 && y <= r.bottom + 1
+        )
+      : null;
+    if (!rect) return null;
+    return {
+      blockId: at.blockId,
+      start: sentence.start,
+      ...piece,
+      english: [...whole]
+        .slice(sentence.start + piece.sourceStart, sentence.start + piece.sourceEnd)
+        .join("")
+        .replace(/\s+/g, " ")
+        .trim(),
+      rect,
+      sentence: { start: sentence.start, end: sentence.end },
+    };
+  }
+  const chunkId = (c: Pick<OpenChunk, "blockId" | "start" | "sourceStart">) =>
+    `${c.blockId}:${c.start}:${c.sourceStart}`;
+
+  /** Lights up a chunk in its part's colour (or clears it). */
+  function lightChunk(c: Omit<OpenChunk, "pinned"> | null) {
+    const key = c ? chunkId(c) : null;
+    if (key === litChunk.current) return;
+    litChunk.current = key;
+    showLink(
+      text.current,
+      c
+        ? {
+            blockId: c.blockId,
+            start: c.start,
+            link: { sourceStart: c.sourceStart, sourceEnd: c.sourceEnd, targetStart: 0, targetEnd: 0, role: c.role },
+          }
+        : null
+    );
+  }
+  const closeChunk = useCallback(() => {
+    window.clearTimeout(chunkTimers.current.open);
+    window.clearTimeout(chunkTimers.current.close);
+    setOpenChunk(null);
+  }, []);
+  const closeChunkSoon = () => {
+    window.clearTimeout(chunkTimers.current.close);
+    chunkTimers.current.close = window.setTimeout(
+      () => setOpenChunk((now) => (now && !now.pinned ? null : now)),
+      HOVER_CLOSE_MS
+    );
+  };
+  // The open card's chunk stays lit; closing it (or turning the translation on) clears it.
+  useEffect(() => {
+    lightChunk(chunkCardsOn ? openChunk : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chunkCardsOn, openChunk]);
+  useEffect(
+    () => () => {
+      window.clearTimeout(chunkTimers.current.open);
+      window.clearTimeout(chunkTimers.current.close);
+    },
+    []
+  );
+
+  /** Plays the open chunk's sentence (from its card). */
+  function playChunkSentence() {
+    if (!openChunk) return;
+    const played = player.current?.playSpan(openChunk.blockId, openChunk.sentence.start, openChunk.sentence.end);
+    setNotice(played ? null : "This voice can’t play single sentences. Choose another voice above.");
+  }
+
+  /** Hovering with the translation off: the chunk lights up at once, and its card opens when the mouse rests. */
+  function hoverChunk(x: number, y: number) {
+    const found = chunkUnder(x, y);
+    if (!found) {
+      window.clearTimeout(chunkTimers.current.open);
+      lightChunk(openChunk);
+      if (openChunk && !openChunk.pinned) closeChunkSoon();
+      return false;
+    }
+    lightChunk(found);
+    showHover(null);
+    window.clearTimeout(chunkTimers.current.close);
+    if (openChunk && chunkId(openChunk) === chunkId(found)) return true;
+    window.clearTimeout(chunkTimers.current.open);
+    chunkTimers.current.open = window.setTimeout(
+      () => setOpenChunk((now) => (now?.pinned ? now : { ...found, pinned: false })),
+      HOVER_OPEN_MS
+    );
+    return true;
+  }
+
   function onTextPointerMove(e: React.PointerEvent<HTMLDivElement>) {
     if (e.pointerType !== "mouse") return;
+    if (chunkCardsOn && hoverChunk(e.clientX, e.clientY)) return;
     lightLink(e.clientX, e.clientY, e.target);
     const found = dictionaryOn ? wordUnder(e.clientX, e.clientY) : null;
     if (found) {
@@ -314,6 +453,14 @@ export function ReadingExperience({
     if (word) {
       clearTimers();
       setOpenWord({ word: word.word, surface: word.surface, rect: word.rect, pinned: true, sentence: word.sentence });
+      return;
+    }
+    // On a phone (no hover), a tap on a chunk opens its card; the card's ▶ plays the sentence.
+    const chunk = chunkCardsOn && pointerKind.current !== "mouse" ? chunkUnder(e.clientX, e.clientY) : null;
+    if (chunk) {
+      window.clearTimeout(chunkTimers.current.open);
+      window.clearTimeout(chunkTimers.current.close);
+      setOpenChunk({ ...chunk, pinned: true });
       return;
     }
     const tapped = sentenceUnder(e.clientX, e.clientY);
@@ -555,6 +702,7 @@ export function ReadingExperience({
           <p className="text-sm text-muted">
             {[
               dictionaryOn ? "Tap a word for its meaning." : "",
+              chunkCardsOn ? "Point at (or tap) a phrase for its meaning." : "",
               canHearSentences ? `Tap ${dictionaryOn ? "anywhere else in" : "any"} sentence to hear it.` : "",
             ]
               .filter(Boolean)
@@ -562,7 +710,14 @@ export function ReadingExperience({
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-full border border-line/70 bg-surface py-1.5 pr-1.5 pl-4 shadow-soft">
-              <Switch label="Translation" on={prefs.translate} onChange={(translate) => update({ translate })} />
+              <Switch
+                label="Translation"
+                on={prefs.translate}
+                onChange={(translate) => {
+                  closeChunk();
+                  update({ translate });
+                }}
+              />
             </span>
             {analysis.length ? (
               <span className="rounded-full border border-line/70 bg-surface py-1.5 pr-1.5 pl-4 shadow-soft">
@@ -608,18 +763,38 @@ export function ReadingExperience({
           ref={text}
           onClick={onTextClick}
           onPointerMove={onTextPointerMove}
+          onPointerDown={(e) => {
+            pointerKind.current = e.pointerType;
+          }}
           onPointerLeave={() => {
             showHover(null);
             linkKey.current = null;
+            litChunk.current = null;
             showLink(null, null);
+            window.clearTimeout(chunkTimers.current.open);
+            if (openChunk && !openChunk.pinned) closeChunkSoon();
+            else if (openChunk) lightChunk(openChunk);
             markWord(null, null);
             window.clearTimeout(timers.current.open);
             if (openWord && !openWord.pinned) closeHoverSoon();
           }}
-          className={`lesson-text font-reading text-[1.1875rem] leading-[1.75] text-ink ${canHearSentences || dictionaryOn ? "cursor-pointer" : ""}`}
+          className={`lesson-text font-reading text-[1.1875rem] leading-[1.75] text-ink ${canHearSentences || dictionaryOn || chunkCardsOn ? "cursor-pointer" : ""}`}
         >
           <RichTextRenderer doc={body} speakers={speakers} extras={extras} />
         </div>
+        {openChunk && chunkCardsOn ? (
+          <ChunkCard
+            key={chunkId(openChunk)}
+            open={openChunk}
+            language={prefs.language}
+            onClose={closeChunk}
+            onPlaySentence={canHearSentences ? playChunkSentence : undefined}
+            onPointerEnter={() => window.clearTimeout(chunkTimers.current.close)}
+            onPointerLeave={() => {
+              if (!openChunk.pinned) closeChunkSoon();
+            }}
+          />
+        ) : null}
         {openWord && dictionaryOn ? (
           <QuickDictionaryCard
             key={`${openWord.word.blockId}:${openWord.word.start}`}

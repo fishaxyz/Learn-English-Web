@@ -172,4 +172,24 @@ test("an editor approves a lesson's analysis, and learners see it in Analysis Mo
   await expect.poll(lit).toEqual([]);
   await hoverText(page, "[VI] She reads books", "books");
   await expect.poll(lit).toEqual(["translation-link-o:books", "translation-link-o:books"]); // Object: green
+
+  // Chunk cards (ADR 0023): with the translation off, resting on a word opens its chunk's card: the chunk, its part,
+  // and its piece of the sentence translation; the chunk lights up in its part's colour.
+  await page.mouse.move(5, 5);
+  await page.getByRole("switch", { name: "Translation" }).click();
+  await expect(article.getByText("Point at (or tap) a phrase for its meaning.")).toBeVisible();
+  await hoverText(page, "commute", "commute");
+  const card = page.getByRole("dialog", { name: "Her commute: meaning" });
+  await expect(card).toBeVisible();
+  await expect(card.getByText("S · Subject")).toBeVisible();
+  await expect(card.getByText("In Vietnamese")).toBeVisible();
+  await expect(card.getByRole("button", { name: "▶ Play sentence" })).toBeVisible();
+  await expect.poll(lit).toEqual(["translation-link-s:Her commute"]);
+  await hoverText(page, "books", "books");
+  await expect(page.getByRole("dialog", { name: "books: meaning" })).toBeVisible();
+  await expect(card).toBeHidden();
+  await expect.poll(lit).toEqual(["translation-link-o:books"]);
+  await page.mouse.move(5, 5);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(lit).toEqual([]);
 });
