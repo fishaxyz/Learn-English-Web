@@ -452,7 +452,7 @@ export function Diagram({ graph, onSelect }: { graph: Graph; onSelect: (d: Detai
   return (
     <div
       ref={box}
-      className={`relative overflow-hidden rounded-3xl border border-line/70 bg-surface shadow-soft ${full ? "h-dvh" : "h-[68vh] min-h-[480px]"}`}
+      className={`relative overflow-hidden rounded-3xl border border-line/70 bg-surface shadow-soft ${full ? "h-dvh" : "h-[calc(100dvh-7rem)] min-h-[560px]"}`}
     >
       <button
         type="button"

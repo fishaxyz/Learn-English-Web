@@ -87,7 +87,7 @@ function DetailsPanel({ details, onClose }: { details: Details; onClose: () => v
   return (
     <aside
       aria-label="Details"
-      className="flex max-h-[68vh] w-full flex-col gap-3 overflow-y-auto rounded-3xl border border-line/70 bg-surface p-5 shadow-soft xl:w-96"
+      className="flex max-h-[calc(100dvh-7rem)] w-full flex-col gap-3 overflow-y-auto rounded-3xl border border-line/70 bg-surface p-5 shadow-soft xl:w-96"
     >
       <div className="flex items-start gap-2">
         <div className="flex-1">
