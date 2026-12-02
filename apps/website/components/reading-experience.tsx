@@ -705,8 +705,8 @@ export function ReadingExperience({
       >
         <TranslationNote available={hasTranslations} preview={previewTranslations} chunks={hasChunks} />
 
-        {/* The article's own controls: how to use it, and its Translation and Analysis Mode switches. */}
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 font-sans">
+        {/* The article's own controls: how to use it, then its Translation and Analysis Mode switches on a line of their own. */}
+        <div className="flex flex-col items-start gap-3 font-sans">
           <p className="text-sm text-muted">
             {(shadowing
               ? [
