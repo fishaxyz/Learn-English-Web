@@ -240,6 +240,7 @@ mutation CheckWriting($text: String!, $question: String) {
       text
       note
     }
+    comment
   }
 }
 

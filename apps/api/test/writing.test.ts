@@ -26,6 +26,7 @@ const FREE: WritingCheckResult = {
   ],
   natural: { text: "He's going home.", note: "n" },
   academic: { text: "He returns home.", note: "a" },
+  comment: "Good try! Watch your verbs.",
 };
 const ANSWER: WritingCheckResult = {
   ...FREE,
@@ -36,7 +37,7 @@ const ANSWER: WritingCheckResult = {
 const CHECK = `mutation($text: String!, $question: String) { checkWriting(text: $text, question: $question) {
   question relevance { verdict feedback }
   original corrected isCorrect issues { start end original suggestion category label explanation }
-  natural { text note } academic { text note } } }`;
+  natural { text note } academic { text note } comment } }`;
 const ASK = `mutation($level: CefrLevel!) { newWritingQuestion(level: $level) }`;
 
 type Reply = { data?: Record<string, unknown> | null; errors?: { message: string; extensions?: { code?: string } }[] };

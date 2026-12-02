@@ -105,6 +105,7 @@ def test_a_correct_sentence_has_no_issues_and_still_gets_both_versions() -> None
     assert result["isCorrect"] is True
     assert result["natural"] == {"text": "Natural one.", "note": "n"}
     assert result["academic"] == {"text": "Academic one.", "note": "a"}
+    assert result["comment"] == ""
 
 
 def test_positions_count_characters_not_bytes() -> None:
@@ -124,6 +125,7 @@ def test_empty_and_too_long_sentences_are_refused() -> None:
 def test_the_fake_corrector_knows_its_mistakes() -> None:
     result = check_writing("Yesterday I go to the shop and buyed a apple.", FakeCorrector())
     assert result["corrected"] == "Yesterday I went to the shop and bought an apple."
+    assert result["comment"] == "Good try! Check your verbs."
     assert next(i["explanation"] for i in result["issues"]) == "Use the past tense for finished actions."  # type: ignore[index]
     assert str(result["academic"]).endswith("as noted.', 'note': 'Academic writing is formal and precise.'}")
 

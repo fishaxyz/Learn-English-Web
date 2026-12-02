@@ -1934,6 +1934,8 @@ export type WritingCheck = {
   __typename?: 'WritingCheck';
   /** The same idea in formal, academic English. */
   academic: WritingRewrite;
+  /** The teacher's few words at the end: one thing done well, one to work on (may be empty). */
+  comment: Scalars['String']['output'];
   /** The text with only its mistakes fixed. */
   corrected: Scalars['String']['output'];
   isCorrect: Scalars['Boolean']['output'];
@@ -3295,6 +3297,7 @@ export type WordTimingResolvers<ContextType = GraphQLContext, ParentType extends
 
 export type WritingCheckResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['WritingCheck'] = ResolversParentTypes['WritingCheck']> = {
   academic?: Resolver<ResolversTypes['WritingRewrite'], ParentType, ContextType>;
+  comment?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   corrected?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   isCorrect?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   issues?: Resolver<Array<ResolversTypes['WritingIssue']>, ParentType, ContextType>;

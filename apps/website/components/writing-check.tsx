@@ -1,7 +1,7 @@
 "use client";
 
 import type { CefrLevel } from "@english/graphql";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { checkWriting, newQuestion, type WritingCheck as Check } from "../app/writing/actions";
 
 /**
@@ -314,11 +314,10 @@ function Result({
   onSelect: (i: number | null) => void;
 }) {
   const { issues, relevance } = result;
-  const cards = useRef<(HTMLLIElement | null)[]>([]);
-  const pick = (i: number) => {
-    onSelect(i);
-    cards.current[i]?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  };
+  // The mark or note under the pointer lights up its partner; a click keeps it lit (phones have no hover).
+  const [hovered, setHovered] = useState<number | null>(null);
+  const active = hovered ?? selected;
+  const toggle = (i: number) => onSelect(selected === i ? null : i);
   const counts = issues.reduce<Partial<Record<Category, number>>>(
     (acc, i) => ({ ...acc, [i.category]: (acc[i.category] ?? 0) + 1 }),
     {}
@@ -355,7 +354,25 @@ function Result({
               </span>
             ))}
         </div>
-        <Marked text={result.original} issues={issues} selected={selected} onPick={pick} />
+
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_17rem]">
+          <Paper result={result} active={active} onHover={setHovered} onPick={toggle} />
+          {issues.length ? (
+            <ol aria-label="Mistakes" className="flex flex-col gap-2">
+              {issues.map((issue, i) => (
+                <MarginNote
+                  key={`${issue.start}-${issue.end}-${i}`}
+                  n={i + 1}
+                  issue={issue}
+                  active={active === i}
+                  onHover={(on) => setHovered(on ? i : null)}
+                  onPick={() => toggle(i)}
+                />
+              ))}
+            </ol>
+          ) : null}
+        </div>
+
         {!result.isCorrect ? (
           <p className="text-sm">
             <span className="font-bold text-good">Corrected: </span>
@@ -363,35 +380,6 @@ function Result({
           </p>
         ) : null}
       </div>
-
-      {issues.length ? (
-        <ol aria-label="Mistakes" className="grid gap-3 md:grid-cols-2">
-          {issues.map((issue, i) => (
-            <li
-              key={`${issue.start}-${issue.end}-${i}`}
-              ref={(el) => {
-                cards.current[i] = el;
-              }}
-            >
-              <button
-                type="button"
-                aria-pressed={selected === i}
-                onClick={() => onSelect(selected === i ? null : i)}
-                className={`flex h-full w-full flex-col gap-2 rounded-2xl border bg-surface p-4 text-left transition hover:border-accent ${selected === i ? "border-accent ring-2 ring-accent/30" : "border-line"}`}
-              >
-                <span className="flex items-center gap-2">
-                  <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${CATEGORY[issue.category].chip}`}>
-                    {CATEGORY[issue.category].name}
-                  </span>
-                  <span className="text-sm font-semibold text-muted">{issue.label}</span>
-                </span>
-                <Change issue={issue} />
-                <span className="text-sm leading-relaxed">{issue.explanation}</span>
-              </button>
-            </li>
-          ))}
-        </ol>
-      ) : null}
 
       <div className="grid gap-4 md:grid-cols-2">
         <Version icon="🗣️" title="Natural" hint="Everyday English" rewrite={result.natural} />
@@ -401,103 +389,234 @@ function Result({
   );
 }
 
+// The paper: ruled lines every LINE, a red margin rule, the learner's words in blue ink.
+const LINE = "3.6rem";
+const PAPER_STYLE = {
+  backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent calc(${LINE} - 1px), color-mix(in oklab, var(--color-tag-blue) 22%, transparent) calc(${LINE} - 1px), color-mix(in oklab, var(--color-tag-blue) 22%, transparent) ${LINE})`,
+  // Room above the first line for the fixes; the rules then fall just under each line's words.
+  paddingTop: "1.75rem",
+  backgroundPositionY: "0.5rem",
+  lineHeight: LINE,
+} as const;
+const INK = "font-[family-name:var(--font-patrick)] text-[var(--color-tag-blue)]";
+const PEN = "font-[family-name:var(--font-caveat)] text-bad";
+
 /**
- * The learner's text marked as a teacher would with a red pen: wrong words struck through with the fix written
- * above, a ‸ where a word is missing (the word above it), a struck word to take out, and a wavy line with "?" for
- * a word to check. Hovering over a mark (or focusing or tapping it) shows its explanation.
+ * The learner's text on ruled paper, marked as a teacher would with a red pen: hand-drawn strikes with the fix
+ * written above, a caret where a word is missing, a circle and "?" round a word to check, and a numbered note per
+ * mark. The teacher's comment is signed off at the bottom.
  */
-function Marked({
-  text,
-  issues,
-  selected,
+function Paper({
+  result,
+  active,
+  onHover,
   onPick,
 }: {
-  text: string;
-  issues: Issue[];
-  selected: number | null;
+  result: Check;
+  active: number | null;
+  onHover: (i: number | null) => void;
   onPick: (i: number) => void;
 }) {
-  const chars = Array.from(text); // code points, as the API counts
+  const chars = Array.from(result.original); // code points, as the API counts
   const parts: React.ReactNode[] = [];
   let at = 0;
-  issues.forEach((issue, i) => {
+  let raised = false;
+  result.issues.forEach((issue, i) => {
     if (issue.start < at) return; // overlapping marks: the first one wins
+    // A fix right after another one is written a little higher, so the two don't run into each other.
+    raised = i > 0 && issue.start - at <= 2 && !raised;
     if (issue.start > at) parts.push(chars.slice(at, issue.start).join(""));
-    const words = chars.slice(issue.start, issue.end).join("");
-    parts.push(<PenMark key={i} id={i} issue={issue} words={words} open={selected === i} onPick={() => onPick(i)} />);
+    parts.push(
+      <PenMark
+        key={i}
+        n={i + 1}
+        raised={raised}
+        issue={issue}
+        words={chars.slice(issue.start, issue.end).join("")}
+        active={active === i}
+        onHover={(on) => onHover(on ? i : null)}
+        onPick={() => onPick(i)}
+      />
+    );
     at = issue.end;
   });
   if (at < chars.length) parts.push(chars.slice(at).join(""));
-  return <p className="font-serif text-xl leading-[3]">{parts}</p>;
+  const comment =
+    result.comment || (result.isCorrect ? "Well done! ✓" : "Good try! Look at the red marks and try again.");
+  return (
+    <div className="relative self-start overflow-hidden rounded-2xl border border-line bg-paper shadow-inner">
+      <div
+        aria-hidden="true"
+        className="absolute inset-y-0 left-8 w-0.5 bg-[color-mix(in_oklab,var(--color-bad)_45%,transparent)]"
+      />
+      <div style={PAPER_STYLE} className="pr-5 pb-3 pl-12">
+        <p className={`text-2xl/[3.6rem] ${INK}`}>{parts}</p>
+        <p data-testid="teacher-comment" className={`-rotate-1 text-[1.75rem]/[3.6rem] ${PEN}`}>
+          {comment}
+          {result.isCorrect ? (
+            <span className="ml-3 inline-block rotate-[-8deg] rounded-full border-[3px] border-current px-3 text-xl leading-9 font-bold">
+              Excellent!
+            </span>
+          ) : null}
+        </p>
+      </div>
+    </div>
+  );
 }
 
-const PEN = "font-[family-name:var(--font-patrick)] text-bad";
+// A few slightly different hand-drawn strokes, so the marks don't all look stamped.
+const STRIKES = [
+  "M1 6 C 20 3.5, 45 8, 70 5 S 96 4.5, 99 5.5",
+  "M1 5 C 25 7, 40 3, 62 5.5 S 90 7, 99 4",
+  "M1 6.5 C 18 5, 38 4, 58 6 S 85 3.5, 99 5",
+];
+const CIRCLE = "M10 25 C 3 10, 35 2, 62 3 S 99 11, 95 24 S 62 39, 32 36 S 1 29, 9 14";
 
 function PenMark({
-  id,
+  n,
+  raised,
   issue,
   words,
-  open,
+  active,
+  onHover,
   onPick,
 }: {
-  id: number;
+  n: number;
+  raised: boolean;
   issue: Issue;
   words: string;
-  open: boolean;
+  active: boolean;
+  onHover: (on: boolean) => void;
   onPick: () => void;
 }) {
   const style = CATEGORY[issue.category];
-  const tip = `pen-tip-${id}`;
   const missing = !words;
   const unsure = Boolean(words) && !issue.suggestion && issue.category === "SPELLING";
   const takeOut = Boolean(words) && !issue.suggestion && !unsure;
-  const above = missing || !takeOut ? issue.suggestion || (unsure ? "?" : "") : "";
+  const fix = unsure ? "?" : takeOut ? "" : issue.suggestion;
   return (
-    <span className="group relative inline-block indent-0">
+    <span className="relative inline-block indent-0 leading-none">
       <button
         type="button"
         onClick={onPick}
-        aria-label={`${style.name}: ${issue.label}${words ? ` (“${words}”)` : ""}`}
-        aria-describedby={tip}
-        className={`rounded-md px-0.5 transition hover:bg-bad-soft focus-visible:bg-bad-soft focus-visible:outline-none ${open ? "bg-bad-soft" : ""}`}
+        onMouseEnter={() => onHover(true)}
+        onMouseLeave={() => onHover(false)}
+        onFocus={() => onHover(true)}
+        onBlur={() => onHover(false)}
+        aria-label={`${n}. ${style.name}: ${issue.label}${words ? ` (“${words}”)` : ""}`}
+        aria-describedby={`note-${n}`}
+        className={`relative rounded-md px-0.5 transition focus-visible:outline-none ${active ? "bg-bad-soft" : "hover:bg-bad-soft"}`}
       >
-        <ruby className="[ruby-position:over]">
-          {missing ? (
-            <span className={`${PEN} text-2xl font-bold`}>‸</span>
-          ) : (
-            <span
-              className={
-                unsure
-                  ? "underline decoration-bad decoration-wavy decoration-2 underline-offset-4"
-                  : "line-through decoration-bad decoration-2"
-              }
-            >
-              {words}
-            </span>
-          )}
-          {above ? <rt className={`${PEN} pb-1 text-[1.35rem] leading-none tracking-wide`}>{above}</rt> : null}
-        </ruby>
+        {missing ? (
+          <svg aria-hidden="true" viewBox="0 0 14 16" className="inline-block h-5 w-3.5 align-baseline text-bad">
+            <path
+              d="M1 15 L7 2 L13 15"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        ) : (
+          <span>{words}</span>
+        )}
+        {words && !unsure ? (
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 100 10"
+            preserveAspectRatio="none"
+            className="pointer-events-none absolute -inset-x-1 top-1/2 h-3 w-[calc(100%+0.5rem)] -translate-y-1/2 overflow-visible text-bad"
+          >
+            <path
+              d={STRIKES[n % STRIKES.length]}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              vectorEffect="non-scaling-stroke"
+            />
+          </svg>
+        ) : null}
+        {unsure ? (
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 100 40"
+            preserveAspectRatio="none"
+            className="pointer-events-none absolute -inset-x-2 -inset-y-2 h-[calc(100%+1rem)] w-[calc(100%+1rem)] overflow-visible text-bad"
+          >
+            <path d={CIRCLE} fill="none" stroke="currentColor" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+          </svg>
+        ) : null}
       </button>
-      <span
-        role="tooltip"
-        id={tip}
-        className={`pointer-events-none absolute left-1/2 top-full z-20 mt-1 flex w-max max-w-[min(18rem,80vw)] -translate-x-1/2 flex-col gap-1.5 rounded-2xl border border-line bg-surface p-3 text-left font-sans text-sm leading-snug shadow-lift transition group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100 ${open ? "visible opacity-100" : "invisible opacity-0"}`}
-      >
-        <span className="flex flex-wrap items-center gap-2">
-          <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${style.chip}`}>{style.name}</span>
-          <span className="font-semibold text-muted">{issue.label}</span>
+      {fix ? (
+        <span
+          data-fix=""
+          className={`pointer-events-none absolute left-1/2 -translate-x-1/2 -rotate-3 whitespace-nowrap text-[1.6rem] leading-none ${raised ? "bottom-[calc(100%+1.2rem)]" : "bottom-[calc(100%+0.1rem)]"} ${PEN}`}
+        >
+          {fix}
         </span>
-        <span className="text-ink">{issue.explanation}</span>
-      </span>
+      ) : null}
+      <sup
+        aria-hidden="true"
+        className={`ml-0.5 inline-grid size-[1.1rem] -translate-y-2 place-items-center rounded-full border-[1.5px] border-current text-[0.8rem] leading-none ${PEN}`}
+      >
+        {n}
+      </sup>
     </span>
+  );
+}
+
+/** The teacher's note in the margin for mark n: what kind of mistake, the fix, and why. */
+function MarginNote({
+  n,
+  issue,
+  active,
+  onHover,
+  onPick,
+}: {
+  n: number;
+  issue: Issue;
+  active: boolean;
+  onHover: (on: boolean) => void;
+  onPick: () => void;
+}) {
+  const style = CATEGORY[issue.category];
+  return (
+    <li id={`note-${n}`} aria-current={active ? "true" : undefined}>
+      <button
+        type="button"
+        onClick={onPick}
+        onMouseEnter={() => onHover(true)}
+        onMouseLeave={() => onHover(false)}
+        className={`flex w-full gap-3 rounded-2xl border p-3 text-left transition ${active ? "border-bad/50 bg-bad-soft" : "border-transparent hover:border-line"}`}
+      >
+        <span
+          aria-hidden="true"
+          className={`mt-0.5 grid size-7 shrink-0 place-items-center rounded-full border-2 border-current text-lg leading-none ${PEN}`}
+        >
+          {n}
+        </span>
+        <span className="flex min-w-0 flex-col gap-1">
+          <span className="flex flex-wrap items-center gap-1.5">
+            <span className={`rounded-full px-2 py-0.5 text-[0.7rem] font-bold ${style.chip}`}>{style.name}</span>
+            <span className="text-xs font-semibold text-muted">{issue.label}</span>
+          </span>
+          <Change issue={issue} />
+          <span className={`text-xl leading-snug ${PEN}`}>{issue.explanation}</span>
+        </span>
+      </button>
+    </li>
   );
 }
 
 function Change({ issue }: { issue: Issue }) {
   if (!issue.suggestion && !issue.original) return null;
   return (
-    <span className="flex flex-wrap items-center gap-2 font-serif text-lg">
-      {issue.original ? <span className="text-bad line-through decoration-2">{issue.original}</span> : null}
+    <span className="flex flex-wrap items-center gap-1.5 font-serif text-base">
+      {issue.original ? (
+        <span className="text-muted line-through decoration-bad decoration-2">{issue.original}</span>
+      ) : null}
       {issue.original && issue.suggestion ? <span aria-label="becomes">→</span> : null}
       {issue.suggestion ? (
         <span className="font-semibold text-good">{issue.suggestion}</span>

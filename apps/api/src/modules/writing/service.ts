@@ -33,6 +33,7 @@ const result = z.object({
   issues: z.array(issue).max(100),
   natural: rewrite,
   academic: rewrite,
+  comment: z.string().max(300).default(""),
 });
 const asked = z.object({ question: z.string().min(1).max(MAX_QUESTION_CHARS) });
 

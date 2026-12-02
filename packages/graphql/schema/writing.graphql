@@ -60,6 +60,8 @@ type WritingCheck {
   natural: WritingRewrite!
   "The same idea in formal, academic English."
   academic: WritingRewrite!
+  "The teacher's few words at the end: one thing done well, one to work on (may be empty)."
+  comment: String!
 }
 
 extend type Mutation {

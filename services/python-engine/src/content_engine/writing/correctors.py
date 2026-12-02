@@ -41,6 +41,8 @@ class Correction:
     natural: Rewrite = field(default_factory=lambda: Rewrite("", ""))
     academic: Rewrite = field(default_factory=lambda: Rewrite("", ""))
     relevance: Relevance | None = None
+    # The teacher's few words at the end, like the note under marked homework.
+    comment: str = ""
 
 
 class CorrectorError(Exception):
@@ -81,6 +83,7 @@ def schema(with_question: bool) -> dict[str, Any]:
         "natural_note": {"type": "string"},
         "academic": {"type": "string"},
         "academic_note": {"type": "string"},
+        "comment": {"type": "string"},
     }
     if with_question:
         props |= {"answers": {"enum": ["YES", "PARTLY", "NO"]}, "answer_feedback": {"type": "string"}}
@@ -101,13 +104,15 @@ natural (one sentence).
 structures (e.g. "help me find" -> "enable me to obtain", "a lot of" -> "a considerable number of"), no \
 contractions or slang. Never copy "corrected": change at least the everyday words ("very", "good", "get", \
 "help", "a lot") into academic ones. "academic_note": what makes it academic (one sentence).
+5. "comment": what a kind teacher writes at the bottom of marked homework: at most 15 words, one thing done \
+well and one thing to work on (e.g. "Good ideas! Watch your past tenses."), or praise if there are no mistakes.
 Names, numbers and quoted words stay as they are.{question_task}
 
 {question_line}Learner's writing:
 {text}"""
 
 QUESTION_TASK = """
-5. "answers": does the writing answer the question? YES (fully and on topic), PARTLY (on topic but misses part of \
+6. "answers": does the writing answer the question? YES (fully and on topic), PARTLY (on topic but misses part of \
 what was asked, e.g. says what but not why), or NO (off topic). "answer_feedback": one or two sentences to the \
 learner: what they did well and what to add or change to answer the question better. Judge the ideas, not the \
 grammar. In 3 and 4, the versions answer the question too, keeping the learner's ideas."""
@@ -214,6 +219,7 @@ def _from_answer(data: dict[str, Any], text: str, with_question: bool) -> Correc
         natural=Rewrite(_text(data.get("natural")), _text(data.get("natural_note"), 300)),
         academic=Rewrite(_text(data.get("academic")), _text(data.get("academic_note"), 300)),
         relevance=relevance,
+        comment=_text(data.get("comment"), 200),
     )
 
 
@@ -268,6 +274,7 @@ class FakeCorrector:
             natural=Rewrite(f"{base}, you know.", "Everyday speech adds small friendly phrases."),
             academic=Rewrite(f"{base}, as noted.", "Academic writing is formal and precise."),
             relevance=relevance,
+            comment="Good try! Check your verbs." if notes else "Excellent work!",
         )
 
     def question(self, level: str) -> str:

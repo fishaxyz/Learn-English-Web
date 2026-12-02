@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Literata, Nunito, Patrick_Hand } from "next/font/google";
+import { Caveat, Literata, Nunito, Patrick_Hand } from "next/font/google";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ThemePicker, THEME_SCRIPT } from "@english/ui";
@@ -15,6 +15,8 @@ const patrick = Patrick_Hand({
   variable: "--font-patrick",
   display: "swap",
 });
+// A teacher's red pen on the Writing check (SIL Open Font License).
+const caveat = Caveat({ subsets: ["latin"], variable: "--font-caveat", display: "swap" });
 const literata = Literata({ subsets: ["latin"], variable: "--font-literata", display: "swap" });
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -30,7 +32,11 @@ export async function generateMetadata(): Promise<Metadata> {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     // The saved theme is set on <html> before React runs, so the server's markup differs there on purpose.
-    <html lang="en" className={`${nunito.variable} ${patrick.variable} ${literata.variable}`} suppressHydrationWarning>
+    <html
+      lang="en"
+      className={`${nunito.variable} ${patrick.variable} ${caveat.variable} ${literata.variable}`}
+      suppressHydrationWarning
+    >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>

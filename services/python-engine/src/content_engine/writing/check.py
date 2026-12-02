@@ -141,6 +141,7 @@ def check_writing(text: str, corrector: Corrector, question: str | None = None) 
         "issues": [i.as_result() for i in issues],
         "natural": {"text": clean(correction.natural.text) or corrected, "note": correction.natural.note},
         "academic": {"text": clean(correction.academic.text) or corrected, "note": correction.academic.note},
+        "comment": correction.comment,
     }
 
 

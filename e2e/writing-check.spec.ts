@@ -73,21 +73,25 @@ test("a learner checks one sentence in free writing, and the mode is kept in the
   await expect(result.getByText("Grammar · 3")).toBeVisible();
   await expect(result.getByText("Yesterday I went to the shop and bought an apple.", { exact: true })).toBeVisible();
 
-  // Each mistake is marked on the learner's own words and explained; a mark picks its card.
+  // Marked on paper like a teacher's red pen: each mistake is numbered, its fix written above it, and explained
+  // in a numbered note in the margin; the teacher signs off with a comment.
   const mistakes = panel.getByRole("list", { name: "Mistakes" });
   await expect(mistakes.getByRole("listitem")).toHaveCount(3);
   await expect(mistakes.getByText("Verb tense")).toBeVisible();
   await expect(mistakes.getByText("'Buy' is irregular: its past tense is 'bought'.")).toBeVisible();
-  // Marked like a teacher's pen: the fix written above the struck word; hovering shows why.
-  const mark = result.getByRole("button", { name: "Grammar: Verb tense (“go”)" });
-  await expect(mark.locator("rt")).toHaveText("went");
-  await expect(result.getByRole("tooltip").filter({ hasText: "Use the past tense" })).toBeHidden();
+  const mark = result.getByRole("button", { name: "1. Grammar: Verb tense (“go”)" });
+  await expect(mark.locator("xpath=..").locator("[data-fix]")).toHaveText("went");
+  await expect(result.getByTestId("teacher-comment")).toHaveText("Good try! Check your verbs.");
+  // Pointing at a mark lights up its note (and the other way round); a click keeps it lit.
+  const lit = mistakes.locator('[aria-current="true"]');
+  await expect(lit).toHaveCount(0);
   await mark.hover();
-  await expect(
-    result.getByRole("tooltip").filter({ hasText: "Use the past tense for finished actions." })
-  ).toBeVisible();
-  await result.getByRole("button", { name: "Grammar: Article or determiner (“a”)" }).click();
-  await expect(mistakes.getByRole("button", { pressed: true })).toContainText("Use 'an' before a vowel sound.");
+  await expect(lit).toContainText("Use the past tense for finished actions.");
+  await mistakes.getByRole("button", { name: /'Buy' is irregular/ }).hover();
+  await expect(lit).toContainText("'Buy' is irregular");
+  await result.getByRole("button", { name: "3. Grammar: Article or determiner (“a”)" }).click();
+  await page.mouse.move(0, 0);
+  await expect(lit).toContainText("Use 'an' before a vowel sound.");
   await expect(panel.getByRole("article", { name: "Natural version" })).toContainText(
     "Yesterday I went to the shop and bought an apple, you know."
   );
@@ -102,6 +106,7 @@ test("a learner checks one sentence in free writing, and the mode is kept in the
   await box.fill("She is a teacher.");
   await panel.getByRole("button", { name: "Check", exact: true }).click();
   await expect(result.getByRole("heading", { name: "✅ No mistakes found" })).toBeVisible({ timeout: 30_000 });
+  await expect(result.getByTestId("teacher-comment")).toContainText("Excellent work!");
 
   // One sentence at a time: more than 40 words can't be checked.
   await box.fill(Array(41).fill("word").join(" "));
