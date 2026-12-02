@@ -18,6 +18,15 @@ test("a learner answers a question and sees whether it answers it, with mistakes
   const question = page.getByTestId("writing-question");
   await expect(question).toHaveText("What do you usually eat for breakfast?");
 
+  // No ideas? Hints are folded away until the learner opens them.
+  const hints = page.getByRole("group").filter({ hasText: "Need ideas? Show hints" });
+  await expect(hints.getByText("Ideas to think about")).toBeHidden();
+  await hints.getByText("Need ideas? Show hints").click();
+  await expect(hints.getByText("Ideas to think about")).toBeVisible({ timeout: 30_000 });
+  await expect(hints.getByText("Who is with you?")).toBeVisible();
+  await expect(hints.getByRole("list", { name: "Useful words" }).getByRole("listitem")).toHaveCount(3);
+  await expect(hints.getByText("“I usually...”")).toBeVisible();
+
   // A few sentences: more than one sentence fits, up to 80 words.
   const answer = page.getByLabel("Your answer");
   await answer.fill("I usually eat bread for breakfast. Yesterday I go to a cafe and buyed a egg.");
@@ -45,6 +54,7 @@ test("a learner answers a question and sees whether it answers it, with mistakes
   // A new question starts a fresh answer.
   await page.getByRole("button", { name: "↻ New question" }).click();
   await expect(question).toHaveText("What did you do last weekend?");
+  await expect(hints.getByText("Ideas to think about")).toBeHidden(); // a new question folds its hints again
   await expect(page.getByLabel("Your answer")).toHaveValue("");
   await expect(result).toHaveCount(0);
 

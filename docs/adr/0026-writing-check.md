@@ -48,6 +48,10 @@ The owner asked for a second mode next to free writing, and chose:
   but misses part of what was asked) or NO (off topic), with one or two sentences of advice, judging ideas, not
   grammar. The natural and academic versions answer the question too. The question isn't stored either; the
   browser sends it back with the answer (at most 300 characters).
+- **Hints.** Under each question, folded away, "💡 Need ideas? Show hints": three questions to ask yourself, four
+  to six useful words or phrases at the level, and the first words of an answer ending with "..." (never a full
+  answer). Asked from the model only the first time a learner opens them (`writingHints(question, level)`, about
+  10 seconds, sharing the question rate limit), then kept until the next question.
 - **Free writing** stays one sentence (40 words).
 - The operation is now `checkWriting(text, question)`; the page has two tabs, remembered in the address
   (`/writing?mode=free`), and each keeps its own text and result when switching. A new question clears the answer.

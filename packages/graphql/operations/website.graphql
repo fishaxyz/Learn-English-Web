@@ -247,3 +247,11 @@ mutation CheckWriting($text: String!, $question: String) {
 mutation NewWritingQuestion($level: CefrLevel!) {
   newWritingQuestion(level: $level)
 }
+
+mutation WritingHints($question: String!, $level: CefrLevel!) {
+  writingHints(question: $question, level: $level) {
+    ideas
+    words
+    starter
+  }
+}

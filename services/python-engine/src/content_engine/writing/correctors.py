@@ -45,6 +45,15 @@ class Correction:
     comment: str = ""
 
 
+@dataclass
+class Hints:
+    """Help for a learner with no ideas: things to write about, words to use, and a way to start."""
+
+    ideas: list[str]
+    words: list[str]
+    starter: str
+
+
 class CorrectorError(Exception):
     """The corrector couldn't be reached or answered something unusable."""
 
@@ -53,6 +62,8 @@ class Corrector(Protocol):
     def correct(self, text: str, question: str | None = None) -> Correction: ...
 
     def question(self, level: str) -> str: ...
+
+    def hints(self, question: str, level: str) -> Hints: ...
 
 
 SYSTEM = (
@@ -195,6 +206,43 @@ class LlmCorrector:
             raise CorrectorError("no question")
         return question if question.endswith("?") else f"{question.rstrip('.')}?"
 
+    def hints(self, question: str, level: str) -> Hints:
+        prompt = (
+            f"Question for a CEFR {level} learner:\n{question}\n\n"
+            '"ideas": three short questions the learner can ask themselves to find what to say (e.g. "Which app do '
+            'you open first in the morning?"). "words": four to six useful words or phrases for answering, at this '
+            'level. "starter": the first few words of an answer, ending with "..." (not a whole sentence).'
+        )
+        try:
+            data = self._model.json(HINTS_SYSTEM, prompt, HINTS_SCHEMA, max_tokens=260, temperature=0.6)
+        except LanguageModelError as error:
+            raise CorrectorError(str(error)) from None
+        return _hints_from(data)
+
+
+HINTS_SYSTEM = (
+    "You help English learners who don't know what to write. You give ideas, never a full answer, in simple "
+    "English at the learner's level."
+)
+HINTS_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "ideas": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "string"}},
+        "words": {"type": "array", "minItems": 4, "maxItems": 6, "items": {"type": "string"}},
+        "starter": {"type": "string"},
+    },
+    "required": ["ideas", "words", "starter"],
+}
+
+
+def _hints_from(data: dict[str, Any]) -> Hints:
+    ideas = [_text(i, 200) for i in data.get("ideas", []) if _text(i, 200)][:3]
+    words = [_text(w, 60) for w in data.get("words", []) if _text(w, 60)][:6]
+    starter = _text(data.get("starter"), 200)
+    if not ideas:
+        raise CorrectorError("no ideas")
+    return Hints(ideas, words, starter)
+
 
 def _text(value: object, limit: int = 1200) -> str:
     return value.strip()[:limit] if isinstance(value, str) else ""
@@ -281,3 +329,10 @@ class FakeCorrector:
         options = FAKE_QUESTIONS.get(level, FAKE_QUESTIONS["B1"])
         self._asked += 1
         return options[(self._asked - 1) % len(options)]
+
+    def hints(self, question: str, level: str) -> Hints:
+        return Hints(
+            ideas=["What do you do first?", "Who is with you?", "How does it make you feel?"],
+            words=["usually", "because", "my favourite"],
+            starter="I usually...",
+        )

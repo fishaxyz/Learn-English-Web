@@ -36,12 +36,19 @@ const result = z.object({
   comment: z.string().max(300).default(""),
 });
 const asked = z.object({ question: z.string().min(1).max(MAX_QUESTION_CHARS) });
+const hinted = z.object({
+  ideas: z.array(z.string().max(300)).min(1).max(5),
+  words: z.array(z.string().max(80)).max(8),
+  starter: z.string().max(300),
+});
 
 export type WritingCheckResult = z.infer<typeof result>;
+export type WritingHintsResult = z.infer<typeof hinted>;
 export type QuestionLevel = "A2" | "B1" | "B2" | "C1";
 export type WritingService = {
   check: (text: string, question: string | null) => Promise<WritingCheckResult>;
   question: (level: QuestionLevel) => Promise<string>;
+  hints: (question: string, level: QuestionLevel) => Promise<WritingHintsResult>;
 };
 
 const tidy = (s: string) => s.replace(/\s+/g, " ").trim();
@@ -60,6 +67,13 @@ export function validWriting(text: string, question?: string | null): { text: st
   const [words, chars] = q ? [MAX_ANSWER_WORDS, MAX_ANSWER_CHARS] : [MAX_WORDS, MAX_CHARS];
   if (writing.length > chars || writing.split(" ").length > words) throw tooLong(words);
   return { text: writing, question: q || null };
+}
+
+/** The question hints are asked for, tidied, or VALIDATION_ERROR. */
+export function validQuestion(question: string): string {
+  const q = tidy(question);
+  if (!q || q.length > MAX_QUESTION_CHARS) throw new AppError("VALIDATION_ERROR", "Ask for a new question first.");
+  return q;
 }
 
 /** Questions are written for A2–C1: the very first and very last levels are asked one step in. */
@@ -107,6 +121,13 @@ export function createWritingService(
       const parsed = asked.safeParse(await res.json().catch(() => null));
       if (!parsed.success) throw unavailable();
       return parsed.data.question;
+    },
+    async hints(question, level) {
+      const res = await call("/hints", { question, level }, 60_000);
+      if (!res.ok) throw unavailable();
+      const parsed = hinted.safeParse(await res.json().catch(() => null));
+      if (!parsed.success) throw unavailable();
+      return parsed.data;
     },
   };
 }

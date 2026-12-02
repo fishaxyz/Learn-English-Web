@@ -896,6 +896,8 @@ export type Mutation = {
   /** Editors: correct an entry (every lesson using the word shows the change). */
   updateDictionaryEntry: DictionaryEntry;
   updateDraft: EditorialResource;
+  /** Ideas, useful words and a starter for a question, at the level. Public and rate-limited with newWritingQuestion. */
+  writingHints: WritingHints;
 };
 
 
@@ -1161,6 +1163,12 @@ export type MutationUpdateDictionaryEntryArgs = {
 
 export type MutationUpdateDraftArgs = {
   input: UpdateDraftInput;
+};
+
+
+export type MutationWritingHintsArgs = {
+  level: CefrLevel;
+  question: Scalars['String']['input'];
 };
 
 /** For cursor pagination: pass endCursor as `after` to get the next page. */
@@ -1950,6 +1958,17 @@ export type WritingCheck = {
   relevance?: Maybe<WritingRelevance>;
 };
 
+/** Help for a learner with no ideas: never an answer, just a way in. */
+export type WritingHints = {
+  __typename?: 'WritingHints';
+  /** Three short questions to ask yourself, to find what to say. */
+  ideas: Array<Scalars['String']['output']>;
+  /** The first few words of an answer, ending with "...". */
+  starter: Scalars['String']['output'];
+  /** Useful words and phrases for the answer, at the level. */
+  words: Array<Scalars['String']['output']>;
+};
+
 /** One mistake in the learner's text. start and end count Unicode code points (end exclusive); a missing word has start == end, where it should go. */
 export type WritingIssue = {
   __typename?: 'WritingIssue';
@@ -2257,6 +2276,7 @@ export type ResolversTypes = {
   WordTiming: ResolverTypeWrapper<WordTiming>;
   WritingCategory: WritingCategory;
   WritingCheck: ResolverTypeWrapper<WritingCheck>;
+  WritingHints: ResolverTypeWrapper<WritingHints>;
   WritingIssue: ResolverTypeWrapper<WritingIssue>;
   WritingRelevance: ResolverTypeWrapper<WritingRelevance>;
   WritingRewrite: ResolverTypeWrapper<WritingRewrite>;
@@ -2394,6 +2414,7 @@ export type ResolversParentTypes = {
   VoiceCatalog: VoiceCatalog;
   WordTiming: WordTiming;
   WritingCheck: WritingCheck;
+  WritingHints: WritingHints;
   WritingIssue: WritingIssue;
   WritingRelevance: WritingRelevance;
   WritingRewrite: WritingRewrite;
@@ -2914,6 +2935,7 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   translateDraft?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationTranslateDraftArgs, 'locale' | 'localizationId' | 'redoDrafts'>>;
   updateDictionaryEntry?: Resolver<ResolversTypes['DictionaryEntry'], ParentType, ContextType, RequireFields<MutationUpdateDictionaryEntryArgs, 'id' | 'input' | 'siteId'>>;
   updateDraft?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationUpdateDraftArgs, 'input'>>;
+  writingHints?: Resolver<ResolversTypes['WritingHints'], ParentType, ContextType, RequireFields<MutationWritingHintsArgs, 'level' | 'question'>>;
 };
 
 export type PageInfoResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['PageInfo'] = ResolversParentTypes['PageInfo']> = {
@@ -3307,6 +3329,12 @@ export type WritingCheckResolvers<ContextType = GraphQLContext, ParentType exten
   relevance?: Resolver<Maybe<ResolversTypes['WritingRelevance']>, ParentType, ContextType>;
 };
 
+export type WritingHintsResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['WritingHints'] = ResolversParentTypes['WritingHints']> = {
+  ideas?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
+  starter?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  words?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
+};
+
 export type WritingIssueResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['WritingIssue'] = ResolversParentTypes['WritingIssue']> = {
   category?: Resolver<ResolversTypes['WritingCategory'], ParentType, ContextType>;
   end?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -3441,6 +3469,7 @@ export type Resolvers<ContextType = GraphQLContext> = {
   VoiceCatalog?: VoiceCatalogResolvers<ContextType>;
   WordTiming?: WordTimingResolvers<ContextType>;
   WritingCheck?: WritingCheckResolvers<ContextType>;
+  WritingHints?: WritingHintsResolvers<ContextType>;
   WritingIssue?: WritingIssueResolvers<ContextType>;
   WritingRelevance?: WritingRelevanceResolvers<ContextType>;
   WritingRewrite?: WritingRewriteResolvers<ContextType>;

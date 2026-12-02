@@ -11,7 +11,16 @@ from http.server import ThreadingHTTPServer
 import pytest
 
 from content_engine.writing.check import MAX_ANSWER_WORDS, MAX_WORDS, TooLong, check_writing
-from content_engine.writing.correctors import Correction, CorrectorError, FakeCorrector, Note, Relevance, Rewrite
+from content_engine.writing.correctors import (
+    Correction,
+    CorrectorError,
+    FakeCorrector,
+    Hints,
+    Note,
+    Relevance,
+    Rewrite,
+    _hints_from,
+)
 from content_engine.writing.server import WritingSettings, make_corrector, make_handler
 
 
@@ -34,6 +43,9 @@ class Fixed:
 
     def question(self, level: str) -> str:
         return f"A {level} question?"
+
+    def hints(self, question: str, level: str) -> Hints:
+        return Hints(["Idea?"], ["word"], "I...")
 
 
 def issues(sentence: str, corrected: str, notes: list[Note] | None = None) -> list[dict[str, object]]:
@@ -162,6 +174,13 @@ def test_the_fake_asks_questions_by_level_and_judges_the_topic() -> None:
     assert off["relevance"] == {"verdict": "NO", "feedback": "Your answer is about something else."}
 
 
+def test_hints_are_cleaned_and_need_ideas() -> None:
+    hints = _hints_from({"ideas": [" A? ", "", "B?", "C?", "D?"], "words": ["x"] * 9, "starter": " I think... "})
+    assert hints == Hints(["A?", "B?", "C?"], ["x"] * 6, "I think...")
+    with pytest.raises(CorrectorError):
+        _hints_from({"ideas": [], "words": [], "starter": ""})
+
+
 def test_no_model_means_no_corrector_and_fake_is_used_when_asked() -> None:
     assert make_corrector(WritingSettings(llm_base_url=None)) is None
     assert isinstance(make_corrector(WritingSettings(writing_provider="fake")), FakeCorrector)
@@ -172,6 +191,9 @@ class Broken:
         raise CorrectorError("ConnectError")
 
     def question(self, level: str) -> str:
+        raise CorrectorError("ConnectError")
+
+    def hints(self, question: str, level: str) -> Hints:
         raise CorrectorError("ConnectError")
 
 
@@ -213,6 +235,10 @@ def test_the_service_checks_and_says_why_it_cant(serve) -> None:  # type: ignore
     )
     assert post(url, {"level": "Z9"}, "/question") == (400, {"error": "invalid"})
     assert post(serve(Broken()), {"level": "B1"}, "/question") == (503, {"error": "unavailable"})
+    status, body = post(url, {"question": "Why?", "level": "B1"}, "/hints")
+    assert status == 200 and body["starter"] == "I usually..." and len(body["ideas"]) == 3  # type: ignore[arg-type]
+    assert post(url, {"question": "", "level": "B1"}, "/hints") == (400, {"error": "invalid"})
+    assert post(serve(Broken()), {"question": "Why?", "level": "B1"}, "/hints") == (503, {"error": "unavailable"})
     status, body = post(url, {"text": "I like summer.", "question": "What is your favourite season, and why?"})
     assert status == 200 and body["relevance"] == {"verdict": "NO", "feedback": "Your answer is about something else."}
     with urllib.request.urlopen(url + "/health", timeout=5) as res:  # noqa: S310

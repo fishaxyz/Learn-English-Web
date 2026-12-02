@@ -3,8 +3,10 @@
 import {
   CheckWritingDocument,
   NewWritingQuestionDocument,
+  WritingHintsDocument,
   type CefrLevel,
   type CheckWritingMutation,
+  type WritingHintsMutation,
 } from "@english/graphql";
 import { headers } from "next/headers";
 import { ApiError, visitorMutation } from "../../lib/api";
@@ -12,6 +14,8 @@ import { ApiError, visitorMutation } from "../../lib/api";
 export type WritingCheck = CheckWritingMutation["checkWriting"];
 export type CheckOutcome = { ok: true; result: WritingCheck } | { ok: false; message: string };
 export type QuestionOutcome = { ok: true; question: string } | { ok: false; message: string };
+export type Hints = WritingHintsMutation["writingHints"];
+export type HintsOutcome = { ok: true; hints: Hints } | { ok: false; message: string };
 
 const MESSAGES: Record<string, string> = {
   RATE_LIMITED: "You've asked a lot in a short time. Wait a minute, then try again.",
@@ -53,6 +57,19 @@ export async function newQuestion(level: CefrLevel): Promise<QuestionOutcome> {
   try {
     const data = await visitorMutation(NewWritingQuestionDocument, { level }, await visitor());
     return { ok: true, question: data.newWritingQuestion };
+  } catch (error) {
+    return { ok: false, message: problem(error) };
+  }
+}
+
+/** Ideas, useful words and a starter for a question, at its level. */
+export async function writingHints(question: string, level: CefrLevel): Promise<HintsOutcome> {
+  if (typeof question !== "string" || !question.trim() || question.length > 300 || !LEVELS.includes(level)) {
+    return { ok: false, message: "Ask for a new question first." };
+  }
+  try {
+    const data = await visitorMutation(WritingHintsDocument, { question, level }, await visitor());
+    return { ok: true, hints: data.writingHints };
   } catch (error) {
     return { ok: false, message: problem(error) };
   }

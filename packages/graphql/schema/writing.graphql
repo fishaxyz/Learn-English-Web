@@ -64,6 +64,16 @@ type WritingCheck {
   comment: String!
 }
 
+"Help for a learner with no ideas: never an answer, just a way in."
+type WritingHints {
+  "Three short questions to ask yourself, to find what to say."
+  ideas: [String!]!
+  "Useful words and phrases for the answer, at the level."
+  words: [String!]!
+  "The first few words of an answer, ending with \"...\"."
+  starter: String!
+}
+
 extend type Mutation {
   """
   Checks the learner's writing: free writing is one sentence (at most 40 words); an answer to a question may be a
@@ -73,4 +83,6 @@ extend type Mutation {
   checkWriting(text: String!, question: String): WritingCheck!
   "A new question to answer, written for the level (A1 is asked as A2, C2 as C1). Public and rate-limited."
   newWritingQuestion(level: CefrLevel!): String!
+  "Ideas, useful words and a starter for a question, at the level. Public and rate-limited with newWritingQuestion."
+  writingHints(question: String!, level: CefrLevel!): WritingHints!
 }

@@ -262,6 +262,7 @@ flows:
       - { from: learner, to: website, label: "get a question, answer it (or write freely), press Check" }
       - { from: website, to: api, label: "newWritingQuestion (level)" }
       - { from: writing, to: llama, label: "write a question" }
+      - { from: website, to: api, label: "writingHints, when the learner opens them" }
       - { from: website, to: api, label: "checkWriting (rate-limited)" }
       - { from: api, to: writing, label: "POST /check" }
       - { from: writing, to: llama, label: "minimal correction, answers the question?, natural + academic" }

@@ -1,5 +1,5 @@
 import type { Resolvers } from "../generated/resolvers";
-import { questionLevel, validWriting } from "../modules/writing/service";
+import { questionLevel, validQuestion, validWriting } from "../modules/writing/service";
 
 export const writingResolvers: Resolvers = {
   Mutation: {
@@ -11,6 +11,11 @@ export const writingResolvers: Resolvers = {
     newWritingQuestion: async (_, { level }, ctx) => {
       ctx.limit("writingQuestion");
       return ctx.writing.question(questionLevel(level));
+    },
+    writingHints: async (_, args, ctx) => {
+      const question = validQuestion(args.question);
+      ctx.limit("writingQuestion");
+      return ctx.writing.hints(question, questionLevel(args.level));
     },
   },
 };

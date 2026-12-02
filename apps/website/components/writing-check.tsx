@@ -2,7 +2,13 @@
 
 import type { CefrLevel } from "@english/graphql";
 import { useEffect, useState, useTransition } from "react";
-import { checkWriting, newQuestion, type WritingCheck as Check } from "../app/writing/actions";
+import {
+  checkWriting,
+  newQuestion,
+  writingHints,
+  type Hints,
+  type WritingCheck as Check,
+} from "../app/writing/actions";
 
 /**
  * The Writing check (ADR 0026), in two modes:
@@ -107,14 +113,16 @@ export function WritingCheck({ initialMode = "question" }: { initialMode?: Writi
 
 function QuestionMode() {
   const [level, setLevel] = useState<CefrLevel>("B1");
-  const [question, setQuestion] = useState<string | null>(null);
+  // The question and the level it was written for (hints are asked at that level, even if the picker moves on).
+  const [asked, setAsked] = useState<{ question: string; level: CefrLevel } | null>(null);
+  const question = asked?.question ?? null;
   const [problem, setProblem] = useState<string | null>(null);
   const [asking, start] = useTransition();
   const ask = () =>
     start(async () => {
       setProblem(null);
       const outcome = await newQuestion(level);
-      if (outcome.ok) setQuestion(outcome.question);
+      if (outcome.ok) setAsked({ question: outcome.question, level });
       else setProblem(outcome.message);
     });
   return (
@@ -161,6 +169,7 @@ function QuestionMode() {
             in a few sentences.
           </p>
         )}
+        {asked ? <HintsPanel key={asked.question} question={asked.question} level={asked.level} /> : null}
         {problem ? (
           <p role="alert" className="rounded-2xl bg-bad-soft px-4 py-3 text-sm font-semibold text-bad">
             {problem}
@@ -169,6 +178,88 @@ function QuestionMode() {
       </section>
       {question ? <Checker key={question} maxWords={80} question={question} label="Your answer" /> : null}
     </div>
+  );
+}
+
+type HintsState = { status: "closed" | "loading" | "error"; message?: string } | { status: "ready"; hints: Hints };
+
+/**
+ * Help for a learner with no ideas, folded away until they ask: ideas to think about, useful words and a way to
+ * start. Fetched the first time it's opened (the model takes a few seconds), then kept for this question.
+ */
+function HintsPanel({ question, level }: { question: string; level: CefrLevel }) {
+  const [state, setState] = useState<HintsState>({ status: "closed" });
+  const load = async () => {
+    setState({ status: "loading" });
+    const outcome = await writingHints(question, level);
+    setState(outcome.ok ? { status: "ready", hints: outcome.hints } : { status: "error", message: outcome.message });
+  };
+  return (
+    <details
+      className="group rounded-2xl border border-pastel-butter-ink/25 bg-pastel-butter/60 px-4 py-3"
+      onToggle={(e) => {
+        if (e.currentTarget.open && (state.status === "closed" || state.status === "error")) void load();
+      }}
+    >
+      <summary className="flex cursor-pointer list-none items-center gap-2 font-bold text-pastel-butter-ink [&::-webkit-details-marker]:hidden">
+        <span aria-hidden="true">💡</span>
+        Need ideas? Show hints
+        <span aria-hidden="true" className="ml-auto transition group-open:rotate-180">
+          ▾
+        </span>
+      </summary>
+      <div aria-live="polite" className="pt-3">
+        {state.status === "loading" ? (
+          <p role="status" className="flex items-center gap-2 text-sm text-muted">
+            <span
+              aria-hidden="true"
+              className="size-4 animate-spin rounded-full border-2 border-pastel-butter-ink border-t-transparent"
+            />
+            Thinking of ideas for you…
+          </p>
+        ) : null}
+        {state.status === "error" ? (
+          <p className="flex flex-wrap items-center gap-3 text-sm font-semibold text-bad">
+            {state.message}
+            <button type="button" onClick={() => void load()} className="underline underline-offset-2">
+              Try again
+            </button>
+          </p>
+        ) : null}
+        {state.status === "ready" ? (
+          <div className="grid gap-4 text-ink sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <h3 className="text-sm font-extrabold">Ideas to think about</h3>
+              <ul className="flex list-disc flex-col gap-1 pl-5">
+                {state.hints.ideas.map((idea) => (
+                  <li key={idea}>{idea}</li>
+                ))}
+              </ul>
+            </div>
+            <div className="flex flex-col gap-3">
+              {state.hints.words.length ? (
+                <div className="flex flex-col gap-1.5">
+                  <h3 className="text-sm font-extrabold">Useful words</h3>
+                  <ul aria-label="Useful words" className="flex flex-wrap gap-1.5">
+                    {state.hints.words.map((word) => (
+                      <li key={word} className="rounded-full bg-surface px-3 py-1 text-sm font-semibold">
+                        {word}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+              {state.hints.starter ? (
+                <div className="flex flex-col gap-1">
+                  <h3 className="text-sm font-extrabold">You could start with</h3>
+                  <p className="font-serif text-lg italic">“{state.hints.starter}”</p>
+                </div>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </details>
   );
 }
 

@@ -1,7 +1,9 @@
 """The Writing check's own small HTTP service (ADR 0026), reachable only inside Docker, called only by the API.
 
 POST /check {"text": "...", "question": "..." (optional)} → the check (see check.py).
-POST /question {"level": "B1"} → {"question": "..."}, a new question to answer. GET /health → {"status": "ok"}.
+POST /question {"level": "B1"} → {"question": "..."}, a new question to answer.
+POST /hints {"question": "...", "level": "B1"} → {"ideas": [...], "words": [...], "starter": "..."}.
+GET /health → {"status": "ok"}.
 Nothing is stored, and learners' sentences are never logged: only timings and outcomes.
 """
 
@@ -18,7 +20,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from ..logs import setup_logging
 from ..vocab.llm import LanguageModel
-from .check import TooLong, _annotator, check_writing
+from .check import MAX_QUESTION_CHARS, TooLong, _annotator, check_writing
 from .correctors import LEVELS, Corrector, CorrectorError, FakeCorrector, LlmCorrector
 
 MAX_BODY = 4096
@@ -80,7 +82,7 @@ def make_handler(corrector: Corrector | None, log: logging.Logger) -> type[BaseH
             return body if isinstance(body, dict) else None
 
         def do_POST(self) -> None:
-            if self.path not in ("/check", "/question"):
+            if self.path not in ("/check", "/question", "/hints"):
                 self._send(404, {"error": "not_found"})
                 return
             body = self._body()
@@ -104,6 +106,9 @@ def make_handler(corrector: Corrector | None, log: logging.Logger) -> type[BaseH
                     return
                 log.info("asked", extra={"ms": _ms(started), "level": level})
                 self._send(200, {"question": asked})
+                return
+            if self.path == "/hints":
+                self._hints(body, started)
                 return
             text, question = body.get("text"), body.get("question")
             if not isinstance(text, str) or not (question is None or isinstance(question, str)):
@@ -131,6 +136,26 @@ def make_handler(corrector: Corrector | None, log: logging.Logger) -> type[BaseH
                 },
             )
             self._send(200, result)
+
+        def _hints(self, body: dict[str, object], started: float) -> None:
+            question, level = body.get("question"), body.get("level")
+            if not isinstance(question, str) or not question.strip() or len(question) > MAX_QUESTION_CHARS:
+                self._send(400, {"error": "invalid"})
+                return
+            if level not in LEVELS:
+                self._send(400, {"error": "invalid"})
+                return
+            if corrector is None:  # checked before this is called; here for the type checker
+                self._send(503, {"error": "unavailable"})
+                return
+            try:
+                hints = corrector.hints(question.strip(), str(level))
+            except CorrectorError as error:
+                log.warning("hints failed", extra={"reason": str(error), "ms": _ms(started)})
+                self._send(503, {"error": "unavailable"})
+                return
+            log.info("hinted", extra={"ms": _ms(started), "level": level})
+            self._send(200, {"ideas": hints.ideas, "words": hints.words, "starter": hints.starter})
 
     return Handler
 

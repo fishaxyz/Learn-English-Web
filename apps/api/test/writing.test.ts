@@ -47,6 +47,7 @@ function api(writing?: Partial<WritingService>) {
     ? {
         check: writing.check ?? (async () => FREE),
         question: writing.question ?? (async () => "Why?"),
+        hints: writing.hints ?? (async () => ({ ideas: ["Who?"], words: ["because"], starter: "I think..." })),
       }
     : undefined;
   const yoga = createApp(testDeps({ db: {} as Database, rateLimiter: createRateLimiter(), writing: service }), {
@@ -149,6 +150,29 @@ describe("newWritingQuestion", () => {
     for (let i = 0; i < 20; i++) expect(code(await run(ASK, { level: "B1" }))).toBeUndefined();
     expect(code(await run(ASK, { level: "B1" }))).toBe("RATE_LIMITED");
     expect(code(await api()(ASK, { level: "B1" }))).toBe("UNAVAILABLE");
+  });
+});
+
+describe("writingHints", () => {
+  const HINTS = `mutation($question: String!, $level: CefrLevel!) {
+    writingHints(question: $question, level: $level) { ideas words starter } }`;
+
+  it("asks the service for hints on the tidied question at the level", async () => {
+    const seen: [string, string][] = [];
+    const run = api({
+      hints: async (question, level) => {
+        seen.push([question, level]);
+        return { ideas: ["Which app?"], words: ["save time"], starter: "I use..." };
+      },
+    });
+    const r = await run(HINTS, { question: "  Why   do you like it? ", level: "C2" });
+    expect(seen).toEqual([["Why do you like it?", "C1"]]);
+    expect(r.data?.writingHints).toEqual({ ideas: ["Which app?"], words: ["save time"], starter: "I use..." });
+  });
+
+  it("needs a question, and is unavailable without the service", async () => {
+    expect(code(await api({})(HINTS, { question: "  ", level: "B1" }))).toBe("VALIDATION_ERROR");
+    expect(code(await api()(HINTS, { question: "Why?", level: "B1" }))).toBe("UNAVAILABLE");
   });
 });
 
