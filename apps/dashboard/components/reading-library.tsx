@@ -10,6 +10,7 @@ import {
   PARTS,
   TABS,
   TINTS,
+  titleCase,
   topicEmoji,
   type LibraryTab,
   type Part,
@@ -84,7 +85,7 @@ function RowMenu({ row, websiteUrl }: { row: ReadingRow; websiteUrl: string }) {
     <div ref={box} className="relative inline-block">
       <button
         type="button"
-        aria-label={`Actions for “${row.title}”`}
+        aria-label={`Actions for “${titleCase(row.title)}”`}
         aria-expanded={!!open}
         ref={button}
         onClick={(e) => setOpen(open ? null : placeBelowOrAbove(e.currentTarget.getBoundingClientRect()))}
@@ -228,7 +229,7 @@ export function ReadingLibrary({
     );
     return list.sort((a, b) =>
       sort === "title"
-        ? a.title.localeCompare(b.title)
+        ? titleCase(a.title).localeCompare(titleCase(b.title))
         : sort === "updated-asc"
           ? a.updatedAt.localeCompare(b.updatedAt)
           : b.updatedAt.localeCompare(a.updatedAt)
@@ -276,7 +277,7 @@ export function ReadingLibrary({
             <RowMenu row={r} websiteUrl={websiteUrl} />
           </div>
           <Link href={`/lessons/${r.id}`} className="text-lg font-semibold leading-snug hover:underline">
-            {r.title}
+            {titleCase(r.title)}
           </Link>
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <Level level={r.level} />
@@ -525,7 +526,7 @@ export function ReadingLibrary({
                         </span>
                         <div className="min-w-0">
                           <Link href={`/lessons/${r.id}`} className="font-semibold hover:underline">
-                            {r.title}
+                            {titleCase(r.title)}
                           </Link>
                           <p className="truncate font-mono text-xs text-muted">/reading/{r.slug}</p>
                         </div>

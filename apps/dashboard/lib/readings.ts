@@ -105,3 +105,16 @@ export const levelTone = (level: string | null) =>
       : level?.startsWith("C")
         ? "bg-pink text-on-pastel"
         : "bg-line/60 text-muted";
+
+/**
+ * How the Reading Library shows a title: every word starts with a capital letter. A word typed all in capitals is
+ * calmed down ("THE" → "The"); mixed-case names are kept ("FitzRoy"). The saved title itself is never changed.
+ */
+export function titleCase(title: string): string {
+  return title.replace(/\S+/g, (word) => {
+    const letters = word.replace(/[^\p{L}]/gu, "");
+    const shouting = letters.length > 1 && letters === letters.toUpperCase() && letters !== letters.toLowerCase();
+    const w = shouting ? word.toLowerCase() : word;
+    return w.replace(/\p{L}/u, (first) => first.toUpperCase());
+  });
+}

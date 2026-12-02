@@ -4,7 +4,8 @@ import { EDITOR, signIn, saveAndEdit } from "./helpers";
 // The Reading Library: find a reading by search, narrow by status tab, switch to cards, and open its menu.
 test("an editor finds a reading in the Reading Library", async ({ page }) => {
   const slug = `library-${Date.now().toString(36)}`;
-  const title = `Library Find ${slug.slice(8)}`;
+  const title = `library find ${slug.slice(8)}`; // typed in small letters…
+  const shown = `Library Find ${slug.slice(8).replace(/\p{L}/u, (c) => c.toUpperCase())}`; // …shown with capitals
   await signIn(page, EDITOR);
 
   await page.getByRole("link", { name: "Create reading" }).click();
@@ -25,7 +26,7 @@ test("an editor finds a reading in the Reading Library", async ({ page }) => {
   await page.getByLabel("Search readings", { exact: true }).last().fill(slug);
   await expect(page).toHaveURL(new RegExp(`q=${slug}`));
   const table = page.getByRole("table");
-  await expect(table.getByRole("link", { name: title })).toBeVisible();
+  await expect(table.getByRole("link", { name: shown, exact: true })).toBeVisible();
   await expect(page.getByText("Showing 1 of")).toBeVisible();
 
   // A new reading is a draft: it's under Drafts, not Published.
@@ -42,7 +43,7 @@ test("an editor finds a reading in the Reading Library", async ({ page }) => {
 
   await page.getByRole("button", { name: "Cards" }).click();
   await expect(page).toHaveURL(/view=grid/);
-  await page.getByRole("button", { name: `Actions for “${title}”` }).click();
+  await page.getByRole("button", { name: `Actions for “${shown}”`, exact: true }).click();
   await page.getByRole("link", { name: "Edit" }).click();
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
 });
