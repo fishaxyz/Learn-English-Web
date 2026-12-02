@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReadingLessonQuery } from "@english/graphql";
-import { FOLLOW_LABEL, REPEAT_LABEL, useReadingPrefs, type FollowAlong } from "../lib/reading-prefs";
+import { FOLLOW_LABEL, useReadingPrefs, type FollowAlong } from "../lib/reading-prefs";
 import { blockById, blockText, rangeForSpan, sentenceAt } from "../lib/text-spans";
 import { VoiceTags } from "./voice-tags";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type RefObject } from "react";
@@ -73,7 +73,8 @@ export const AudioPlayer = forwardRef<
   const track = tracks[index] ?? tracks[0];
   const duration = track?.durationMs ?? 0;
   const { follow, autoScroll } = prefs;
-  const repeatSentence = repeat && prefs.repeat === "sentence";
+  // The Repeat setting is no longer in Reading settings: Repeat loops the whole recording.
+  const repeatSentence = false;
 
   /** Where in the recording the sentence being said at `ms` starts and ends. */
   const sentenceTimesAt = useCallback(
@@ -299,7 +300,7 @@ export const AudioPlayer = forwardRef<
           <button
             type="button"
             aria-pressed={repeat}
-            title={`Repeat: ${REPEAT_LABEL[prefs.repeat]} (change it in Reading settings)`}
+            title="Repeat the whole recording"
             onClick={() => setRepeat(!repeat)}
             className={button}
           >

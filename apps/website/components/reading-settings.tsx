@@ -4,12 +4,11 @@ import { useId } from "react";
 import {
   DISPLAY_LABEL,
   FOLLOW_LABEL,
-  REPEAT_LABEL,
+  TRANSLATION_COLORS,
   TRANSLATION_LANGUAGES,
   useReadingPrefs,
   type DisplayMode,
   type FollowAlong,
-  type RepeatMode,
 } from "../lib/reading-prefs";
 import { languageName } from "../lib/languages";
 
@@ -46,6 +45,62 @@ function Choices<T extends string>({
           </button>
         ))}
       </div>
+    </div>
+  );
+}
+
+/** The sentence translations' text colour: a few swatches, any colour, or back to the default (#1f4e8c). */
+function TranslationColor() {
+  const [prefs, update] = useReadingPrefs();
+  const id = useId();
+  const current = prefs.translationColor ?? TRANSLATION_COLORS[0];
+  return (
+    <div className="flex flex-col gap-2">
+      <p id={id} className={heading}>
+        Translation colour
+      </p>
+      <div role="radiogroup" aria-labelledby={id} className="flex flex-wrap items-center gap-2">
+        {TRANSLATION_COLORS.map((c) => (
+          <button
+            key={c}
+            type="button"
+            role="radio"
+            aria-checked={current.toLowerCase() === c}
+            aria-label={c}
+            title={c}
+            onClick={() => update({ translationColor: c === TRANSLATION_COLORS[0] ? null : c })}
+            style={{ backgroundColor: c }}
+            className="size-7 rounded-full ring-offset-2 ring-offset-surface aria-checked:ring-2 aria-checked:ring-ink"
+          />
+        ))}
+        <label
+          title="Any colour"
+          className="relative flex size-7 cursor-pointer items-center justify-center overflow-hidden rounded-full border border-line bg-paper text-xs"
+        >
+          <span aria-hidden="true">🎨</span>
+          <input
+            type="color"
+            aria-label="Any translation colour"
+            value={current}
+            onChange={(e) => update({ translationColor: e.target.value })}
+            className="absolute inset-0 cursor-pointer opacity-0"
+          />
+        </label>
+      </div>
+      <p className="flex items-center gap-2 text-sm">
+        <span style={{ color: current }} className="font-semibold">
+          Bản dịch · {current}
+        </span>
+        {prefs.translationColor ? (
+          <button
+            type="button"
+            onClick={() => update({ translationColor: null })}
+            className="text-xs text-muted underline hover:text-ink"
+          >
+            Reset
+          </button>
+        ) : null}
+      </p>
     </div>
   );
 }
@@ -97,19 +152,13 @@ export function ReadingSettingsControls() {
         value={prefs.display}
         onChange={(display) => update({ display, translate: true, shadowing: false })}
       />
+      <TranslationColor />
       <hr className="border-line" />
       <Choices<FollowAlong>
         label="Highlight while listening"
         options={FOLLOW_LABEL}
         value={prefs.follow}
         onChange={(follow) => update({ follow })}
-      />
-      <hr className="border-line" />
-      <Choices<RepeatMode>
-        label="Repeat"
-        options={REPEAT_LABEL}
-        value={prefs.repeat}
-        onChange={(repeat) => update({ repeat })}
       />
       <hr className="border-line" />
       <Switch

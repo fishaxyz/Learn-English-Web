@@ -23,6 +23,8 @@ export type ReadingPrefs = {
   analysis: boolean;
   /** Shadowing (ADR 0024): listen and repeat. No translations or meaning cards; a tap on a sentence plays it. */
   shadowing: boolean;
+  /** The sentence translations' text colour (`#rrggbb`); null for the theme's own (#1f4e8c, lighter in dark mode). */
+  translationColor: string | null;
 };
 
 /** Translation languages offered (BCP 47 codes). */
@@ -55,9 +57,14 @@ const DEFAULTS: ReadingPrefs = {
   quickDictionary: true,
   analysis: false,
   shadowing: false,
+  translationColor: null,
 };
 const listeners = new Set<() => void>();
 let cache: ReadingPrefs | null = null;
+
+/** Translation colours offered as swatches (the first is the default); any other can be picked too. */
+export const TRANSLATION_COLORS = ["#1f4e8c", "#1e6b4f", "#5b3fa0", "#8a4b12", "#b42318", "#5f6470"] as const;
+const isColor = (value: unknown): value is string => typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
 
 const oneOf = <T extends string>(value: unknown, options: Record<T, string>, fallback: T): T =>
   typeof value === "string" && value in options ? (value as T) : fallback;
@@ -79,6 +86,7 @@ function read(): ReadingPrefs {
       quickDictionary: typeof stored?.quickDictionary === "boolean" ? stored.quickDictionary : DEFAULTS.quickDictionary,
       analysis: typeof stored?.analysis === "boolean" ? stored.analysis : DEFAULTS.analysis,
       shadowing: typeof stored?.shadowing === "boolean" ? stored.shadowing : DEFAULTS.shadowing,
+      translationColor: isColor(stored?.translationColor) ? stored.translationColor : DEFAULTS.translationColor,
     };
   } catch {
     cache = DEFAULTS; // storage blocked (private mode) or corrupt: the defaults, never a crash

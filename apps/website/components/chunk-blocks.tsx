@@ -71,7 +71,7 @@ export function chunkedChildren(
             key={`sentence-${span.start}`}
             data-extra=""
             lang={lang}
-            className="my-2 block border-l-2 border-accent/40 pl-3 font-sans text-base leading-relaxed text-muted"
+            className="my-2 block border-l-2 border-accent/40 pl-3 font-sans text-base leading-relaxed text-[var(--translation-ink,var(--color-tag-blue))]"
           >
             {t}
           </span>

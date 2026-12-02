@@ -537,7 +537,7 @@ export function ReadingExperience({
                       data-extra=""
                       data-translation={`${blockId}:${span.start}`}
                       lang={lang}
-                      className="my-2 block border-l-2 border-accent/40 pl-3 font-sans text-base leading-relaxed text-muted"
+                      className="my-2 block border-l-2 border-accent/40 pl-3 font-sans text-base leading-relaxed text-[var(--translation-ink,var(--color-tag-blue))]"
                     >
                       {t}
                     </span>
@@ -808,6 +808,11 @@ export function ReadingExperience({
             window.clearTimeout(timers.current.open);
             if (openWord && !openWord.pinned) closeHoverSoon();
           }}
+          style={
+            prefs.translationColor
+              ? ({ "--translation-ink": prefs.translationColor } as React.CSSProperties)
+              : undefined
+          }
           className={`lesson-text font-reading text-[1.1875rem] leading-[1.75] text-ink ${canHearSentences || dictionaryOn || chunkCardsOn ? "cursor-pointer" : ""}`}
         >
           <RichTextRenderer doc={body} speakers={speakers} extras={extras} />
