@@ -61,6 +61,8 @@ Voice-overs: put an ElevenLabs key in `.env` as `ELEVENLABS_API_KEY`. Each voice
 
 Disk space: `pnpm docker:up` keeps Docker's build cache under 8 GB. If the Docker VM's disk file on your Mac grows anyway, `pnpm docker:trim` gives its unused space back to macOS; nothing is deleted.
 
+Architecture Control Center (owners, in the dashboard at <http://localhost:3401/architecture>): **SYNC UP** scans the project (read-only, approved folders only) and redraws every diagram; describe new parts in `docs/architecture/control-center.yaml`. For per-container CPU, memory and disk, run `pnpm arch:stats`. See [ADR 0025](docs/adr/0025-architecture-control-center.md).
+
 Then check:
 
 - the website at <http://localhost:3400>;

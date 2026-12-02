@@ -12,12 +12,7 @@ test("an editor finds a reading in the Reading Library", async ({ page }) => {
   await page.getByLabel("Web address").fill(slug);
   await saveAndEdit(page, title);
 
-  // The top bar's search shows results as the editor types (no Enter, no button): the readings list, filtered.
-  await page.getByLabel("Search readings", { exact: true }).first().pressSequentially(slug.slice(0, 12), { delay: 20 });
-  await expect(page).toHaveURL(new RegExp(`/lessons\\?q=${slug.slice(0, 12)}`));
-  await page.getByLabel("Search readings", { exact: true }).first().fill(slug);
-  await expect(page).toHaveURL(new RegExp(`q=${slug}`));
-  await expect(page.getByRole("table").getByRole("link", { name: title })).toBeVisible();
+  // The top bar's search is hidden for now (commented out in the CMS layout); the library's own search is below.
 
   // Lexical Studio is gone from the sidebar.
   await expect(

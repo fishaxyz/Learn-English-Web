@@ -105,9 +105,22 @@ services:
       AUTH_GOOGLE_ID: ${AUTH_GOOGLE_ID:-}
       AUTH_GOOGLE_SECRET: ${AUTH_GOOGLE_SECRET:-}
       AUTH_DEV_MAILBOX: /mailbox/sign-in-links.jsonl
+      # Architecture Control Center (ADR 0025): SYNC UP reads the project from these read-only folders.
+      ARCH_SOURCE_DIR: /repo
     volumes:
       # Development only: sign-in links appear in ./.dev-mailbox instead of an inbox.
       - ../.dev-mailbox:/mailbox
+      # Development only, read-only, approved folders only (never .env, .backups or .dev-mailbox): for SYNC UP.
+      - ../apps:/repo/apps:ro
+      - ../packages:/repo/packages:ro
+      - ../services:/repo/services:ro
+      - ../infrastructure:/repo/infrastructure:ro
+      - ../docs:/repo/docs:ro
+      - ../e2e:/repo/e2e:ro
+      - ../package.json:/repo/package.json:ro
+    # The Control Center checks whether the local AI (llama-server on this Mac) is up.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "127.0.0.1:3401:3401"
     depends_on:

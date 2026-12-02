@@ -204,6 +204,13 @@
       "when": 1796039699001,
       "tag": "0028_translation_chunk_links",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796204971815,
+      "tag": "0029_architecture_state",
+      "breakpoints": true
     }
   ]
 }

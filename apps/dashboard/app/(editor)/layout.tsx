@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Suspense, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { auth, signOut } from "../../auth";
-import { LogOutIcon, SearchIcon } from "../../components/icons";
+import { LogOutIcon } from "../../components/icons";
 import { SidebarNav } from "../../components/sidebar-nav";
 import { UserMenu } from "../../components/user-menu";
 import { ThemePicker } from "@english/ui";
+import { canOpen } from "../../lib/architecture/state";
 import { DictionaryOverviewDocument } from "@english/graphql";
 import { editorQuery } from "../../lib/api";
 import { serverEnv } from "../../lib/env";
@@ -32,6 +33,7 @@ export default async function EditorLayout({ children }: { children: ReactNode }
         .then((r) => r.dictionaryOverview)
         .catch(() => null)
     : null;
+  const architecture = await canOpen();
   const share = credits?.charactersLimit ? (credits.charactersUsed ?? 0) / credits.charactersLimit : null;
   return (
     <div className="mx-auto flex min-h-dvh max-w-[1500px] flex-col gap-4 p-3 sm:p-4 lg:flex-row">
@@ -66,6 +68,10 @@ export default async function EditorLayout({ children }: { children: ReactNode }
             ]}
           />
           <SidebarNav title="AI tools" items={[{ label: "AI Content Studio", icon: "sparkles" }]} />
+          {/* Developer only: shown to the roles an Owner allows (ADR 0025). */}
+          {architecture ? (
+            <SidebarNav title="Developer" items={[{ href: "/architecture", label: "Architecture", icon: "layers" }]} />
+          ) : null}
           <SidebarNav
             title="Management"
             items={[

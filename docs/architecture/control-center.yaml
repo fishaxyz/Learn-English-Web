@@ -1,0 +1,449 @@
+# The Architecture Control Center's written notes (ADR 0025): what SYNC UP can't read from the code by itself.
+# SYNC UP (dashboard /architecture) scans the project, merges these notes, and warns when a note points at a file
+# that no longer exists, or when something new in the code has no note yet. Edit this file as the project changes.
+#
+# Ids that flows and connections use: the Docker services (postgres, migrate, api, website, dashboard, worker), the
+# Docker volumes (pgdata, media) and the nodes below.
+# Never write secrets, passwords, keys, emails or connection addresses here.
+
+nodes:
+  - id: learner
+    name: Learner's browser
+    boundary: browser
+    kind: entry
+    description: Reads lessons on the website; keeps only reading settings and the theme in localStorage.
+    paths: [apps/website/lib/reading-prefs.ts, packages/ui/src/theme-script.ts]
+  - id: editor
+    name: Editor's browser
+    boundary: browser
+    kind: entry
+    description: Works in the dashboard (CMS); signed in with an httpOnly session cookie, nothing about the account kept in the browser.
+    paths: [apps/dashboard/auth.ts]
+  - id: llama
+    name: Local AI (llama-server · Qwen3-14B)
+    boundary: host
+    kind: external
+    description: Runs on this Mac, outside Docker, started by hand on port 8400 (OpenAI-compatible API). The worker reaches it at host.docker.internal. When it's down, AI jobs finish with nothing to show.
+    paths: [docs/adr/0007-vocabulary-suggestions.md]
+  - id: elevenlabs
+    name: ElevenLabs
+    boundary: outside
+    kind: external
+    description: Text to speech for voice-overs and dictionary words (UK and US voices). Paid per character; the CMS warns at 80% of the month and stops voicing words at 95%.
+    paths: [services/python-engine/src/content_engine/tts/providers.py, apps/api/src/modules/tts/voices.ts]
+  - id: kaikki
+    name: Wiktionary extract (kaikki.org)
+    boundary: outside
+    kind: external
+    description: English Wiktionary as JSON lines (about 530 MB), loaded by hand with pnpm docker:dictionary-import into dictionary_reference. CC BY-SA 4.0, credited per word.
+    paths: [apps/api/src/dictionary/import-cli.ts, apps/api/src/modules/dictionary/reference.ts]
+  - id: ipadict
+    name: ipa-dict (GitHub)
+    boundary: outside
+    kind: external
+    description: UK and US pronunciations (MIT), read by the same dictionary import.
+    paths: [apps/api/src/modules/dictionary/reference.ts]
+  - id: google
+    name: Google sign-in (optional)
+    boundary: outside
+    kind: external
+    description: Continue with Google for editors, on only when its two settings are present.
+    paths: [docs/google-sign-in.md]
+  - id: mail
+    name: Email (SMTP) or the dev mailbox
+    boundary: outside
+    kind: external
+    description: Sign-in links. In development they are written to .dev-mailbox/sign-in-links.jsonl instead of being sent.
+    paths: [apps/dashboard/auth.ts]
+
+services:
+  postgres:
+    kind: store
+    description: PostgreSQL 17. All content, accounts, sessions, the job queue, translations, analysis, the dictionary and the audit log. The CMS uses the english database; pnpm e2e:stack uses english_e2e on the same server.
+    paths: [packages/database/src/schema/, infrastructure/e2e-db.sh]
+  migrate:
+    kind: platform
+    description: Runs the database migrations once on every start, then exits; the API starts only if it succeeded.
+    paths: [packages/database/src/migrate.ts, packages/database/migrations/]
+  api:
+    kind: api
+    description: GraphQL Yoga API (port 4400). The only door to the data for the website and the worker; also serves media files through signed links, lesson downloads and health checks.
+    paths: [apps/api/src/app.ts, apps/api/src/server.ts]
+  website:
+    kind: entry
+    description: The learner site (Next.js, port 3400). Server-rendered pages that read published lessons from the API; the reading page adds the player, translations, Analysis Mode and chunk links in the browser.
+    paths: [apps/website/app/, apps/website/components/reading-experience.tsx]
+  dashboard:
+    kind: entry
+    description: The CMS (Next.js, port 3401). Invite-only sign-in (Auth.js, sessions in PostgreSQL), the lesson editor, Reading Library, Quick dictionary admin and this Control Center. Talks to the API as the signed-in editor.
+    paths: ["apps/dashboard/app/(editor)/", apps/dashboard/lib/api.ts]
+  worker:
+    kind: job
+    description: Python job runner. Claims one job at a time from the API's PostgreSQL queue, runs spaCy, the local AI or ElevenLabs, and sends the result back through the API.
+    paths: [services/python-engine/src/content_engine/worker.py, services/python-engine/src/content_engine/jobs.py]
+
+workspaces:
+  "@english/website": Learner site (Next.js 16, React 19, Tailwind 4).
+  "@english/dashboard": CMS for editors and owners, with this Control Center.
+  "@english/api": GraphQL Yoga API on Node, with Drizzle.
+  "@english/database": Drizzle schema, migrations and connection.
+  "@english/graphql": Schema-first SDL, each app's operations and generated types.
+  "@english/ui": Shared React (lesson layout, rich text, exercises, Analysis Mode) and the shared site theme.
+  "@english/config": Environment validation, title case and shared TypeScript settings.
+  content-engine: The Python worker (spaCy, httpx, pydantic), run with uv.
+
+apiModules:
+  analysis: Analysis Mode (sentence parts and clauses), drafts, corrections and approval.
+  assessment: Exercise sets, IELTS questions, private answer keys, grading, AI question drafts.
+  audio: Voice-over jobs, word timings, approval, signed uploads from the worker.
+  audit: Audit events (who changed what).
+  dictionary: Quick dictionary, reference import, entries and phrases, voicing with credit limits, Dictionary page search.
+  downloads: Reading test, answer key, vocabulary and Analysis Mode files as PDF and Word.
+  jobs: The PostgreSQL job queue (enqueue with idempotency keys, claim with SKIP LOCKED, leases, retries).
+  lexical-items: Reads the editor's vocabulary sheet into lesson items (no AI).
+  lexicon: The word bank (entries, senses, revisions) and vocabulary suggestions.
+  media: Local file storage with HMAC-signed links and Range requests.
+  rate-limit: Request rate limits (kept in the API process's memory).
+  resources: Lessons, drafts, review and publishing, public queries and search.
+  revalidate: Tells the website to refresh its cached pages after a publish.
+  rich-text: The lesson text format, its checks and its annotations.
+  sites: Sites and their settings.
+  translations: Sentence translations (vi, fr, de), chunk translations (vi) and chunk links.
+  tts: Voice catalogue from ElevenLabs, or the silent test voices.
+
+tableGroups:
+  identity.ts: Sites, users, Auth.js accounts and sessions, site memberships and passwords.
+  content.ts: Lessons (resources, localizations, revisions), topics, exam labels, media assets and audio tracks.
+  assessment.ts: Exercise sets, questions, options, answer keys and AI question suggestions.
+  lexicon.ts: The word bank (entries, senses, revisions, examples, glosses, pronunciations), links in lesson text, suggestions.
+  lexical-items.ts: Each lesson's Lexical Vocabulary items, from the editor's sheet.
+  translations.ts: Sentence translations with chunk links, and chunk-by-chunk translations.
+  analysis.ts: Analysis Mode per sentence (parts and clauses).
+  dictionary.ts: Wiktionary reference rows, the site's Quick dictionary entries and phrases, words per revision, voicing settings.
+  jobs.ts: The job queue.
+  audit.ts: The audit log.
+  architecture.ts: This Control Center's latest snapshot, Docker stats and who may open it.
+
+connections:
+  - { from: learner, to: website, label: "pages", protocol: "HTTP :3400" }
+  - { from: learner, to: api, label: "audio, word sounds and downloads (signed links)", protocol: "HTTP :4400" }
+  - { from: editor, to: dashboard, label: "CMS pages and actions", protocol: "HTTP :3401" }
+  - { from: website, to: api, label: "published lessons, search, dictionary", protocol: "GraphQL" }
+  - { from: dashboard, to: api, label: "drafts, jobs, publishing, as the editor", protocol: "GraphQL + session" }
+  - { from: dashboard, to: postgres, label: "sign-in sessions, Control Center", protocol: "SQL" }
+  - { from: api, to: postgres, label: "everything else", protocol: "SQL (Drizzle)" }
+  - { from: api, to: website, label: "refresh pages after publish", protocol: "HTTP revalidate" }
+  - { from: api, to: media, label: "audio files", protocol: "files" }
+  - { from: api, to: elevenlabs, label: "voice list", protocol: "HTTPS" }
+  - { from: worker, to: api, label: "claim jobs, send results, upload audio", protocol: "GraphQL + service token" }
+  - { from: worker, to: llama, label: "translations, questions, chunk links", protocol: "HTTP :8400 (OpenAI API)" }
+  - { from: worker, to: elevenlabs, label: "speech", protocol: "HTTPS" }
+  - { from: migrate, to: postgres, label: "migrations", protocol: "SQL" }
+  - { from: postgres, to: pgdata, label: "data files", protocol: "volume" }
+  - { from: dashboard, to: mail, label: "sign-in links", protocol: "SMTP / file" }
+  - { from: dashboard, to: google, label: "optional sign-in", protocol: "OAuth" }
+  - { from: api, to: kaikki, label: "dictionary import (by hand)", protocol: "HTTPS" }
+  - { from: api, to: ipadict, label: "pronunciations import (by hand)", protocol: "HTTPS" }
+
+flows:
+  - id: reading
+    name: Reading a lesson
+    badge: R
+    color: "#7357f6"
+    status: built
+    summary: A learner opens a lesson; the page is rendered on the server from the published revision, then the player, translations, Analysis Mode and chunk links work in the browser.
+    paths: ["apps/website/app/reading/[slug]/page.tsx", apps/website/components/reading-experience.tsx]
+    steps:
+      - { from: learner, to: website, label: "open /reading/<lesson>" }
+      - { from: website, to: api, label: "publishedResource (text, translations, analysis, links, tracks)" }
+      - { from: api, to: postgres, label: "read the published revision" }
+      - { from: learner, to: api, label: "stream the voice-over (signed link)" }
+      - { from: api, to: media, label: "read the audio file" }
+  - id: cms
+    name: Writing and publishing (CMS)
+    badge: C
+    color: "#1f5fae"
+    status: built
+    summary: An editor saves a script; the API stores the draft and queues the follow-up jobs; publishing freezes the revision and refreshes the website.
+    paths: [apps/dashboard/components/lesson-parts.tsx, apps/api/src/modules/resources/editorial.ts]
+    steps:
+      - { from: editor, to: dashboard, label: "save the script" }
+      - { from: dashboard, to: api, label: "updateDraft (as the editor)" }
+      - { from: api, to: postgres, label: "draft + queued jobs (translate, analysis, vocabulary)" }
+      - { from: editor, to: dashboard, label: "publish" }
+      - { from: api, to: website, label: "refresh the lesson's pages" }
+  - id: voice
+    name: Voice-over (listening to the text)
+    badge: V
+    color: "#1d7a45"
+    status: built
+    summary: An editor asks for a voice-over; the worker has ElevenLabs read it, uploads the audio with word timings, and the website plays it with read-along.
+    paths: [apps/api/src/modules/audio/, services/python-engine/src/content_engine/tts/, apps/website/components/audio-player.tsx]
+    steps:
+      - { from: dashboard, to: api, label: "requestVoiceover → tts.generate job" }
+      - { from: worker, to: api, label: "claim the job" }
+      - { from: worker, to: elevenlabs, label: "text to speech with timings" }
+      - { from: worker, to: api, label: "upload audio + word timings" }
+      - { from: api, to: media, label: "store the file" }
+  - id: dictionary
+    name: Quick dictionary
+    badge: D
+    color: "#8a5a00"
+    status: built
+    summary: Publishing collects the lesson's words; new ones are looked up in the Wiktionary reference, translated by the local AI and voiced once by ElevenLabs, then shared site-wide.
+    paths: [apps/api/src/modules/dictionary/service.ts, services/python-engine/src/content_engine/dictionary/words.py]
+    steps:
+      - { from: api, to: postgres, label: "publish queues dictionary.words" }
+      - { from: worker, to: api, label: "words and phrases (spaCy)" }
+      - { from: worker, to: llama, label: "dictionary.translate (missing Vietnamese)" }
+      - { from: worker, to: elevenlabs, label: "dictionary.voice (UK + US)" }
+      - { from: learner, to: website, label: "Dictionary page and word sounds" }
+  - id: translations
+    name: Translations and chunk links
+    badge: T
+    color: "#b4294f"
+    status: built
+    summary: Saving a script queues sentence translations; the local AI drafts them, then links each Analysis chunk to its piece of the translation; editors approve.
+    paths: [apps/api/src/modules/translations/service.ts, apps/api/src/modules/translations/chunk-links.ts, services/python-engine/src/content_engine/translations/]
+    steps:
+      - { from: api, to: postgres, label: "translations.translate queued" }
+      - { from: worker, to: llama, label: "translate sentences" }
+      - { from: worker, to: api, label: "drafts → translations.chunklinks" }
+      - { from: worker, to: llama, label: "pick each chunk's piece" }
+      - { from: editor, to: dashboard, label: "approve" }
+  - id: analysis
+    name: Analysis Mode
+    badge: A
+    color: "#5b3fd6"
+    status: built
+    summary: spaCy drafts each sentence's parts (S, V, O, C, A) and clauses; editors correct and approve; learners see approved sentences coloured.
+    paths: [apps/api/src/modules/analysis/service.ts, services/python-engine/src/content_engine/analysis/sentences.py]
+    steps:
+      - { from: api, to: postgres, label: "analysis.draft queued" }
+      - { from: worker, to: api, label: "spaCy drafts" }
+      - { from: editor, to: dashboard, label: "correct and approve" }
+      - { from: website, to: api, label: "approved analysis with the lesson" }
+  - id: questions
+    name: Questions and grading
+    badge: Q
+    color: "#2e7f73"
+    status: built
+    summary: Questions come from the editor's file or AI drafts; answer keys stay on the server and answers are graded there.
+    paths: [apps/api/src/modules/assessment/, services/python-engine/src/content_engine/questions/draft.py]
+    steps:
+      - { from: worker, to: llama, label: "questions.suggest drafts" }
+      - { from: editor, to: dashboard, label: "accept or write questions" }
+      - { from: learner, to: website, label: "answer" }
+      - { from: website, to: api, label: "grade on the server" }
+  - id: listening
+    name: Listening lessons
+    badge: L
+    color: "#6c6889"
+    status: partial
+    summary: The LISTENING lesson kind exists in the database and the seed, but the CMS's Listening Studio is "Soon" and there's no listening page on the website yet.
+    paths: [packages/database/src/schema/common.ts]
+    steps:
+      - { from: editor, to: dashboard, label: "Listening Studio (not built)" }
+  - id: writing
+    name: Writing practice
+    badge: W
+    color: "#a5a1c2"
+    status: planned
+    summary: Not in the code. Proposed only.
+    steps: []
+
+frontend:
+  - id: reading-page
+    name: Reading page
+    description: Tabs (Article, Questions, Lexical Vocabulary, Download), sticky voice-over bar, translations (On demand, Sentence by sentence, Chunk by chunk), Analysis Mode, chunk links and chunk cards.
+    paths: [apps/website/components/reading-experience.tsx]
+  - id: reading-prefs
+    name: Reading settings (state)
+    description: One external store (useSyncExternalStore) kept in localStorage; no learner account yet.
+    paths: [apps/website/lib/reading-prefs.ts]
+  - id: player
+    name: Audio player
+    description: Plays the voice-over and lights up the word or sentence with the CSS Highlight API (no re-render).
+    paths: [apps/website/components/audio-player.tsx]
+  - id: website-api
+    name: Website's API client
+    description: Server-side GraphQL with typed documents; nothing secret reaches the browser.
+    paths: [apps/website/lib/api.ts]
+  - id: theme
+    name: Shared theme
+    description: Lavender and Planner themes for both apps, chosen in the header, applied before paint.
+    paths: [packages/ui/src/site-theme.css, packages/ui/src/theme-picker.tsx]
+  - id: cms-editor
+    name: Lesson editor (CMS)
+    description: Four parts (script, voice-over, vocabulary, questions) plus translations and Analysis Mode, with server actions calling the API.
+    paths: [apps/dashboard/components/lesson-parts.tsx, "apps/dashboard/app/(editor)/lessons/[id]/actions.ts"]
+  - id: cms-auth
+    name: CMS sign-in
+    description: Auth.js v5 (email link, password, optional Google), invite only; sessions in PostgreSQL.
+    paths: [apps/dashboard/auth.ts]
+
+backend:
+  - id: graphql
+    name: GraphQL layer
+    description: Schema-first SDL with generated resolver types; depth, size and cost limits; DataLoaders per request.
+    paths: [packages/graphql/schema/, apps/api/src/graphql/limits.ts, apps/api/src/resolvers/]
+  - id: context
+    name: Request context
+    description: Finds the actor (editor session, worker service token or anonymous) and their site role for every request.
+    paths: [apps/api/src/context.ts, apps/api/src/auth/actor.ts]
+  - id: queue
+    name: Job queue
+    description: Jobs in PostgreSQL, claimed with FOR UPDATE SKIP LOCKED, with leases and retries; idempotency keys stop duplicates.
+    paths: [apps/api/src/modules/jobs/service.ts]
+  - id: immutability
+    name: Published revisions are frozen
+    description: Database triggers refuse changes to published revisions and their parts; edits go into a new draft.
+    paths: [packages/database/migrations/]
+  - id: routes
+    name: HTTP routes besides GraphQL
+    description: Media (signed, Range), downloads (PDF/Word), worker uploads and health checks.
+    paths: [apps/api/src/app.ts, apps/api/src/modules/downloads/]
+
+ai:
+  - id: qwen
+    name: Qwen3-14B on llama-server (local)
+    description: Translations (vi/fr/de), chunk translations, chunk links, question drafts, vocabulary suggestions and missing dictionary translations. Runs on this Mac's CPU; the worker calls it like the OpenAI API.
+    status: built
+    paths: [services/python-engine/src/content_engine/vocab/llm.py, services/python-engine/src/content_engine/translations/, services/python-engine/src/content_engine/questions/draft.py]
+    details: { Where: "this Mac, port 8400, started by hand", Jobs: "translations.translate, translations.chunks, translations.chunklinks, questions.suggest, vocab.suggest, dictionary.translate", When down: "jobs finish with nothing; the editor retries" }
+  - id: spacy
+    name: spaCy (en_core_web_sm)
+    description: Words and phrases for the dictionary, vocabulary candidates and Analysis Mode drafts. Runs inside the worker; free and local.
+    status: built
+    paths: [services/python-engine/src/content_engine/vocab/nlp.py, services/python-engine/src/content_engine/analysis/sentences.py, services/python-engine/src/content_engine/dictionary/words.py]
+    details: { Where: "worker container", Jobs: "analysis.draft, dictionary.words, vocab.suggest" }
+  - id: tts
+    name: ElevenLabs text to speech
+    description: Voice-overs with word timings and the dictionary's UK and US word sounds. A silent fake voice is used by tests (TTS_PROVIDER=fake).
+    status: built
+    paths: [services/python-engine/src/content_engine/tts/]
+    details: { Where: "outside service, called by the worker", Jobs: "tts.generate, dictionary.voice", Limits: "warn at 80%, stop word voicing at 95% of the month" }
+  - id: fakes
+    name: Test stand-ins
+    description: pnpm e2e:stack swaps every paid or slow AI for free stand-ins (silent voices, "[VI]" translations, no LLM).
+    status: built
+    paths: [infrastructure/e2e-db.sh]
+
+storage:
+  - id: pg
+    name: PostgreSQL (volume pgdata)
+    description: All text and structure, including lesson text as rich-text JSON, translations, analysis and the job queue.
+    paths: [packages/database/src/schema/]
+  - id: media-files
+    name: Media files (volume media, /data/media)
+    description: Voice-overs under <site>/audio/ and word sounds under <site>/words/. Rows in media_assets; served by the API through HMAC-signed links.
+    paths: [apps/api/src/modules/media/]
+  - id: downloads-cache
+    name: Download files
+    description: Made on request from the published revision; up to 60 kept in the API process's memory.
+    paths: [apps/api/src/modules/downloads/]
+  - id: browser
+    name: The learner's browser
+    description: Only reading settings and the theme (localStorage). No account data.
+    paths: [apps/website/lib/reading-prefs.ts]
+  - id: backups
+    name: Local backups
+    description: Database dumps and audio archives made before clean-ups, in the git-ignored .backups folder.
+  - id: images
+    name: Images
+    description: No uploaded images yet (Media Library is "Soon"); icons and emoji only.
+    status: planned
+
+debt:
+  - id: R1
+    severity: high
+    kind: Delivery
+    title: Almost nothing is on main
+    detail: main holds only the Phase 0 commit; everything since sits on a long stack of feature branches.
+    fix: Review and merge the stack into main in order, oldest first; then work in short branches off main.
+  - id: R2
+    severity: high
+    kind: Data
+    title: Browser tests shared the development database
+    detail: Fixed on 2 December 2026. pnpm e2e:stack now uses its own database (english_e2e).
+    fix: Done.
+    status: fixed
+    paths: [infrastructure/e2e-db.sh]
+  - id: R3
+    severity: medium
+    kind: Storage
+    title: Media lives on a local Docker volume
+    detail: The only storage driver serves files from the API process; replaced word sounds are never deleted.
+    fix: Add an S3-compatible driver (R2) and a clean-up job for unused files.
+    paths: [apps/api/src/modules/media/]
+  - id: R4
+    severity: medium
+    kind: Operations
+    title: The local AI is started by hand
+    detail: llama-server runs outside Docker; when it's down, AI jobs finish with nothing.
+    fix: Run it as a supervised service, or use a hosted model with a spending limit.
+  - id: R5
+    severity: medium
+    kind: Scalability
+    title: Per-process state in the API
+    detail: Rate limits and the download cache live in one process's memory, so a second API copy wouldn't share them.
+    fix: Move both to PostgreSQL or Redis before running more than one API copy.
+    paths: [apps/api/src/modules/rate-limit.ts, apps/api/src/modules/downloads/]
+  - id: R6
+    severity: medium
+    kind: Throughput
+    title: One worker, one job at a time
+    detail: A long translation holds up voicing and analysis.
+    fix: Run a second worker for quick jobs, or split job types between workers.
+    paths: [services/python-engine/src/content_engine/worker.py]
+  - id: R7
+    severity: medium
+    kind: Legal
+    title: Commercial use not yet cleared
+    detail: ElevenLabs needs a plan that allows commercial audio; the Qwen3 licence and the credits need a lawyer's check.
+    fix: Do the pre-launch checks in ADR 0017.
+    paths: [docs/adr/0017-licences-and-credits.md]
+  - id: R8
+    severity: medium
+    kind: Security
+    title: No two-step sign-in for editors
+    detail: Editors sign in with an email link, Google or a password only.
+    fix: Add a second factor before the CMS goes online.
+    paths: [apps/dashboard/auth.ts]
+  - id: R9
+    severity: low
+    kind: Quality
+    title: spaCy's small model is often wrong on O, C and A
+    detail: Analysis drafts need an editor's check.
+    fix: Try en_core_web_trf or AI-assisted drafts, measured on approved sentences.
+  - id: R10
+    severity: low
+    kind: Code
+    title: Switched-off code
+    detail: The Quick dictionary card and Shadowing are built but hidden; the Chunk by chunk mode still exists.
+    fix: Decide to keep or remove each.
+    paths: [apps/website/components/reading-experience.tsx]
+
+roadmap:
+  - { name: Reading lessons, library, search, themes, status: built, adr: "0003" }
+  - { name: Voice-overs with read-along, status: built, adr: "0005" }
+  - { name: IELTS questions, AI drafts, grading, status: built, adr: "0008" }
+  - { name: Sentence translations vi / fr / de, status: built, adr: "0009" }
+  - { name: Lessons from three files, status: built, adr: "0012" }
+  - { name: Downloads (PDF / Word), status: built, adr: "0013" }
+  - { name: Quick dictionary data and Dictionary page, status: built, adr: "0014" }
+  - { name: Quick dictionary card on the article, status: off, adr: "0014" }
+  - { name: Analysis Mode, status: built, adr: "0019" }
+  - { name: Chunk-by-chunk translations (vi), status: built, adr: "0021" }
+  - { name: Chunk links, status: built, adr: "0022" }
+  - { name: Chunk cards, status: built, adr: "0023" }
+  - { name: Shadowing, status: off, adr: "0024", note: switch hidden }
+  - { name: Architecture Control Center, status: built, adr: "0025" }
+  - { name: Chunk-by-chunk translations fr / de, status: planned, adr: "0021" }
+  - { name: Listening lessons, status: partial, note: lesson kind exists; no studio or page yet }
+  - { name: Writing practice, status: proposed, note: not in the code }
+  - { name: Question Bank, Blog, Media Library, status: planned, note: '"Soon" in the CMS' }
+  - { name: Learner accounts and progress, status: planned, note: Phase 5 in docs/ROADMAP.md }
+  - { name: Object storage for media (R2 / S3), status: proposed }
+  - { name: Two-step sign-in for editors, status: proposed }
+  - { name: Supervised local AI or hosted model, status: proposed }
