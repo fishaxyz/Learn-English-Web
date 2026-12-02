@@ -44,6 +44,7 @@ export type GEdge = {
   dashed?: boolean;
 };
 
+/** Layout direction: DOWN (top to bottom, easiest to follow) unless a view asks otherwise. */
 export type Graph = { nodes: GNode[]; edges: GEdge[]; direction?: "RIGHT" | "DOWN" };
 
 const fmtBytes = (n: number) =>
@@ -262,7 +263,7 @@ function structure(s: Snapshot): Graph {
           target: `t-${byName.get(d.name)?.path}`,
           color: "#7357f6",
         });
-  return { nodes, edges, direction: "RIGHT" };
+  return { nodes, edges };
 }
 
 function frontend(s: Snapshot): Graph {

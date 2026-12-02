@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  applyNodeChanges,
   BaseEdge,
   Controls,
   EdgeLabelRenderer,
@@ -10,21 +11,25 @@ import {
   Position,
   ReactFlow,
   ReactFlowProvider,
+  getSmoothStepPath,
+  useInternalNode,
   useNodesInitialized,
   useReactFlow,
   type Edge,
   type EdgeProps,
   type Node,
+  type NodeChange,
   type NodeProps,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import ELK, { type ElkExtendedEdge, type ElkNode } from "elkjs/lib/elk.bundled.js";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Details, GEdge, GNode, Graph } from "../../lib/architecture/graphs";
 
 /**
  * One Control Center diagram (ADR 0025): ELK places the boxes (groups inside groups, arrows around them), React Flow
- * draws them with zoom, pan, a minimap and full screen. A group's ▾ folds it into one box; a click shows details.
+ * draws them with zoom, pan, a minimap and full screen. A group's − folds it into one box; a click shows details.
+ * Boxes and groups can be dragged (a group carries what's inside it); "Tidy up" puts everything back.
  */
 
 const elk = new ELK();
@@ -56,6 +61,9 @@ type EdgeData = {
   badge?: string;
   color: string;
   dashed?: boolean;
+  /** Where ELK placed the two ends' boxes (top-left corners). */
+  from: { x: number; y: number };
+  to: { x: number; y: number };
 };
 const LABEL_H = 20;
 const labelWidth = (e: { label?: string; badge?: string }) =>
@@ -70,7 +78,7 @@ function Box({ data }: NodeProps<Node<BoxData>>) {
     <div
       className={`relative flex h-full w-full cursor-pointer flex-col justify-center gap-0.5 rounded-xl border px-3 py-1.5 shadow-sm transition hover:shadow-md ${style?.box} ${node.dashed ? "border-dashed" : ""}`}
     >
-      <Handle type="target" position={Position.Left} className="!opacity-0" isConnectable={false} />
+      <Handle type="target" position={Position.Top} className="!opacity-0" isConnectable={false} />
       <div className="flex items-center gap-1.5">
         {node.tag ? (
           <span className="rounded border border-current/25 px-1 font-mono text-[9px] leading-tight opacity-70">
@@ -104,7 +112,7 @@ function Box({ data }: NodeProps<Node<BoxData>>) {
           ＋
         </button>
       ) : null}
-      <Handle type="source" position={Position.Right} className="!opacity-0" isConnectable={false} />
+      <Handle type="source" position={Position.Bottom} className="!opacity-0" isConnectable={false} />
     </div>
   );
 }
@@ -115,7 +123,7 @@ function Frame({ data }: NodeProps<Node<FrameData>>) {
     <div
       className={`h-full w-full rounded-2xl border-2 ${node.dashed ? "border-dashed border-line bg-paper/40" : "border-line/80 bg-surface/70"}`}
     >
-      <Handle type="target" position={Position.Left} className="!opacity-0" isConnectable={false} />
+      <Handle type="target" position={Position.Top} className="!opacity-0" isConnectable={false} />
       <div className="flex items-center gap-2 px-3 pt-2">
         {node.tag ? (
           <span className="rounded border border-line px-1 font-mono text-[9px] text-muted uppercase">{node.tag}</span>
@@ -134,27 +142,50 @@ function Frame({ data }: NodeProps<Node<FrameData>>) {
           −
         </button>
       </div>
-      <Handle type="source" position={Position.Right} className="!opacity-0" isConnectable={false} />
+      <Handle type="source" position={Position.Bottom} className="!opacity-0" isConnectable={false} />
     </div>
   );
 }
 
-function ElkEdge({ id, data, markerEnd }: EdgeProps<Edge<EdgeData>>) {
-  const points = data?.points ?? [];
-  if (points.length < 2 || !data) return null;
-  const path = points.map((p, i) => `${i ? "L" : "M"} ${p.x} ${p.y}`).join(" ");
-  // The label sits on the longest straight piece.
-  let best = 0;
-  let mid = data.at ?? points[0] ?? { x: 0, y: 0 };
-  for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1];
-    const b = points[i];
-    if (!a || !b) continue;
-    const len = Math.hypot(b.x - a.x, b.y - a.y);
-    if (!data.at && len > best) {
-      best = len;
-      mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-    }
+const near = (a: number, b: number) => Math.abs(a - b) < 0.5;
+
+function ElkEdge({
+  id,
+  source,
+  target,
+  data,
+  markerEnd,
+  sourceX,
+  sourceY,
+  targetX,
+  targetY,
+}: EdgeProps<Edge<EdgeData>>) {
+  // A drag moves the ends away from where ELK placed them; the route moves (or is redrawn) with them.
+  const src = useInternalNode(source)?.internals.positionAbsolute;
+  const tgt = useInternalNode(target)?.internals.positionAbsolute;
+  if (!data || data.points.length < 2) return null;
+  const ds = src ? { x: src.x - data.from.x, y: src.y - data.from.y } : { x: 0, y: 0 };
+  const dt = tgt ? { x: tgt.x - data.to.x, y: tgt.y - data.to.y } : { x: 0, y: 0 };
+  let path: string;
+  let mid: { x: number; y: number };
+  if (near(ds.x, dt.x) && near(ds.y, dt.y)) {
+    // Both ends moved the same way (or not at all): keep ELK's route, shifted.
+    const points = data.points.map((p) => ({ x: p.x + ds.x, y: p.y + ds.y }));
+    path = points.map((p, i) => `${i ? "L" : "M"} ${p.x} ${p.y}`).join(" ");
+    mid = data.at ? { x: data.at.x + ds.x, y: data.at.y + ds.y } : longestMiddle(points);
+  } else {
+    // The ends moved apart: a fresh stepped line, top to bottom.
+    const [d, lx, ly] = getSmoothStepPath({
+      sourceX,
+      sourceY,
+      targetX,
+      targetY,
+      sourcePosition: Position.Bottom,
+      targetPosition: Position.Top,
+      borderRadius: 8,
+    });
+    path = d;
+    mid = { x: lx, y: ly };
   }
   return (
     <>
@@ -184,6 +215,23 @@ function ElkEdge({ id, data, markerEnd }: EdgeProps<Edge<EdgeData>>) {
       ) : null}
     </>
   );
+}
+
+/** The middle of the longest straight piece, where a label reads best. */
+function longestMiddle(points: { x: number; y: number }[]) {
+  let best = 0;
+  let mid = points[0] ?? { x: 0, y: 0 };
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1];
+    const b = points[i];
+    if (!a || !b) continue;
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (len > best) {
+      best = len;
+      mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    }
+  }
+  return mid;
 }
 
 const nodeTypes = { box: Box, frame: Frame };
@@ -239,7 +287,8 @@ async function layout(graph: Graph, folded: Set<string>, onFold: (id: string) =>
     id: "root",
     layoutOptions: {
       "elk.algorithm": "layered",
-      "elk.direction": graph.direction ?? "RIGHT",
+      // Top to bottom: easier to follow, reading down the page.
+      "elk.direction": graph.direction ?? "DOWN",
       "elk.hierarchyHandling": "INCLUDE_CHILDREN",
       "elk.edgeRouting": "ORTHOGONAL",
       "elk.layered.spacing.nodeNodeBetweenLayers": "70",
@@ -312,9 +361,10 @@ async function layout(graph: Graph, folded: Set<string>, onFold: (id: string) =>
         // Known sizes up front: React Flow fits the view and draws the minimap without waiting to measure.
         width: c.width,
         height: c.height,
-        style: { width: c.width, height: c.height },
-        draggable: false,
+        draggable: true,
         selectable: true,
+        // A group carries its boxes; a box dragged towards the edge makes its group grow to keep holding it.
+        ...(parentId ? { expandParent: true } : {}),
         zIndex: frame ? 0 : 2,
       });
       order(c);
@@ -352,6 +402,8 @@ async function layout(graph: Graph, folded: Set<string>, onFold: (id: string) =>
           badge: g.badge,
           color,
           dashed: g.dashed,
+          from: abs.get(g.s) ?? { x: 0, y: 0 },
+          to: abs.get(g.t) ?? { x: 0, y: 0 },
         } satisfies EdgeData,
       });
     }
@@ -366,6 +418,8 @@ function Canvas({ graph, onSelect }: { graph: Graph; onSelect: (d: Details) => v
     () => new Set(graph.nodes.filter((n) => n.folded).map((n) => n.id))
   );
   const [laid, setLaid] = useState<Laid | null>(null);
+  const [nodes, setNodes] = useState<Node[]>([]);
+  const onNodesChange = useCallback((changes: NodeChange[]) => setNodes((now) => applyNodeChanges(changes, now)), []);
   const [error, setError] = useState<string | null>(null);
   const flow = useReactFlow();
   const byId = useMemo(() => new Map(graph.nodes.map((n) => [n.id, n])), [graph]);
@@ -383,6 +437,7 @@ function Canvas({ graph, onSelect }: { graph: Graph; onSelect: (d: Details) => v
       .then((r) => {
         if (!live) return;
         setLaid(r);
+        setNodes(r.nodes);
         setError(null);
       })
       .catch((e: unknown) => live && setError(String(e)));
@@ -401,7 +456,8 @@ function Canvas({ graph, onSelect }: { graph: Graph; onSelect: (d: Details) => v
   if (!laid) return <p className="p-6 text-sm text-muted">Placing the boxes…</p>;
   return (
     <ReactFlow
-      nodes={laid.nodes}
+      nodes={nodes}
+      onNodesChange={onNodesChange}
       edges={laid.edges}
       nodeTypes={nodeTypes}
       edgeTypes={edgeTypes}
@@ -409,7 +465,7 @@ function Canvas({ graph, onSelect }: { graph: Graph; onSelect: (d: Details) => v
       minZoom={0.1}
       maxZoom={2.5}
       nodesConnectable={false}
-      nodesDraggable={false}
+      nodesDraggable
       proOptions={{ hideAttribution: true }}
       onNodeClick={(_, n) => {
         const g = byId.get(n.id);
@@ -429,6 +485,19 @@ function Canvas({ graph, onSelect }: { graph: Graph; onSelect: (d: Details) => v
       }}
     >
       <Controls showInteractive={false} position="bottom-left" />
+      <div className="absolute top-3 left-3 z-10">
+        <button
+          type="button"
+          title="Put every box back where the layout placed it"
+          onClick={() => {
+            setNodes(laid.nodes);
+            void flow.fitView({ padding: 0.06, duration: 250 });
+          }}
+          className="rounded-full border border-line bg-surface px-3 py-1 text-xs font-semibold shadow-sm hover:text-accent"
+        >
+          ↺ Tidy up
+        </button>
+      </div>
       <MiniMap
         pannable
         zoomable

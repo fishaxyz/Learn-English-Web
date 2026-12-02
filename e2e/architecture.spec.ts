@@ -30,6 +30,21 @@ test("an owner syncs the Architecture Control Center, and only allowed roles can
   await expect(details.getByText("apps/api/src/app.ts")).toBeVisible();
   await expect(details.getByText("🔵 Scanned")).toBeVisible();
 
+  // Boxes can be dragged; Tidy up puts them back.
+  const apiBox = diagram.locator(".react-flow__node", { hasText: /^container\s*api/ });
+  const before = await apiBox.boundingBox();
+  if (!before) throw new Error("no api box");
+  // Its place in the diagram (not on screen, where zoom changes it).
+  const placeOf = async () => (await apiBox.getAttribute("style"))?.match(/transform: [^;]+/)?.[0];
+  const placed = await placeOf();
+  await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(before.x + before.width / 2 + 60, before.y + before.height / 2 + 40, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(async () => (await apiBox.boundingBox())?.x ?? 0).toBeGreaterThan(before.x + 20);
+  await page.getByRole("button", { name: "↺ Tidy up" }).click();
+  await expect.poll(placeOf).toBe(placed);
+
   // Tables come from the code; links come from PostgreSQL.
   await sections.getByRole("button", { name: "Database Architecture" }).click();
   await expect(diagram.locator(".react-flow__node", { hasText: "architecture_state" })).toBeVisible();

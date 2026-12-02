@@ -37,6 +37,9 @@ Architecture Explorer (branch docs/architecture-explorer) had no protection and 
 - **Diagrams**: React Flow 12 (MIT) draws them, ELK (elkjs, EPL-2.0, used unmodified) places the boxes, groups inside
   groups, orthogonal arrows and room for labels. Groups fold into one box; a click shows details with the files in
   the code; zoom, fit, minimap and full screen. Box colour shows what a part does; numbered badges show a flow's steps.
+  Every view reads top to bottom (easier to follow than left to right). Boxes and groups can be dragged: a group
+  carries its boxes, a box dragged outward makes its group grow, arrows move with their ends (or are redrawn as a
+  stepped line when the ends move apart), and "Tidy up" puts everything back where ELK placed it.
 
 ## Consequences
 
