@@ -42,7 +42,7 @@ pnpm docker:ps            # status and health of each service
 pnpm docker:down          # stop (the database volume is kept)
 ```
 
-Load the sample lessons, and invite yourself to the dashboard:
+Set up the site (its topics and exam labels; no sample lessons), and invite yourself to the dashboard:
 
 ```sh
 pnpm docker:seed                                   # safe to run again
@@ -80,7 +80,7 @@ The API needs a running PostgreSQL at `DATABASE_URL` (Docker's is on port 5434).
 
 ```sh
 pnpm db:migrate           # apply migrations to DATABASE_URL
-pnpm db:seed              # sample lessons on the DEFAULT_SITE_DOMAIN site
+pnpm db:seed              # the SEED_SITE_DOMAIN site (add --samples for sample words and lessons)
 ```
 
 To run the worker:
@@ -96,8 +96,9 @@ GRAPHQL_API_URL=http://localhost:4400 uv run content-engine-worker
 ```sh
 pnpm check                # format, lint, type checks and tests (TypeScript)
 pnpm build                # production builds of the API, website and dashboard
-pnpm e2e:stack            # the stack with free, silent test voices (TTS_PROVIDER=fake): run before pnpm e2e
-pnpm e2e                  # browser tests against the running stack (needs the seed and an invited owner@example.test)
+pnpm e2e:stack            # the test stack: its own database (english_e2e), free silent voices: run before pnpm e2e
+pnpm e2e                  # browser tests against the test stack; their lessons never reach your CMS
+pnpm docker:up            # afterwards: back to your own database and real voices
 pnpm codegen              # regenerate GraphQL types after editing packages/graphql/schema
 pnpm --filter @english/database db:generate --name=<change>   # a migration after editing the Drizzle schema
 

@@ -1,6 +1,8 @@
 # Local development: every core service, each started once the ones it needs are healthy.
 # Run from the repository root:  pnpm docker:up   (reads ./.env; copy .env.example first)
 # Ports listen on 127.0.0.1 only, so nothing is exposed to the local network.
+# APP_DB: the database the apps use; POSTGRES_DB (your CMS) unless set. `pnpm e2e:stack` sets it to english_e2e, so
+# the end-to-end tests' lessons never reach the CMS (infrastructure/e2e-db.sh).
 name: english-skills
 
 services:
@@ -27,7 +29,7 @@ services:
       dockerfile: infrastructure/docker/api.Dockerfile
     command: ["node", "dist/migrate.js"]
     environment:
-      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${APP_DB:-${POSTGRES_DB}}
     depends_on:
       postgres:
         condition: service_healthy
@@ -37,7 +39,7 @@ services:
       context: ..
       dockerfile: infrastructure/docker/api.Dockerfile
     environment:
-      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${APP_DB:-${POSTGRES_DB}}
       API_PORT: "4400"
       CORS_ORIGINS: ${CORS_ORIGINS:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
@@ -91,7 +93,7 @@ services:
       GRAPHQL_API_URL: http://api:4400
       PORT: "3401"
       # Auth.js keeps editors' sessions in the database.
-      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${APP_DB:-${POSTGRES_DB}}
       AUTH_SECRET: ${AUTH_SECRET:?set AUTH_SECRET in .env}
       AUTH_URL: http://localhost:3401
       AUTH_TRUST_HOST: "true"

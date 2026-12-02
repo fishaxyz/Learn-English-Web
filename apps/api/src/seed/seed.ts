@@ -50,14 +50,19 @@ export async function seedLesson(
   return { resourceId: resource.id, localizationId: localization.id, revisionId: draftId };
 }
 
-/** Seeds one site with sample lessons. Does nothing if the site already exists. */
-export async function seed(db: Database, domain: string, name = "English Skills") {
+/**
+ * Seeds one site: its topics and exam labels, and with `samples` (the tests' databases) sample words and lessons too.
+ * The CMS's own site gets no samples. Does nothing to an existing site, except bring its samples up to date.
+ */
+export async function seed(db: Database, domain: string, name = "English Skills", { samples = true } = {}) {
   const [existing] = await db.select().from(schema.sites).where(eq(schema.sites.domain, domain));
-  if (existing) return { siteId: existing.id, created: false, linked: await upgradeSamples(db, existing.id) };
+  if (existing)
+    return { siteId: existing.id, created: false, linked: samples ? await upgradeSamples(db, existing.id) : 0 };
 
   const site = one(await db.insert(schema.sites).values({ domain, name }).returning());
   await db.insert(schema.topics).values(TOPICS.map((t) => ({ siteId: site.id, ...t })));
   await db.insert(schema.examLabels).values(EXAM_LABELS.map((l) => ({ siteId: site.id, ...l })));
+  if (!samples) return { siteId: site.id, created: true };
 
   const senseRevisions = new Map<string, string>();
   for (const s of SENSES) {
