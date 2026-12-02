@@ -78,6 +78,14 @@ test("a learner checks one sentence in free writing, and the mode is kept in the
   await expect(mistakes.getByRole("listitem")).toHaveCount(3);
   await expect(mistakes.getByText("Verb tense")).toBeVisible();
   await expect(mistakes.getByText("'Buy' is irregular: its past tense is 'bought'.")).toBeVisible();
+  // Marked like a teacher's pen: the fix written above the struck word; hovering shows why.
+  const mark = result.getByRole("button", { name: "Grammar: Verb tense (“go”)" });
+  await expect(mark.locator("rt")).toHaveText("went");
+  await expect(result.getByRole("tooltip").filter({ hasText: "Use the past tense" })).toBeHidden();
+  await mark.hover();
+  await expect(
+    result.getByRole("tooltip").filter({ hasText: "Use the past tense for finished actions." })
+  ).toBeVisible();
   await result.getByRole("button", { name: "Grammar: Article or determiner (“a”)" }).click();
   await expect(mistakes.getByRole("button", { pressed: true })).toContainText("Use 'an' before a vowel sound.");
   await expect(panel.getByRole("article", { name: "Natural version" })).toContainText(

@@ -401,7 +401,11 @@ function Result({
   );
 }
 
-/** The learner's text with each mistake marked; a missing word shows as ‸ where it goes. */
+/**
+ * The learner's text marked as a teacher would with a red pen: wrong words struck through with the fix written
+ * above, a ‸ where a word is missing (the word above it), a struck word to take out, and a wavy line with "?" for
+ * a word to check. Hovering over a mark (or focusing or tapping it) shows its explanation.
+ */
 function Marked({
   text,
   issues,
@@ -420,22 +424,73 @@ function Marked({
     if (issue.start < at) return; // overlapping marks: the first one wins
     if (issue.start > at) parts.push(chars.slice(at, issue.start).join(""));
     const words = chars.slice(issue.start, issue.end).join("");
-    const style = CATEGORY[issue.category];
-    parts.push(
-      <button
-        key={i}
-        type="button"
-        onClick={() => onPick(i)}
-        aria-label={`${style.name}: ${issue.label}${words ? ` (“${words}”)` : ""}`}
-        className={`rounded-md px-0.5 underline decoration-2 underline-offset-4 transition ${style.mark} ${selected === i ? "ring-2 ring-accent" : ""}`}
-      >
-        {words || <span aria-hidden="true">‸</span>}
-      </button>
-    );
+    parts.push(<PenMark key={i} id={i} issue={issue} words={words} open={selected === i} onPick={() => onPick(i)} />);
     at = issue.end;
   });
   if (at < chars.length) parts.push(chars.slice(at).join(""));
-  return <p className="font-serif text-xl leading-loose">{parts}</p>;
+  return <p className="font-serif text-xl leading-[3]">{parts}</p>;
+}
+
+const PEN = "font-[family-name:var(--font-patrick)] text-bad";
+
+function PenMark({
+  id,
+  issue,
+  words,
+  open,
+  onPick,
+}: {
+  id: number;
+  issue: Issue;
+  words: string;
+  open: boolean;
+  onPick: () => void;
+}) {
+  const style = CATEGORY[issue.category];
+  const tip = `pen-tip-${id}`;
+  const missing = !words;
+  const unsure = Boolean(words) && !issue.suggestion && issue.category === "SPELLING";
+  const takeOut = Boolean(words) && !issue.suggestion && !unsure;
+  const above = missing || !takeOut ? issue.suggestion || (unsure ? "?" : "") : "";
+  return (
+    <span className="group relative inline-block indent-0">
+      <button
+        type="button"
+        onClick={onPick}
+        aria-label={`${style.name}: ${issue.label}${words ? ` (“${words}”)` : ""}`}
+        aria-describedby={tip}
+        className={`rounded-md px-0.5 transition hover:bg-bad-soft focus-visible:bg-bad-soft focus-visible:outline-none ${open ? "bg-bad-soft" : ""}`}
+      >
+        <ruby className="[ruby-position:over]">
+          {missing ? (
+            <span className={`${PEN} text-2xl font-bold`}>‸</span>
+          ) : (
+            <span
+              className={
+                unsure
+                  ? "underline decoration-bad decoration-wavy decoration-2 underline-offset-4"
+                  : "line-through decoration-bad decoration-2"
+              }
+            >
+              {words}
+            </span>
+          )}
+          {above ? <rt className={`${PEN} pb-1 text-[1.35rem] leading-none tracking-wide`}>{above}</rt> : null}
+        </ruby>
+      </button>
+      <span
+        role="tooltip"
+        id={tip}
+        className={`pointer-events-none absolute left-1/2 top-full z-20 mt-1 flex w-max max-w-[min(18rem,80vw)] -translate-x-1/2 flex-col gap-1.5 rounded-2xl border border-line bg-surface p-3 text-left font-sans text-sm leading-snug shadow-lift transition group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100 ${open ? "visible opacity-100" : "invisible opacity-0"}`}
+      >
+        <span className="flex flex-wrap items-center gap-2">
+          <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${style.chip}`}>{style.name}</span>
+          <span className="font-semibold text-muted">{issue.label}</span>
+        </span>
+        <span className="text-ink">{issue.explanation}</span>
+      </span>
+    </span>
+  );
 }
 
 function Change({ issue }: { issue: Issue }) {

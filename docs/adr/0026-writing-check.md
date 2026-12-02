@@ -52,6 +52,10 @@ The owner asked for a second mode next to free writing, and chose:
 - The operation is now `checkWriting(text, question)`; the page has two tabs, remembered in the address
   (`/writing?mode=free`), and each keeps its own text and result when switching. A new question clears the answer.
 - About 30–40 seconds for a short answer on this Mac.
+- **Marked like a teacher's pen.** Each mistake is struck through in red with the fix handwritten above it (HTML
+  `<ruby>`, Patrick Hand): a ‸ with the word above for a missing word, a struck word to take out, a wavy line and
+  "?" for a word to check. Hovering over a mark, focusing it or tapping it pops up its type and explanation; the
+  cards below stay for phones and for reading them all at once.
 
 ## Consequences
 
