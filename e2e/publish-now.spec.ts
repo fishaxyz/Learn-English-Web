@@ -128,8 +128,6 @@ test("an admin publishes an essay with Publish now", async ({ page }) => {
   await page.getByRole("button", { name: "Reset" }).first().click();
   await expect(translated).toHaveCSS("color", "rgb(31, 78, 140)");
 
-  // Repeat loops the whole recording.
-  await expect(page.locator("audio")).not.toHaveAttribute("loop");
-  await page.getByRole("button", { name: "Repeat", exact: true }).click();
-  await expect(page.locator("audio")).toHaveAttribute("loop");
+  // The listen bar has no Repeat button.
+  await expect(page.getByRole("button", { name: /^Repeat/ })).toHaveCount(0);
 });

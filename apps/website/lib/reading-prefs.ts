@@ -7,12 +7,8 @@ export type FollowAlong = "word" | "sentence" | "combined";
 /** Where translations show: under a sentence the learner taps, under every sentence, or beneath every chunk. */
 export type DisplayMode = "on-demand" | "sentence" | "chunks";
 
-/** What Repeat loops: the whole recording, or the sentence being spoken. */
-export type RepeatMode = "recording" | "sentence";
-
 export type ReadingPrefs = {
   follow: FollowAlong;
-  repeat: RepeatMode;
   translate: boolean;
   language: string;
   display: DisplayMode;
@@ -35,10 +31,6 @@ export const FOLLOW_LABEL: Record<FollowAlong, string> = {
   sentence: "Sentence by sentence",
   combined: "Combined",
 };
-export const REPEAT_LABEL: Record<RepeatMode, string> = {
-  recording: "Whole recording",
-  sentence: "Current sentence",
-};
 export const DISPLAY_LABEL: Record<DisplayMode, string> = {
   "on-demand": "On demand",
   sentence: "Sentence by sentence",
@@ -49,7 +41,6 @@ const KEY = "learn-english-web:reading-prefs";
 const OLD_KEY = "learn-english-web:follow-along";
 const DEFAULTS: ReadingPrefs = {
   follow: "word",
-  repeat: "recording",
   translate: false,
   language: "vi",
   display: "sentence",
@@ -76,7 +67,6 @@ function read(): ReadingPrefs {
     const oldFollow = localStorage.getItem(OLD_KEY); // the first version kept only this
     cache = {
       follow: oneOf(stored?.follow ?? oldFollow, FOLLOW_LABEL, DEFAULTS.follow),
-      repeat: oneOf(stored?.repeat, REPEAT_LABEL, DEFAULTS.repeat),
       translate: typeof stored?.translate === "boolean" ? stored.translate : DEFAULTS.translate,
       language: (TRANSLATION_LANGUAGES as readonly string[]).includes(stored?.language ?? "")
         ? (stored?.language as string)

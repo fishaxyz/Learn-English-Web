@@ -39,8 +39,7 @@ const clearHighlights = () => {
 };
 
 /**
- * The lesson's voice-overs, in a bar at the top of the lesson that stays on screen while the learner scrolls: play, seek, speed, highlight style,
- * repeat, and a choice of voice ("Woman · UK"). While it plays, the word being spoken, its sentence, or both (the
+ * The lesson's voice-overs, in a bar at the top of the lesson that stays on screen while the learner scrolls: play, seek, speed, and a choice of voice ("Woman · UK"). While it plays, the word being spoken, its sentence, or both (the
  * learner's choice) are highlighted in the text with the browser's highlight API, so the text isn't re-rendered;
  * with auto-scroll on, the page follows the voice. No autoplay; nothing loads until the learner presses play
  * (AGENTS.md §9).
@@ -58,41 +57,12 @@ export const AudioPlayer = forwardRef<
   const [playing, setPlaying] = useState(false);
   const [now, setNow] = useState(0);
   const [speed, setSpeed] = useState<Speed>(1);
-  const [repeat, setRepeat] = useState(false);
   const [prefs] = useReadingPrefs();
   const stopAt = useRef<number | null>(null);
   const lastSentence = useRef<string | null>(null);
-  /** "Current sentence" repeat: the stretch of the recording being looped. */
-  const loopSpan = useRef<{ startMs: number; endMs: number } | null>(null);
   const track = tracks[index] ?? tracks[0];
   const duration = track?.durationMs ?? 0;
   const { follow, autoScroll } = prefs;
-  // The Repeat setting is no longer in Reading settings: Repeat loops the whole recording.
-  const repeatSentence = false;
-
-  /** Where in the recording the sentence being said at `ms` starts and ends. */
-  const sentenceTimesAt = useCallback(
-    (ms: number) => {
-      const container = text.current;
-      const timings = track?.wordTimings ?? [];
-      const word = [...timings].reverse().find((t) => t.startMs <= ms) ?? timings[0];
-      const block = word && container ? blockById(container, word.blockId) : null;
-      const sentence = word && block ? sentenceAt(blockText(block), word.start) : null;
-      if (!word || !sentence) return null;
-      const words = timings.filter(
-        (t) => t.blockId === word.blockId && t.start >= sentence.start && t.end <= sentence.end
-      );
-      const first = words[0];
-      const last = words[words.length - 1];
-      return first && last ? { startMs: first.startMs, endMs: last.endMs } : null;
-    },
-    [text, track]
-  );
-
-  // A new repeat choice (or turning it off) lets go of the sentence being looped.
-  useEffect(() => {
-    loopSpan.current = null;
-  }, [repeatSentence, track]);
 
   const highlight = useCallback(
     (ms: number, following: boolean) => {
@@ -166,9 +136,8 @@ export const AudioPlayer = forwardRef<
       const words = track?.wordTimings.filter((t) => t.blockId === blockId && t.start < end && t.end > start) ?? [];
       if (!el || !words.length) return false;
       const endMs = words[words.length - 1]?.endMs ?? null;
-      // With "Current sentence" repeat on, a tapped sentence loops; otherwise it plays once.
-      loopSpan.current = repeatSentence && endMs != null ? { startMs: words[0]?.startMs ?? 0, endMs } : null;
-      stopAt.current = repeatSentence ? null : endMs;
+      // A tapped sentence plays once.
+      stopAt.current = endMs;
       const from = (words[0]?.startMs ?? 0) / 1000;
       const go = () => {
         el.currentTime = from;
@@ -199,21 +168,12 @@ export const AudioPlayer = forwardRef<
         ref={audio}
         src={track.url ?? undefined}
         preload="none"
-        loop={repeat && !repeatSentence}
         onPlay={() => setPlaying(true)}
         onPause={() => {
           setPlaying(false);
           clearHighlights();
         }}
-        onEnded={(e) => {
-          const span = loopSpan.current;
-          if (repeatSentence && span) {
-            e.currentTarget.currentTime = span.startMs / 1000;
-            void e.currentTarget.play();
-            return;
-          }
-          setPlaying(false);
-        }}
+        onEnded={() => setPlaying(false)}
         onTimeUpdate={(e) => {
           const ms = e.currentTarget.currentTime * 1000;
           setNow(ms);
@@ -221,14 +181,6 @@ export const AudioPlayer = forwardRef<
             stopAt.current = null;
             e.currentTarget.pause();
             return;
-          }
-          if (repeatSentence) {
-            loopSpan.current ??= sentenceTimesAt(ms);
-            const span = loopSpan.current;
-            if (span && ms >= span.endMs) {
-              e.currentTarget.currentTime = span.startMs / 1000;
-              return;
-            }
           }
           highlight(ms, true);
         }}
@@ -261,7 +213,6 @@ export const AudioPlayer = forwardRef<
             onChange={(e) => {
               const ms = Number(e.target.value);
               setNow(ms);
-              loopSpan.current = null; // moving on: repeat the sentence found there
               if (audio.current) audio.current.currentTime = ms / 1000;
             }}
             className="flex-1 accent-[var(--color-accent)]"
@@ -280,15 +231,6 @@ export const AudioPlayer = forwardRef<
             className={`${button} bg-paper`}
           >
             {SPEED_LABEL[speed]}
-          </button>
-          <button
-            type="button"
-            aria-pressed={repeat}
-            title="Repeat the whole recording"
-            onClick={() => setRepeat(!repeat)}
-            className={button}
-          >
-            {repeat && repeatSentence ? "Repeat sentence" : "Repeat"}
           </button>
           {/* One voice is named under the lesson's title; with several, the learner picks one here. */}
           {tracks.length > 1 ? (
