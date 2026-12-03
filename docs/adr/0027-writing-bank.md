@@ -69,11 +69,13 @@ prompt and on the admin's check.
 
 ## Update: filters and batch actions
 
-- **Filters.** Besides level and status, approved questions can be shown with **No hints in** Vietnamese, French
-  and/or German (missing hints, drafted or approved, in any ticked language) and **No samples** (none made yet). Each
-  row shows hints approved and to check per language, sample answers' state, and "Being made…" while a job runs.
+- **Filters.** Each is a tick box with its choice: **Level** (All, A2, B1, B2, C1; All by default; works on every
+  tab), and on the Approved tab **No hints in** a language (Vietnamese by default; drafted hints count as made) and
+  **No samples**. The language list says how many approved questions at that level miss hints in each, and the
+  Samples box how many miss sample answers. Each row shows hints approved and to check per language, sample answers'
+  state, and "Being made…" while a job runs.
 - **Batch actions.** Tick questions (or "Select all shown") and act on up to 200 at once, in one transaction. On
-  the Approved tab there are just two: **Make hints** (in the languages ticked under "No hints in") and **Make
+  the Approved tab there are just two: **Make hints** (in the language chosen under "No hints in") and **Make
   samples**. They only fill gaps (not where hints or samples exist or are being made; redo one on its own page), and
   what they make is approved automatically as it arrives if it passes the same checks as an admin's approval (any
   that fail stay drafts). The To check tab approves or rejects drafts; the Archived tab restores or deletes. Skipped

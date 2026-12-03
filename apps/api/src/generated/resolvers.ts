@@ -2167,11 +2167,21 @@ export type WritingBankItem = {
   working: Scalars['Boolean']['output'];
 };
 
+export type WritingBankMissing = {
+  __typename?: 'WritingBankMissing';
+  de: Scalars['Int']['output'];
+  fr: Scalars['Int']['output'];
+  samples: Scalars['Int']['output'];
+  vi: Scalars['Int']['output'];
+};
+
 export type WritingBankOverview = {
   __typename?: 'WritingBankOverview';
   counts: Array<WritingBankCount>;
   /** Why the latest job failed, in words an admin can act on. */
   error?: Maybe<Scalars['String']['output']>;
+  /** How many approved questions (at the level asked, or all) are missing hints in each language, or sample answers. */
+  missing: WritingBankMissing;
   questions: Array<WritingBankItem>;
   /** The latest question-making job on this site. */
   state: VocabularySuggestionsState;
@@ -2654,6 +2664,7 @@ export type ResolversTypes = {
   WritingBankCount: ResolverTypeWrapper<WritingBankCount>;
   WritingBankHints: ResolverTypeWrapper<WritingBankHints>;
   WritingBankItem: ResolverTypeWrapper<WritingBankItem>;
+  WritingBankMissing: ResolverTypeWrapper<WritingBankMissing>;
   WritingBankOverview: ResolverTypeWrapper<WritingBankOverview>;
   WritingBankQuestion: ResolverTypeWrapper<WritingBankQuestion>;
   WritingBankStatus: WritingBankStatus;
@@ -2819,6 +2830,7 @@ export type ResolversParentTypes = {
   WritingBankCount: WritingBankCount;
   WritingBankHints: WritingBankHints;
   WritingBankItem: WritingBankItem;
+  WritingBankMissing: WritingBankMissing;
   WritingBankOverview: WritingBankOverview;
   WritingBankQuestion: WritingBankQuestion;
   WritingBatchResult: WritingBatchResult;
@@ -3806,9 +3818,17 @@ export type WritingBankItemResolvers<ContextType = GraphQLContext, ParentType ex
   working?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
 };
 
+export type WritingBankMissingResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['WritingBankMissing'] = ResolversParentTypes['WritingBankMissing']> = {
+  de?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  fr?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  samples?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  vi?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+};
+
 export type WritingBankOverviewResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['WritingBankOverview'] = ResolversParentTypes['WritingBankOverview']> = {
   counts?: Resolver<Array<ResolversTypes['WritingBankCount']>, ParentType, ContextType>;
   error?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  missing?: Resolver<ResolversTypes['WritingBankMissing'], ParentType, ContextType>;
   questions?: Resolver<Array<ResolversTypes['WritingBankItem']>, ParentType, ContextType>;
   state?: Resolver<ResolversTypes['VocabularySuggestionsState'], ParentType, ContextType>;
 };
@@ -4022,6 +4042,7 @@ export type Resolvers<ContextType = GraphQLContext> = {
   WritingBankCount?: WritingBankCountResolvers<ContextType>;
   WritingBankHints?: WritingBankHintsResolvers<ContextType>;
   WritingBankItem?: WritingBankItemResolvers<ContextType>;
+  WritingBankMissing?: WritingBankMissingResolvers<ContextType>;
   WritingBankOverview?: WritingBankOverviewResolvers<ContextType>;
   WritingBankQuestion?: WritingBankQuestionResolvers<ContextType>;
   WritingBatchResult?: WritingBatchResultResolvers<ContextType>;

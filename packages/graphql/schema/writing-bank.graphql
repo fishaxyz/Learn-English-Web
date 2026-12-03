@@ -83,7 +83,16 @@ type WritingBankOverview {
   "Why the latest job failed, in words an admin can act on."
   error: String
   counts: [WritingBankCount!]!
+  "How many approved questions (at the level asked, or all) are missing hints in each language, or sample answers."
+  missing: WritingBankMissing!
   questions: [WritingBankItem!]!
+}
+
+type WritingBankMissing {
+  vi: Int!
+  fr: Int!
+  de: Int!
+  samples: Int!
 }
 
 "A bank question's hints in one language, and the latest job making them."

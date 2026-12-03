@@ -480,6 +480,11 @@ describe.skipIf(!testDatabaseUrl)("the writing bank", () => {
     ).toBe("FORBIDDEN");
     const mine = (list: Need[]) => list.filter((q) => texts.includes(q.text));
     expect(mine(await needs({ noHintsIn: ["vi", "fr", "de"] }))).toHaveLength(3);
+    const MISSING = `query($siteId: ID!) { writingBank(siteId: $siteId, level: B1) { missing { vi fr de samples } } }`;
+    const missing = async () =>
+      ((await h.gql(MISSING, { siteId: site() }, owner())).data?.writingBank as { missing: Record<string, number> })
+        .missing;
+    const before = await missing();
     expect(codeOf(await h.gql(NEEDS, { siteId: site(), noHintsIn: ["es"] }, owner()))).toBe("VALIDATION_ERROR");
     expect(mine(await needs({ noSamples: true }))).toHaveLength(3);
 
@@ -511,6 +516,9 @@ describe.skipIf(!testDatabaseUrl)("the writing bank", () => {
         [[], ["fr"], false],
       ]
     );
+    // The counts follow: three fewer missing French hints (a draft counts as made), none fewer in the others.
+    const after = await missing();
+    expect([before.fr! - after.fr!, before.vi! - after.vi!, before.de! - after.de!]).toEqual([3, 0, 0]);
     // The draft that failed still fails: nothing to approve in a batch.
     expect(await run(ids, "APPROVE_HINTS")).toEqual({ changed: 0, skipped: 3 });
 

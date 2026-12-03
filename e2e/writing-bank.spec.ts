@@ -208,37 +208,50 @@ test("an admin filters what approved questions still need and completes them in 
   await tools.getByRole("button", { name: "Approve" }).click();
   await expect(page.getByText("2 questions approved.")).toBeVisible();
 
-  // Approved B1 questions with no French hints yet.
-  await page.getByRole("group", { name: "Level" }).getByRole("button", { name: "B1" }).click();
+  // Approved B1 questions with no French hints yet: each filter is a tick box with its choice.
+  const filters = page.getByRole("group", { name: "Filters" });
+  const levelOn = filters.getByRole("checkbox", { name: "Level" });
+  const whichLevel = filters.getByRole("combobox", { name: "Which level" });
+  await expect(levelOn).not.toBeChecked();
+  await expect(whichLevel).toHaveValue("ALL");
+  await expect(whichLevel).toBeDisabled(); // only while ticked
+  await levelOn.check();
+  await whichLevel.selectOption("B1");
   await page.getByRole("tab", { name: /^Approved/ }).click();
-  const only = page.getByRole("group", { name: "Show only" });
-  const french = only.getByRole("group", { name: "No hints in" }).getByLabel("French");
-  const noSamples = only.getByLabel("No samples");
-  // The bar has just the two things to do.
-  await expect(tools.getByRole("button")).toHaveText(["✨ Make hints", "✨ Make samples"]);
-  await expect(tools.getByRole("button", { name: "✨ Make hints" })).toBeDisabled(); // no language ticked
-  await french.check();
+  const hintsOn = filters.getByRole("checkbox", { name: "No hints in" });
+  const hintLanguage = filters.getByRole("combobox", { name: "Which hint language" });
+  const samplesOn = filters.getByRole("checkbox", { name: /No samples/ });
+  await expect(hintLanguage).toHaveValue("vi"); // Vietnamese by default
+  await expect(hintLanguage.locator("option")).toHaveText([
+    /^Vietnamese \(\d+ missing\)$/,
+    /^French \(\d+ missing\)$/,
+    /^German \(\d+ missing\)$/,
+  ]);
+  // The bar has just the two things to do; hints are made in the chosen language.
+  await expect(tools.getByRole("button")).toHaveText(["✨ Make Vietnamese hints", "✨ Make samples"]);
+  await hintLanguage.selectOption("fr");
+  await hintsOn.check();
   await expect(row(first)).toContainText("Hints: none");
 
-  // French hints for both (the ticked language): approved automatically, and they leave the filter once made.
+  // French hints for both: approved automatically, and they leave the filter once made.
   await choose();
-  await tools.getByRole("button", { name: "✨ Make hints" }).click();
+  await tools.getByRole("button", { name: "✨ Make French hints" }).click();
   await expect(page.getByText("2 questions getting hints (approved automatically).")).toBeVisible();
   await expect(row(first)).toHaveCount(0, { timeout: 60_000 });
   await expect(row(second)).toHaveCount(0, { timeout: 60_000 });
-  await french.uncheck();
+  await hintsOn.uncheck();
   await expect(row(first)).toContainText("French ✓");
   await expect(row(second)).toContainText("French ✓");
 
   // Sample answers the same way.
-  await noSamples.check();
+  await samplesOn.check();
   await expect(row(first)).toContainText("Samples: none");
   await choose();
   await tools.getByRole("button", { name: "✨ Make samples" }).click();
   await expect(page.getByText("2 questions getting sample answers (approved automatically).")).toBeVisible();
   await expect(row(first)).toHaveCount(0, { timeout: 60_000 });
   await expect(row(second)).toHaveCount(0, { timeout: 60_000 });
-  await noSamples.uncheck();
+  await samplesOn.uncheck();
   await expect(row(first)).toContainText("Samples: approved");
   await expect(row(second)).toContainText("Samples: approved");
   // Making them again skips both: they have some now.

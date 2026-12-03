@@ -17,6 +17,7 @@ export const LANGUAGE_NAMES: Record<string, string> = { vi: "Vietnamese", fr: "F
 
 const pill =
   "rounded-full border border-line bg-surface px-4 py-1.5 text-sm font-semibold hover:border-accent aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-on-accent aria-selected:border-accent aria-selected:bg-accent aria-selected:text-on-accent aria-checked:border-accent aria-checked:bg-accent aria-checked:text-on-accent";
+const select = "rounded-xl border border-line bg-paper px-3 py-1.5 disabled:opacity-50";
 const small = "rounded-full border border-line px-3 py-1 text-xs font-semibold hover:border-accent disabled:opacity-40";
 const primary =
   "rounded-full bg-accent px-5 py-2 font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-50";
@@ -139,16 +140,20 @@ export function LooksLike({ similar }: { similar: { id: string; text: string; st
  * The Writing Bank's list (ADR 0027): ask the local AI for questions at a level, then check the drafts: approve,
  * edit or reject each. Approved questions open on their own page, for hints and sample answers.
  */
+/**
+ * The list's filters, each a tick box with its choice: a level (All by default); on the Approved tab, questions
+ * with no hints in a language (Vietnamese by default; it's also the language "Make hints" makes), and with no samples.
+ */
 type View = {
-  level: CefrLevel | null;
   status: WritingQuestionStatus;
-  /**
-   * Approved questions only. The ticked languages: show questions without hints in any of them, and "Make hints"
-   * makes hints in them. And whether to show only questions with no sample answers.
-   */
-  hintLocales: string[];
-  noSamples: boolean;
+  levelOn: boolean;
+  level: CefrLevel | "ALL";
+  hintsOn: boolean;
+  hintLocale: string;
+  samplesOn: boolean;
 };
+
+const levelOf = (v: View): CefrLevel | null => (v.levelOn && v.level !== "ALL" ? v.level : null);
 
 type BatchAction = WritingBatchAction;
 
@@ -181,7 +186,14 @@ const SKIPPED: Partial<Record<BatchAction, string>> = {
  */
 export function WritingBankAdmin({ siteId, initial }: { siteId: string; initial: BankOverview }) {
   const [data, setData] = useState(initial);
-  const [view, setView] = useState<View>({ level: null, status: "DRAFT", hintLocales: [], noSamples: false });
+  const [view, setView] = useState<View>({
+    status: "DRAFT",
+    levelOn: false,
+    level: "ALL",
+    hintsOn: false,
+    hintLocale: "vi",
+    samplesOn: false,
+  });
   const [makeLevel, setMakeLevel] = useState<CefrLevel>("B1");
   const [howMany, setHowMany] = useState(5);
   const [topic, setTopic] = useState("");
@@ -195,10 +207,10 @@ export function WritingBankAdmin({ siteId, initial }: { siteId: string; initial:
   const refresh = useCallback(
     async (v: View = view) => {
       const r = await actions.writingBank(siteId, {
-        level: v.level,
+        level: levelOf(v),
         status: v.status,
-        noHintsIn: v.status === "APPROVED" ? v.hintLocales : [],
-        noSamples: v.status === "APPROVED" && v.noSamples,
+        noHintsIn: v.status === "APPROVED" && v.hintsOn ? [v.hintLocale] : [],
+        noSamples: v.status === "APPROVED" && v.samplesOn,
       });
       if (r.ok) {
         setData(r.value);
@@ -234,7 +246,7 @@ export function WritingBankAdmin({ siteId, initial }: { siteId: string; initial:
     return () => clearInterval(timer);
   }, [anyWorking, data.state, refresh]);
 
-  const countOf = (st: WritingQuestionStatus, lvl: CefrLevel | null = view.level) =>
+  const countOf = (st: WritingQuestionStatus, lvl: CefrLevel | null = levelOf(view)) =>
     data.counts.filter((c) => c.status === st && (!lvl || c.level === lvl)).reduce((n, c) => n + c.count, 0);
 
   function show(change: Partial<View>) {
@@ -273,7 +285,7 @@ export function WritingBankAdmin({ siteId, initial }: { siteId: string; initial:
         siteId,
         ids,
         b.action,
-        b.action.endsWith("HINTS") ? view.hintLocales : null
+        b.action.endsWith("HINTS") ? [view.hintLocale] : null
       );
       if (!r.ok) {
         setMessage({ tone: "bad", text: r.message });
@@ -368,27 +380,6 @@ export function WritingBankAdmin({ siteId, initial }: { siteId: string; initial:
       </section>
 
       <div className="flex flex-col gap-3">
-        <div role="group" aria-label="Level" className="flex flex-wrap gap-1.5">
-          <button
-            type="button"
-            aria-pressed={view.level === null}
-            onClick={() => show({ level: null })}
-            className={pill}
-          >
-            All levels
-          </button>
-          {BANK_LEVELS.map((l) => (
-            <button
-              key={l}
-              type="button"
-              aria-pressed={view.level === l}
-              onClick={() => show({ level: l })}
-              className={pill}
-            >
-              {l}
-            </button>
-          ))}
-        </div>
         <div role="tablist" aria-label="Status" className="flex flex-wrap gap-1.5">
           {STATUSES.map((s) => (
             <button
@@ -403,33 +394,62 @@ export function WritingBankAdmin({ siteId, initial }: { siteId: string; initial:
             </button>
           ))}
         </div>
-        {view.status === "APPROVED" ? (
-          <div role="group" aria-label="Show only" className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
-            <span role="group" aria-label="No hints in" className="flex flex-wrap items-center gap-3">
-              <span className="font-semibold">No hints in:</span>
-              {Object.entries(LANGUAGE_NAMES).map(([locale, name]) => (
-                <label key={locale} className="flex items-center gap-1.5">
-                  <input
-                    type="checkbox"
-                    checked={view.hintLocales.includes(locale)}
-                    onChange={() =>
-                      show({
-                        hintLocales: view.hintLocales.includes(locale)
-                          ? view.hintLocales.filter((l) => l !== locale)
-                          : [...view.hintLocales, locale],
-                      })
-                    }
-                  />
-                  {name}
-                </label>
-              ))}
-            </span>
+        <div
+          role="group"
+          aria-label="Filters"
+          className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-2xl border border-line bg-surface p-3 text-sm shadow-soft"
+        >
+          <span className="flex items-center gap-2">
             <label className="flex items-center gap-1.5 font-semibold">
-              <input type="checkbox" checked={view.noSamples} onChange={(e) => show({ noSamples: e.target.checked })} />
-              No samples
+              <input type="checkbox" checked={view.levelOn} onChange={(e) => show({ levelOn: e.target.checked })} />
+              Level
             </label>
-          </div>
-        ) : null}
+            <select
+              aria-label="Which level"
+              value={view.level}
+              disabled={!view.levelOn}
+              onChange={(e) => show({ level: e.target.value as View["level"] })}
+              className={select}
+            >
+              <option value="ALL">All</option>
+              {BANK_LEVELS.map((l) => (
+                <option key={l} value={l}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          </span>
+          {view.status === "APPROVED" ? (
+            <>
+              <span className="flex items-center gap-2">
+                <label className="flex items-center gap-1.5 font-semibold">
+                  <input type="checkbox" checked={view.hintsOn} onChange={(e) => show({ hintsOn: e.target.checked })} />
+                  No hints in
+                </label>
+                <select
+                  aria-label="Which hint language"
+                  value={view.hintLocale}
+                  onChange={(e) => show({ hintLocale: e.target.value })}
+                  className={select}
+                >
+                  {(["vi", "fr", "de"] as const).map((l) => (
+                    <option key={l} value={l}>
+                      {LANGUAGE_NAMES[l]} ({data.missing[l]} missing)
+                    </option>
+                  ))}
+                </select>
+              </span>
+              <label className="flex items-center gap-1.5 font-semibold">
+                <input
+                  type="checkbox"
+                  checked={view.samplesOn}
+                  onChange={(e) => show({ samplesOn: e.target.checked })}
+                />
+                No samples <span className="font-normal text-muted">({data.missing.samples} missing)</span>
+              </label>
+            </>
+          ) : null}
+        </div>
       </div>
 
       {message ? (
@@ -458,18 +478,12 @@ export function WritingBankAdmin({ siteId, initial }: { siteId: string; initial:
               <button
                 key={b.action}
                 type="button"
-                disabled={pending || !selected.size || (b.action === "MAKE_HINTS" && !view.hintLocales.length)}
-                title={
-                  b.action === "MAKE_HINTS"
-                    ? view.hintLocales.length
-                      ? `In ${view.hintLocales.map((l) => LANGUAGE_NAMES[l]).join(", ")}`
-                      : "Tick the languages under “No hints in” first"
-                    : undefined
-                }
+                disabled={pending || !selected.size}
                 onClick={() => runBatch(b)}
                 className={`${small} ${b.danger ? "hover:border-bad hover:text-bad" : ""}`}
               >
-                {b.label}
+                {/* Hints are made in the language chosen under "No hints in". */}
+                {b.action === "MAKE_HINTS" ? `✨ Make ${LANGUAGE_NAMES[view.hintLocale]} hints` : b.label}
               </button>
             ))}
           </span>
@@ -481,7 +495,7 @@ export function WritingBankAdmin({ siteId, initial }: { siteId: string; initial:
           {view.status === "DRAFT"
             ? "Nothing to check. Make some questions above."
             : view.status === "APPROVED"
-              ? view.hintLocales.length || view.noSamples
+              ? view.hintsOn || view.samplesOn
                 ? "Nothing here: every approved question shown has them."
                 : "No approved questions yet."
               : "Nothing archived."}

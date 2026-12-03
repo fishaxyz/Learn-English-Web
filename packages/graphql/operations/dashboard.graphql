@@ -836,6 +836,12 @@ query WritingBank(
       status
       count
     }
+    missing {
+      vi
+      fr
+      de
+      samples
+    }
     questions {
       ...WritingBankItemFields
     }

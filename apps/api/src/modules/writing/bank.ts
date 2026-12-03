@@ -172,6 +172,26 @@ export async function overview(db: Database, siteId: string, filter: BankFilter 
     .from(questions)
     .where(eq(questions.siteId, siteId))
     .groupBy(questions.level, questions.status);
+  // What the level's approved questions are missing, for the filter's counts.
+  const noHintsInLang = (l: string) =>
+    // Written out in full: in a select list Drizzle leaves column names unqualified, and "id" would mean the hint's.
+    sql<number>`count(*) filter (where not exists (select 1 from writing_question_hints h
+      where h.question_id = writing_questions.id and h.locale = ${l}))`.mapWith(Number);
+  const [missing] = await db
+    .select({
+      vi: noHintsInLang("vi"),
+      fr: noHintsInLang("fr"),
+      de: noHintsInLang("de"),
+      samples: sql<number>`count(*) filter (where ${questions.samples} is null)`.mapWith(Number),
+    })
+    .from(questions)
+    .where(
+      and(
+        eq(questions.siteId, siteId),
+        eq(questions.status, "APPROVED"),
+        level ? eq(questions.level, checkLevel(level)) : undefined
+      )
+    );
   const rows = await db
     .select()
     .from(questions)
@@ -212,6 +232,7 @@ export async function overview(db: Database, siteId: string, filter: BankFilter 
     state,
     error: state === "FAILED" ? "The local AI couldn't make the questions. Check it's running, then try again." : null,
     counts: counts.map((c) => ({ ...c, status: c.status as QuestionStatus })),
+    missing: missing ?? { vi: 0, fr: 0, de: 0, samples: 0 },
     questions: rows.map((r) => ({
       ...r,
       similarTo: similarTo(r),
