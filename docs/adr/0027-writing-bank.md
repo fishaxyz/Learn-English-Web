@@ -69,9 +69,9 @@ prompt and on the admin's check.
 
 ## Update: filters and batch actions
 
-- **Filters.** Besides level and status, approved questions can be filtered by what they still need: hints in any
-  language or in one (not approved yet, whether missing or drafted), and sample answers (not approved yet). Each row
-  shows hints approved and to check per language, sample answers' state, and "Being made…" while a job runs.
+- **Filters.** Besides level and status, approved questions can be shown with **No hints** (none made at all, in any
+  language; drafted ones count as made) and **No samples** (no sample answers made at all), as on/off toggles. Each
+  row shows hints approved and to check per language, sample answers' state, and "Being made…" while a job runs.
 - **Batch actions.** Tick questions (or "Select all shown") and act on up to 200 at once, in one transaction:
   approve or reject drafts; for approved ones make hints in chosen languages, make sample answers, approve drafted
   hints or samples, archive, or return to drafts; restore or delete archived ones. Questions an action doesn't apply

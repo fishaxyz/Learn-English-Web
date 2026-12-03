@@ -41,8 +41,8 @@ export const writingBank = async (
   filter: {
     level: CefrLevel | null;
     status: WritingQuestionStatus | null;
-    needsHints: string | null;
-    needsSamples: boolean;
+    noHints: boolean;
+    noSamples: boolean;
   }
 ): Promise<Result<BankOverview>> =>
   attempt(async () => (await editorQuery(WritingBankDocument, { siteId, ...filter })).writingBank);

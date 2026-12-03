@@ -825,10 +825,10 @@ query WritingBank(
   $siteId: ID!
   $level: CefrLevel
   $status: WritingQuestionStatus
-  $needsHints: String
-  $needsSamples: Boolean
+  $noHints: Boolean
+  $noSamples: Boolean
 ) {
-  writingBank(siteId: $siteId, level: $level, status: $status, needsHints: $needsHints, needsSamples: $needsSamples) {
+  writingBank(siteId: $siteId, level: $level, status: $status, noHints: $noHints, noSamples: $noSamples) {
     state
     error
     counts {

@@ -142,9 +142,9 @@ export function LooksLike({ similar }: { similar: { id: string; text: string; st
 type View = {
   level: CefrLevel | null;
   status: WritingQuestionStatus;
-  /** Approved questions only: "any" or a language whose hints aren't approved yet. */
-  needsHints: string | null;
-  needsSamples: boolean;
+  /** Approved questions only: those with no hints at all yet, or no sample answers yet. */
+  noHints: boolean;
+  noSamples: boolean;
 };
 
 type BatchAction = WritingBatchAction;
@@ -183,7 +183,7 @@ const SKIPPED: Partial<Record<BatchAction, string>> = {
  */
 export function WritingBankAdmin({ siteId, initial }: { siteId: string; initial: BankOverview }) {
   const [data, setData] = useState(initial);
-  const [view, setView] = useState<View>({ level: null, status: "DRAFT", needsHints: null, needsSamples: false });
+  const [view, setView] = useState<View>({ level: null, status: "DRAFT", noHints: false, noSamples: false });
   const [makeLevel, setMakeLevel] = useState<CefrLevel>("B1");
   const [howMany, setHowMany] = useState(5);
   const [topic, setTopic] = useState("");
@@ -200,8 +200,8 @@ export function WritingBankAdmin({ siteId, initial }: { siteId: string; initial:
       const r = await actions.writingBank(siteId, {
         level: v.level,
         status: v.status,
-        needsHints: v.status === "APPROVED" ? v.needsHints : null,
-        needsSamples: v.status === "APPROVED" && v.needsSamples,
+        noHints: v.status === "APPROVED" && v.noHints,
+        noSamples: v.status === "APPROVED" && v.noSamples,
       });
       if (r.ok) {
         setData(r.value);
@@ -402,31 +402,25 @@ export function WritingBankAdmin({ siteId, initial }: { siteId: string; initial:
           ))}
         </div>
         {view.status === "APPROVED" ? (
-          <div role="group" aria-label="Still needs" className="flex flex-wrap items-center gap-3 text-sm">
-            <label className="flex items-center gap-2 font-medium">
-              Needs hints in
-              <select
-                value={view.needsHints ?? ""}
-                onChange={(e) => show({ needsHints: e.target.value || null })}
-                className="rounded-xl border border-line bg-paper px-3 py-1.5"
-              >
-                <option value="">(any or none: show all)</option>
-                <option value="any">any language</option>
-                {Object.entries(LANGUAGE_NAMES).map(([locale, name]) => (
-                  <option key={locale} value={locale}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex items-center gap-2 font-medium">
-              <input
-                type="checkbox"
-                checked={view.needsSamples}
-                onChange={(e) => show({ needsSamples: e.target.checked })}
-              />
-              Needs sample answers
-            </label>
+          <div role="group" aria-label="Show only" className="flex flex-wrap items-center gap-1.5 text-sm">
+            <span className="mr-1 text-muted">Show only:</span>
+            {/* Toggles: filled while on; both on shows questions with neither. */}
+            <button
+              type="button"
+              aria-pressed={view.noHints}
+              onClick={() => show({ noHints: !view.noHints })}
+              className={pill}
+            >
+              No hints
+            </button>
+            <button
+              type="button"
+              aria-pressed={view.noSamples}
+              onClick={() => show({ noSamples: !view.noSamples })}
+              className={pill}
+            >
+              No samples
+            </button>
           </div>
         ) : null}
       </div>
@@ -492,8 +486,8 @@ export function WritingBankAdmin({ siteId, initial }: { siteId: string; initial:
           {view.status === "DRAFT"
             ? "Nothing to check. Make some questions above."
             : view.status === "APPROVED"
-              ? view.needsHints || view.needsSamples
-                ? "Nothing left to do here: every approved question shown has them."
+              ? view.noHints || view.noSamples
+                ? "Nothing here: every approved question shown has them."
                 : "No approved questions yet."
               : "Nothing archived."}
         </p>

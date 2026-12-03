@@ -1440,9 +1440,8 @@ export type Query = {
   /** Editorial: voices to choose from (US and UK, man or woman) and this month's character use. */
   voiceCatalog: VoiceCatalog;
   /**
-   * Admins: the bank's questions, newest first, and the question-making job's state. Filters: a level, a status, and
-   * what they still need: `needsHints` "any" (not approved in every language) or vi / fr / de (not approved in that
-   * one); `needsSamples` (sample answers not approved).
+   * Admins: the bank's questions, newest first, and the question-making job's state. Filters: a level, a status,
+   * `noHints` (no hints made at all, in any language) and `noSamples` (no sample answers made at all).
    */
   writingBank: WritingBankOverview;
   /** Admins: one bank question with its hints and sample answers. */
@@ -1557,8 +1556,8 @@ export type QueryVoiceCatalogArgs = {
 
 export type QueryWritingBankArgs = {
   level?: InputMaybe<CefrLevel>;
-  needsHints?: InputMaybe<Scalars['String']['input']>;
-  needsSamples?: InputMaybe<Scalars['Boolean']['input']>;
+  noHints?: InputMaybe<Scalars['Boolean']['input']>;
+  noSamples?: InputMaybe<Scalars['Boolean']['input']>;
   siteId: Scalars['ID']['input'];
   status?: InputMaybe<WritingQuestionStatus>;
 };

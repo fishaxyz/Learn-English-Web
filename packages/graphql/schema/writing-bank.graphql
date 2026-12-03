@@ -182,16 +182,15 @@ input WritingSamplesInput {
 
 extend type Query {
   """
-  Admins: the bank's questions, newest first, and the question-making job's state. Filters: a level, a status, and
-  what they still need: `needsHints` "any" (not approved in every language) or vi / fr / de (not approved in that
-  one); `needsSamples` (sample answers not approved).
+  Admins: the bank's questions, newest first, and the question-making job's state. Filters: a level, a status,
+  `noHints` (no hints made at all, in any language) and `noSamples` (no sample answers made at all).
   """
   writingBank(
     siteId: ID!
     level: CefrLevel
     status: WritingQuestionStatus
-    needsHints: String
-    needsSamples: Boolean
+    noHints: Boolean
+    noSamples: Boolean
   ): WritingBankOverview!
   "Admins: one bank question with its hints and sample answers."
   writingBankQuestion(siteId: ID!, id: ID!): WritingBankQuestion

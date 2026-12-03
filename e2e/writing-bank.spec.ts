@@ -208,36 +208,44 @@ test("an admin filters what approved questions still need and completes them in 
   await tools.getByRole("button", { name: "Approve" }).click();
   await expect(page.getByText("2 questions approved.")).toBeVisible();
 
-  // Approved B1 questions that still need French hints.
+  // Approved B1 questions with no hints yet.
   await page.getByRole("group", { name: "Level" }).getByRole("button", { name: "B1" }).click();
   await page.getByRole("tab", { name: /^Approved/ }).click();
-  const needs = page.getByRole("group", { name: "Still needs" });
-  await needs.getByLabel("Needs hints in").selectOption("fr");
+  const only = page.getByRole("group", { name: "Show only" });
+  const noHints = only.getByRole("button", { name: "No hints" });
+  const noSamples = only.getByRole("button", { name: "No samples" });
+  await noHints.click();
+  await expect(noHints).toHaveAttribute("aria-pressed", "true");
   await expect(row(first)).toContainText("Hints: none");
 
-  // French hints for both, then approve them: they leave the filter.
+  // French hints for both: once drafted they have hints, so they leave the filter; then approve them.
   await choose();
   const langs = tools.getByRole("group", { name: "Hint languages for the batch" });
   await langs.getByLabel("Vietnamese").uncheck();
   await langs.getByLabel("French").check();
   await tools.getByRole("button", { name: "✨ Make hints" }).click();
   await expect(page.getByText("2 questions getting hints.")).toBeVisible();
-  await expect(row(first)).toContainText("French to check", { timeout: 60_000 });
-  await expect(row(second)).toContainText("French to check", { timeout: 60_000 });
+  await expect(row(first)).toHaveCount(0, { timeout: 60_000 });
+  await expect(row(second)).toHaveCount(0, { timeout: 60_000 });
+  await noHints.click();
+  await expect(noHints).toHaveAttribute("aria-pressed", "false");
+  await expect(row(first)).toContainText("French to check");
+  await expect(row(second)).toContainText("French to check");
   await choose();
   await tools.getByRole("button", { name: "Approve drafted hints" }).click();
   await expect(page.getByText("2 questions with hints approved.")).toBeVisible();
-  await expect(row(first)).toHaveCount(0);
-  await expect(row(second)).toHaveCount(0);
+  await expect(row(first)).toContainText("French ✓");
 
   // Sample answers the same way.
-  await needs.getByLabel("Needs hints in").selectOption("");
-  await needs.getByLabel("Needs sample answers").check();
-  await expect(row(first)).toContainText("French ✓");
+  await noSamples.click();
+  await expect(row(first)).toContainText("Samples: none");
   await choose();
   await tools.getByRole("button", { name: "✨ Make sample answers" }).click();
-  await expect(row(first)).toContainText("Samples: to check", { timeout: 60_000 });
-  await expect(row(second)).toContainText("Samples: to check", { timeout: 60_000 });
+  await expect(row(first)).toHaveCount(0, { timeout: 60_000 });
+  await expect(row(second)).toHaveCount(0, { timeout: 60_000 });
+  await noSamples.click();
+  await expect(row(first)).toContainText("Samples: to check");
+  await expect(row(second)).toContainText("Samples: to check");
   // Making them again skips both: they have some now.
   await choose();
   await tools.getByRole("button", { name: "✨ Make sample answers" }).click();
@@ -245,10 +253,9 @@ test("an admin filters what approved questions still need and completes them in 
   await choose();
   await tools.getByRole("button", { name: "Approve drafted samples" }).click();
   await expect(page.getByText("2 questions with sample answers approved.")).toBeVisible();
-  await expect(row(first)).toHaveCount(0);
+  await expect(row(first)).toContainText("Samples: approved");
 
   // Put them away, so learners' tests at this level don't get them.
-  await needs.getByLabel("Needs sample answers").uncheck();
   await choose();
   await tools.getByRole("button", { name: "Archive" }).click();
   await expect(page.getByText("2 questions archived.")).toBeVisible();

@@ -443,8 +443,8 @@ describe.skipIf(!testDatabaseUrl)("the writing bank", () => {
   it("filters what approved questions still need, and acts on many at once", async () => {
     const BATCH = `mutation($siteId: ID!, $ids: [ID!]!, $action: WritingBatchAction!, $locales: [String!]) {
       batchWritingQuestions(siteId: $siteId, ids: $ids, action: $action, locales: $locales) { changed skipped } }`;
-    const NEEDS = `query($siteId: ID!, $needsHints: String, $needsSamples: Boolean) {
-      writingBank(siteId: $siteId, level: B1, status: APPROVED, needsHints: $needsHints, needsSamples: $needsSamples) {
+    const NEEDS = `query($siteId: ID!, $noHints: Boolean, $noSamples: Boolean) {
+      writingBank(siteId: $siteId, level: B1, status: APPROVED, noHints: $noHints, noSamples: $noSamples) {
         questions { id text hintLocales draftHintLocales working samplesStatus } } }`;
     type Need = { id: string; text: string; hintLocales: string[]; draftHintLocales: string[]; working: boolean };
     const needs = async (vars: Record<string, unknown>) =>
@@ -471,22 +471,29 @@ describe.skipIf(!testDatabaseUrl)("the writing bank", () => {
       codeOf(await h.gql(BATCH, { siteId: site(), ids, action: "APPROVE" }, { token: h.people.editorA.token }))
     ).toBe("FORBIDDEN");
     const mine = (list: Need[]) => list.filter((q) => texts.includes(q.text));
-    expect(mine(await needs({ needsHints: "fr" }))).toHaveLength(3);
+    expect(mine(await needs({ noHints: true }))).toHaveLength(3);
+    expect(mine(await needs({ noSamples: true }))).toHaveLength(3);
 
-    // Hints in French for all three, a job each; the list shows they're being made.
-    expect(await run(ids, "MAKE_HINTS", ["fr"])).toEqual({ changed: 3, skipped: 0 });
-    expect(mine(await needs({ needsHints: "fr" })).every((q) => q.working)).toBe(true);
-    expect(await run(ids, "MAKE_HINTS", ["fr"])).toEqual({ changed: 0, skipped: 3 }); // already being made
+    // Hints in French for two, a job each; the list shows they're being made.
+    expect(await run(ids.slice(0, 2), "MAKE_HINTS", ["fr"])).toEqual({ changed: 2, skipped: 0 });
+    const noneYet = mine(await needs({ noHints: true }));
+    expect(noneYet).toHaveLength(3); // still none made: they're only being made
+    expect(
+      noneYet
+        .filter((q) => q.working)
+        .map((q) => q.id)
+        .sort()
+    ).toEqual(ids.slice(0, 2).sort());
+    expect(await run(ids, "MAKE_HINTS", ["fr"])).toEqual({ changed: 1, skipped: 2 }); // two already being made
     for (let i = 0; i < 3; i++) await complete((await claim("writing.hints"))!, HINTS_RESULT);
-    let list = mine(await needs({ needsHints: "fr" }));
-    expect(list.map((q) => [q.draftHintLocales, q.working])).toEqual(Array(3).fill([["fr"], false]));
+    // Drafted hints count: none of the three is "no hints" now.
+    expect(mine(await needs({ noHints: true }))).toEqual([]);
+    const all = mine(await needs({}));
+    expect(all.map((q) => [q.draftHintLocales, q.working])).toEqual(Array(3).fill([["fr"], false]));
 
-    // Approve the drafted hints of two: those two no longer need French hints, but all still need some language.
+    // Approve the drafted hints of two; the third stays a draft.
     expect(await run(ids.slice(0, 2), "APPROVE_HINTS")).toEqual({ changed: 2, skipped: 0 });
-    list = mine(await needs({ needsHints: "fr" }));
-    expect(list.map((q) => q.id)).toEqual([ids[2]]);
-    expect(mine(await needs({ needsHints: "any" }))).toHaveLength(3);
-    expect(mine(await needs({ needsHints: "vi" }))).toHaveLength(3);
+    expect(mine(await needs({})).filter((q) => q.hintLocales.includes("fr"))).toHaveLength(2);
 
     // Samples, then approve them; a question already with samples is skipped.
     expect(await run([ids[0]!], "MAKE_SAMPLES")).toEqual({ changed: 1, skipped: 0 });
@@ -494,13 +501,14 @@ describe.skipIf(!testDatabaseUrl)("the writing bank", () => {
       natural: { text: "I use maps.", note: "n" },
       academic: { text: "I utilise maps.", note: "a" },
     });
-    expect(mine(await needs({ needsSamples: true }))).toHaveLength(3); // drafted, not approved
-    expect(await run(ids, "APPROVE_SAMPLES")).toEqual({ changed: 1, skipped: 2 });
+    // Drafted samples count too: only the other two have none.
     expect(
-      mine(await needs({ needsSamples: true }))
+      mine(await needs({ noSamples: true }))
         .map((q) => q.id)
         .sort()
     ).toEqual([ids[1], ids[2]].sort());
+    expect(mine(await needs({ noHints: true, noSamples: true }))).toEqual([]);
+    expect(await run(ids, "APPROVE_SAMPLES")).toEqual({ changed: 1, skipped: 2 });
     expect(await run([ids[0]!], "MAKE_SAMPLES")).toEqual({ changed: 0, skipped: 1 });
 
     // Approved questions can't be deleted in a batch: archive them first.

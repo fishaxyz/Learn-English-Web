@@ -1,5 +1,5 @@
 import { schema, type Database } from "@english/database";
-import { and, count, desc, eq, inArray, like, notInArray, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull, like, notInArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { conflict, invalid, notFound, translateDbErrors } from "../../errors";
 import { audit } from "../audit";
@@ -137,13 +137,14 @@ async function levelPool(db: Database | Tx, siteId: string, level: BankLevel, ex
 
 // --- What admins see
 
-/** The list's filters: a level, a status, and what approved questions still need (not approved yet, or missing). */
+/** The list's filters: a level, a status, and questions with no hints (in any language) or no sample answers yet. */
 export type BankFilter = {
   level?: string | null;
   status?: QuestionStatus | null;
-  /** "any": hints aren't approved in every language; or vi / fr / de: not approved in that one. */
-  needsHints?: string | null;
-  needsSamples?: boolean | null;
+  /** None made at all, drafted or approved, in any language. */
+  noHints?: boolean | null;
+  /** No sample answers made at all. */
+  noSamples?: boolean | null;
 };
 
 /** The questions with a hints or samples job waiting or running, from the jobs' keys. */
@@ -162,11 +163,7 @@ async function busyQuestions(db: Database | Tx, siteId: string) {
 }
 
 export async function overview(db: Database, siteId: string, filter: BankFilter = {}) {
-  const { level, status, needsHints, needsSamples } = filter;
-  if (needsHints && needsHints !== "any") checkLocale(needsHints);
-  const approvedIn = (locale?: string) =>
-    sql`(select count(*) from ${hintRows} where ${hintRows.questionId} = ${questions.id}
-      and ${hintRows.status} = 'APPROVED'${locale ? sql` and ${hintRows.locale} = ${locale}` : sql``})`;
+  const { level, status, noHints, noSamples } = filter;
   const job = await latestJob(db, siteId, "writing-questions:");
   const state = stateOf(job);
   const counts = await db
@@ -182,12 +179,10 @@ export async function overview(db: Database, siteId: string, filter: BankFilter 
         eq(questions.siteId, siteId),
         level ? eq(questions.level, checkLevel(level)) : undefined,
         status ? eq(questions.status, status) : undefined,
-        needsHints === "any"
-          ? sql`${approvedIn()} < ${HINT_LANGUAGES.length}`
-          : needsHints
-            ? sql`${approvedIn(needsHints)} = 0`
-            : undefined,
-        needsSamples ? sql`${questions.samplesStatus} is distinct from 'APPROVED'` : undefined
+        noHints
+          ? sql`not exists (select 1 from ${hintRows} where ${hintRows.questionId} = ${questions.id})`
+          : undefined,
+        noSamples ? isNull(questions.samples) : undefined
       )
     )
     .orderBy(desc(questions.createdAt), questions.text)
