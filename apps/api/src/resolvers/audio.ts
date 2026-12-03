@@ -11,6 +11,7 @@ import { ANALYSE_JOB, completeAnalyseJob } from "../modules/analysis/service";
 import { completeTranslateJob, TRANSLATE_JOB } from "../modules/translations/service";
 import { CHUNK_JOB, completeChunkJob } from "../modules/translations/chunks";
 import { CHUNK_LINK_JOB, completeChunkLinkJob } from "../modules/translations/chunk-links";
+import * as bank from "../modules/writing/bank";
 import { siteOfLocalization } from "../modules/resources/editorial";
 import * as dictionary from "../modules/dictionary/service";
 import type { RichTextDocument } from "../modules/rich-text";
@@ -119,6 +120,14 @@ export const audioResolvers: Resolvers = {
         return ctx.db.transaction(async (tx) =>
           dictionary.completeVoiceJob(tx, await heldJob(tx, jobId, claimToken), result)
         );
+      }
+      const bankJob = {
+        [bank.QUESTIONS_JOB]: bank.completeQuestionsJob,
+        [bank.HINTS_JOB]: bank.completeHintsJob,
+        [bank.SAMPLES_JOB]: bank.completeSamplesJob,
+      }[type ?? ""];
+      if (bankJob) {
+        return ctx.db.transaction(async (tx) => bankJob(tx, await heldJob(tx, jobId, claimToken), result));
       }
       if (type === VOCAB_JOB) {
         return ctx.db.transaction(async (tx) => completeSuggestJob(tx, await heldJob(tx, jobId, claimToken), result));

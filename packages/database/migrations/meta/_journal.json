@@ -211,6 +211,13 @@
       "when": 1796204971815,
       "tag": "0029_architecture_state",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796300166019,
+      "tag": "0030_writing_bank",
+      "breakpoints": true
     }
   ]
 }

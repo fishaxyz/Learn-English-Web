@@ -1,0 +1,91 @@
+import { sql } from "drizzle-orm";
+import { check, foreignKey, index, jsonb, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { cefrLevel, createdAt, id, updatedAt } from "./common";
+import { sites, users } from "./identity";
+
+/** A model answer to a bank question, and what makes it natural or academic. */
+export type WritingSample = { text: string; note: string };
+export type WritingSamples = { natural: WritingSample; academic: WritingSample };
+
+/** Help for a learner with no ideas (ADR 0026): the same shape the writing service returns. */
+export type WritingHintsJson = {
+  ideas: string[];
+  words: { text: string; translation: string }[];
+  structures: { pattern: string; example: string; translation: string }[];
+  starter: { text: string; translation: string };
+};
+
+/**
+ * The writing bank (ADR 0027): questions for the Writing check's "Answer a question" mode, one level each (A2–C1).
+ * The local language model drafts them (DRAFT); an admin edits and approves them (APPROVED) or puts them away
+ * (ARCHIVED). Learners only ever get approved ones. An approved question can then have sample answers (natural and
+ * academic) drafted and approved here too. `normalized` (lower case, single spaces, no end punctuation) stops the
+ * same question being saved twice for a level.
+ */
+export const writingQuestions = pgTable(
+  "writing_questions",
+  {
+    id: id(),
+    siteId: uuid()
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    level: cefrLevel().notNull(),
+    text: text().notNull(),
+    normalized: text().notNull(),
+    topic: text(),
+    /** DRAFT (made by the model, waiting for an admin), APPROVED (learners get it) or ARCHIVED. */
+    status: text().notNull().default("DRAFT"),
+    samples: jsonb().$type<WritingSamples>(),
+    /** DRAFT or APPROVED once sample answers exist. */
+    samplesStatus: text(),
+    createdBy: uuid().references(() => users.id, { onDelete: "set null" }),
+    decidedBy: uuid().references(() => users.id, { onDelete: "set null" }),
+    decidedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("writing_questions_id_site").on(t.id, t.siteId),
+    unique("writing_questions_text").on(t.siteId, t.level, t.normalized),
+    index("writing_questions_pick").on(t.siteId, t.level, t.status),
+    check("writing_questions_status", sql`${t.status} in ('DRAFT', 'APPROVED', 'ARCHIVED')`),
+    check("writing_questions_level", sql`${t.level} in ('A2', 'B1', 'B2', 'C1')`),
+    check("writing_questions_text_length", sql`length(${t.text}) between 1 and 300`),
+    check(
+      "writing_questions_samples_status",
+      sql`${t.samplesStatus} is null or ${t.samplesStatus} in ('DRAFT', 'APPROVED')`
+    ),
+  ]
+);
+
+/**
+ * A bank question's hints in one language (vi, fr or de): drafted by the model for an approved question when an
+ * admin asks, then edited and approved. Learners get approved hints at once; otherwise they're made live.
+ */
+export const writingQuestionHints = pgTable(
+  "writing_question_hints",
+  {
+    id: id(),
+    siteId: uuid()
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    questionId: uuid().notNull(),
+    locale: text().notNull(),
+    hints: jsonb().$type<WritingHintsJson>().notNull(),
+    status: text().notNull().default("DRAFT"),
+    decidedBy: uuid().references(() => users.id, { onDelete: "set null" }),
+    decidedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: "writing_question_hints_question_fk",
+      columns: [t.questionId, t.siteId],
+      foreignColumns: [writingQuestions.id, writingQuestions.siteId],
+    }).onDelete("cascade"),
+    unique("writing_question_hints_language").on(t.questionId, t.locale),
+    check("writing_question_hints_status", sql`${t.status} in ('DRAFT', 'APPROVED')`),
+    check("writing_question_hints_locale", sql`${t.locale} in ('vi', 'fr', 'de')`),
+  ]
+);

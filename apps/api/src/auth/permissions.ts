@@ -15,6 +15,8 @@ const RULES = {
   "content.archive": ["OWNER", "ADMIN"],
   "lexicon.write": ["OWNER", "ADMIN", "EDITOR"],
   "lexicon.publish": ["OWNER", "ADMIN", "REVIEWER"],
+  /** The writing bank (ADR 0027): making, approving and seeing its questions. */
+  "writing.bank": ["OWNER", "ADMIN"],
 } as const satisfies Record<string, readonly SiteRoleValue[]>;
 
 export type Permission = keyof typeof RULES;

@@ -1,0 +1,259 @@
+import { testDatabaseUrl } from "@english/database/testing";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { normalize } from "../src/modules/writing/bank";
+import { codeOf, createHarness, type Harness } from "./helpers";
+
+// The writing bank (ADR 0027): an admin asks for questions, the worker (this test) sends them back, the admin
+// approves them and adds hints and sample answers; learners get approved ones only. No language model is called.
+
+const BANK = `query($siteId: ID!, $level: CefrLevel, $status: WritingQuestionStatus) {
+  writingBank(siteId: $siteId, level: $level, status: $status) {
+    state counts { level status count } questions { id level text topic status hintLocales samplesStatus } } }`;
+const ONE = `query($siteId: ID!, $id: ID!) { writingBankQuestion(siteId: $siteId, id: $id) {
+  id text status hints { locale state status hints { ideas starter { text } } } samplesState samplesStatus
+  samples { natural { text } academic { text } } } }`;
+const GENERATE = `mutation($siteId: ID!, $level: CefrLevel!, $count: Int!, $topic: String) {
+  generateWritingQuestions(siteId: $siteId, level: $level, count: $count, topic: $topic) }`;
+const EDIT = `mutation($siteId: ID!, $id: ID!, $text: String!, $topic: String) {
+  updateWritingQuestion(siteId: $siteId, id: $id, text: $text, topic: $topic) { id text } }`;
+const STATUS = `mutation($siteId: ID!, $id: ID!, $status: WritingQuestionStatus!) {
+  setWritingQuestionStatus(siteId: $siteId, id: $id, status: $status) { status } }`;
+const DELETE = `mutation($siteId: ID!, $id: ID!) { deleteWritingQuestion(siteId: $siteId, id: $id) }`;
+const HINTS = `mutation($siteId: ID!, $id: ID!, $locale: String!) { generateWritingHints(siteId: $siteId, id: $id, locale: $locale) }`;
+const APPROVE_HINTS = `mutation($siteId: ID!, $id: ID!, $locale: String!, $hints: WritingHintsInput!) {
+  approveWritingHints(siteId: $siteId, id: $id, locale: $locale, hints: $hints) { id } }`;
+const SAMPLES = `mutation($siteId: ID!, $id: ID!) { generateWritingSamples(siteId: $siteId, id: $id) }`;
+const APPROVE_SAMPLES = `mutation($siteId: ID!, $id: ID!, $samples: WritingSamplesInput!) {
+  approveWritingSamples(siteId: $siteId, id: $id, samples: $samples) { samplesStatus } }`;
+const CLAIM = `mutation($types: [String!]!) { claimJob(types: $types) { id payload claimToken } }`;
+const COMPLETE = `mutation($job: ID!, $token: String!, $result: JobPayload!) { completeJob(jobId: $job, claimToken: $token, result: $result) }`;
+const RANDOM = `query($level: CefrLevel!, $language: String, $exclude: [ID!]) {
+  randomWritingQuestion(level: $level, language: $language, exclude: $exclude) {
+    id text hints { ideas starter { text translation } } samples { natural { text note } academic { text } } } }`;
+const BY_ID = `query($id: ID!, $language: String) { writingQuestion(id: $id, language: $language) { id text } }`;
+const LIST = `query($level: CefrLevel!) { writingQuestions(level: $level) { id text topic } }`;
+
+type Item = { id: string; level: string; text: string; topic: string | null; status: string; hintLocales: string[] };
+type Job = { id: string; claimToken: string; payload: Record<string, unknown> };
+
+const HINTS_RESULT = {
+  ideas: ["What do you eat?", "When?", "Why?"],
+  words: [{ text: "a hearty breakfast", translation: "un petit-déjeuner copieux" }],
+  structures: [{ pattern: "What I like most is ...", example: "What I like most is toast.", translation: "Ce que..." }],
+  starter: { text: "Every morning, I...", translation: "Chaque matin, je..." },
+};
+
+describe("normalize", () => {
+  it("treats case, spaces and end punctuation as the same question", () => {
+    expect(normalize("  What's   YOUR favourite food? ")).toBe(normalize("what's your favourite food"));
+  });
+});
+
+describe.skipIf(!testDatabaseUrl)("the writing bank", () => {
+  let h: Harness;
+  beforeAll(async () => {
+    h = await createHarness();
+  }, 60_000);
+  afterAll(async () => h?.drop());
+
+  const owner = () => ({ token: h.people.ownerA.token });
+  const site = () => h.a.siteId;
+  const bank = async (vars: Record<string, unknown> = {}) =>
+    (await h.gql(BANK, { siteId: site(), ...vars }, owner())).data?.writingBank as {
+      state: string;
+      counts: { level: string; status: string; count: number }[];
+      questions: Item[];
+    };
+  const claim = async (type: string) =>
+    (await h.gql(CLAIM, { types: [type] }, { worker: true })).data?.claimJob as Job | null;
+  const complete = (job: Job, result: unknown) =>
+    h.gql(COMPLETE, { job: job.id, token: job.claimToken, result }, { worker: true });
+  const one = async (id: string) =>
+    (await h.gql(ONE, { siteId: site(), id }, owner())).data?.writingBankQuestion as {
+      text: string;
+      status: string;
+      hints: { locale: string; state: string; status: string | null; hints: { ideas: string[] } | null }[];
+      samplesState: string;
+      samplesStatus: string | null;
+      samples: { natural: { text: string } } | null;
+    };
+
+  it("is for owners and admins only", async () => {
+    for (const person of [h.people.editorA, h.people.reviewerA, h.people.viewerA]) {
+      expect(codeOf(await h.gql(BANK, { siteId: site() }, { token: person.token }))).toBe("FORBIDDEN");
+      const asked = await h.gql(GENERATE, { siteId: site(), level: "B1", count: 2 }, { token: person.token });
+      expect(codeOf(asked)).toBe("FORBIDDEN");
+    }
+    expect(codeOf(await h.gql(BANK, { siteId: site() }, { token: h.people.editorB.token }))).toBe("NOT_FOUND");
+    const admin = await h.editor(site(), "ADMIN");
+    expect(codeOf(await h.gql(BANK, { siteId: site() }, { token: admin.token }))).toBeUndefined();
+    expect(codeOf(await h.gql(BANK, { siteId: site() }))).toBe("UNAUTHENTICATED");
+  });
+
+  it("makes drafts in the background, skipping repeats, and learners only get approved questions", async () => {
+    expect((await bank()).state).toBe("IDLE");
+    expect(codeOf(await h.gql(GENERATE, { siteId: site(), level: "A1", count: 2 }, owner()))).toBe("VALIDATION_ERROR");
+    expect(codeOf(await h.gql(GENERATE, { siteId: site(), level: "B1", count: 11 }, owner()))).toBe("VALIDATION_ERROR");
+    const asked = await h.gql(GENERATE, { siteId: site(), level: "B1", count: 3, topic: " travel " }, owner());
+    expect(asked.data).toEqual({ generateWritingQuestions: true });
+    expect((await bank()).state).toBe("WORKING");
+    expect(codeOf(await h.gql(GENERATE, { siteId: site(), level: "B2", count: 1 }, owner()))).toBe("CONFLICT");
+
+    const job = (await claim("writing.questions"))!;
+    expect(job.payload).toEqual({ level: "B1", count: 3, topic: "travel", avoid: [] });
+    const done = await complete(job, {
+      ai: true,
+      questions: [
+        "Why do people like travelling?",
+        "why do people like  travelling", // the same question
+        "   ",
+        "What is the best trip you have taken?",
+      ],
+    });
+    expect(done.errors).toBeUndefined();
+
+    let b = await bank();
+    expect(b.state).toBe("DONE");
+    expect(b.questions.map((q) => [q.text, q.status, q.topic])).toEqual(
+      expect.arrayContaining([
+        ["Why do people like travelling?", "DRAFT", "travel"],
+        ["What is the best trip you have taken?", "DRAFT", "travel"],
+      ])
+    );
+    expect(b.questions).toHaveLength(2);
+    expect(b.counts).toEqual([{ level: "B1", status: "DRAFT", count: 2 }]);
+
+    // Drafts stay with admins.
+    const draft = b.questions[0]!;
+    expect((await h.gql(RANDOM, { level: "B1" })).data?.randomWritingQuestion).toBeNull();
+    expect((await h.gql(BY_ID, { id: draft.id })).data?.writingQuestion).toBeNull();
+    expect((await h.gql(LIST, { level: "B1" })).data?.writingQuestions).toEqual([]);
+
+    // The next batch for the level is told what the bank already has.
+    await h.gql(GENERATE, { siteId: site(), level: "B1", count: 1 }, owner());
+    const next = (await claim("writing.questions"))!;
+    expect((next.payload.avoid as string[]).sort()).toEqual(b.questions.map((q) => q.text).sort());
+    await complete(next, { ai: true, questions: ["WHY DO PEOPLE LIKE TRAVELLING"] }); // already there
+    expect((await bank()).questions).toHaveLength(2);
+
+    // Approve both: learners get one at random, avoiding those they've seen while there are others.
+    for (const q of b.questions) await h.gql(STATUS, { siteId: site(), id: q.id, status: "APPROVED" }, owner());
+    b = await bank({ status: "APPROVED" });
+    expect(b.questions).toHaveLength(2);
+    const [first, second] = b.questions as [Item, Item];
+    const picked = (await h.gql(RANDOM, { level: "B1", exclude: [first.id, "not-an-id"] })).data
+      ?.randomWritingQuestion as { id: string; hints: unknown; samples: unknown };
+    expect(picked).toMatchObject({ id: second.id, hints: null, samples: null });
+    const all = (await h.gql(RANDOM, { level: "B1", exclude: [first.id, second.id] })).data?.randomWritingQuestion;
+    expect(all).not.toBeNull(); // seen them all: one again rather than none
+    expect((await h.gql(RANDOM, { level: "B2" })).data?.randomWritingQuestion).toBeNull();
+    expect(((await h.gql(LIST, { level: "B1" })).data?.writingQuestions as unknown[]).length).toBe(2);
+    expect((await h.gql(BY_ID, { id: first.id })).data?.writingQuestion).toEqual({ id: first.id, text: first.text });
+    // Another site sees none of it.
+    expect((await h.gql(RANDOM, { level: "B1" }, { site: "b.test" })).data?.randomWritingQuestion).toBeNull();
+
+    // Archived questions go away from learners.
+    await h.gql(STATUS, { siteId: site(), id: first.id, status: "ARCHIVED" }, owner());
+    expect((await h.gql(BY_ID, { id: first.id })).data?.writingQuestion).toBeNull();
+  });
+
+  it("adds hints and sample answers to approved questions, and learners get them once approved", async () => {
+    const created = await h.gql(GENERATE, { siteId: site(), level: "A2", count: 1 }, owner());
+    expect(created.errors).toBeUndefined();
+    await complete((await claim("writing.questions"))!, { ai: true, questions: ["What do you eat for breakfast?"] });
+    const q = (await bank({ level: "A2" })).questions[0]!;
+
+    // Only once the question is approved.
+    expect(codeOf(await h.gql(HINTS, { siteId: site(), id: q.id, locale: "fr" }, owner()))).toBe("CONFLICT");
+    expect(codeOf(await h.gql(SAMPLES, { siteId: site(), id: q.id }, owner()))).toBe("CONFLICT");
+    await h.gql(STATUS, { siteId: site(), id: q.id, status: "APPROVED" }, owner());
+    expect(codeOf(await h.gql(HINTS, { siteId: site(), id: q.id, locale: "es" }, owner()))).toBe("VALIDATION_ERROR");
+
+    // Hints, one language at a time.
+    expect((await h.gql(HINTS, { siteId: site(), id: q.id, locale: "fr" }, owner())).data).toEqual({
+      generateWritingHints: true,
+    });
+    expect((await one(q.id)).hints.map((x) => [x.locale, x.state, x.status])).toEqual([
+      ["vi", "IDLE", null],
+      ["fr", "WORKING", null],
+      ["de", "IDLE", null],
+    ]);
+    expect(codeOf(await h.gql(HINTS, { siteId: site(), id: q.id, locale: "fr" }, owner()))).toBe("CONFLICT");
+    const hintJob = (await claim("writing.hints"))!;
+    expect(hintJob.payload).toEqual({ questionId: q.id, question: q.text, level: "A2", locale: "fr" });
+    expect((await complete(hintJob, { odd: true })).errors?.[0]?.extensions?.code).toBe("VALIDATION_ERROR");
+    expect((await complete(hintJob, HINTS_RESULT)).errors).toBeUndefined();
+    const fr = (await one(q.id)).hints[1]!;
+    expect([fr.state, fr.status, fr.hints?.ideas]).toEqual(["DONE", "DRAFT", HINTS_RESULT.ideas]);
+    const learner = async (language: string) =>
+      (await h.gql(RANDOM, { level: "A2", language })).data?.randomWritingQuestion as {
+        hints: { ideas: string[]; starter: { text: string } } | null;
+        samples: { natural: { text: string; note: string } } | null;
+      };
+    expect((await learner("fr")).hints).toBeNull(); // a draft
+
+    // Approved with the admin's edits (empty rows dropped); then learners reading in French get them.
+    const edited = {
+      ...HINTS_RESULT,
+      ideas: ["  What do you   eat? ", "", "Why?"],
+      words: [...HINTS_RESULT.words, { text: "", translation: "" }],
+    };
+    expect(
+      codeOf(
+        await h.gql(APPROVE_HINTS, { siteId: site(), id: q.id, locale: "fr", hints: { ...edited, ideas: [] } }, owner())
+      )
+    ).toBe("VALIDATION_ERROR");
+    const approved = await h.gql(APPROVE_HINTS, { siteId: site(), id: q.id, locale: "fr", hints: edited }, owner());
+    expect(approved.errors).toBeUndefined();
+    expect((await learner("fr")).hints).toMatchObject({ ideas: ["What do you eat?", "Why?"] });
+    expect((await learner("vi")).hints).toBeNull(); // no Vietnamese hints yet: the website makes them live
+    expect((await bank({ level: "A2" })).questions[0]!.hintLocales).toEqual(["fr"]);
+
+    // Sample answers.
+    await h.gql(SAMPLES, { siteId: site(), id: q.id }, owner());
+    const sampleJob = (await claim("writing.samples"))!;
+    expect(sampleJob.payload).toEqual({ questionId: q.id, question: q.text, level: "A2" });
+    const made = {
+      natural: { text: "I eat toast.", note: "Simple." },
+      academic: { text: "I consume toast.", note: "Formal." },
+    };
+    expect((await complete(sampleJob, made)).errors).toBeUndefined();
+    let detail = await one(q.id);
+    expect([detail.samplesState, detail.samplesStatus, detail.samples?.natural.text]).toEqual([
+      "DONE",
+      "DRAFT",
+      "I eat toast.",
+    ]);
+    expect((await learner("fr")).samples).toBeNull();
+    const edit = { ...made, natural: { text: "I usually eat toast.", note: "Everyday words." } };
+    const ok = await h.gql(APPROVE_SAMPLES, { siteId: site(), id: q.id, samples: edit }, owner());
+    expect(ok.data).toEqual({ approveWritingSamples: { samplesStatus: "APPROVED" } });
+    expect((await learner("fr")).samples?.natural).toEqual({ text: "I usually eat toast.", note: "Everyday words." });
+    detail = await one(q.id);
+    expect(detail.status).toBe("APPROVED"); // approving samples leaves the question as it was
+
+    // Hints asked for before the text was edited are for another question: they're dropped.
+    await h.gql(HINTS, { siteId: site(), id: q.id, locale: "de" }, owner());
+    const stale = (await claim("writing.hints"))!;
+    await h.gql(EDIT, { siteId: site(), id: q.id, text: "What do you usually eat for breakfast?" }, owner());
+    expect((await complete(stale, HINTS_RESULT)).errors).toBeUndefined();
+    expect((await one(q.id)).hints[2]!.status).toBeNull();
+  });
+
+  it("edits and rejects questions, refusing a second copy of one", async () => {
+    await h.gql(GENERATE, { siteId: site(), level: "C1", count: 2 }, owner());
+    await complete((await claim("writing.questions"))!, {
+      ai: true,
+      questions: ["Should cities ban cars?", "Is remote work here to stay?"],
+    });
+    const [a, b] = (await bank({ level: "C1" })).questions as [Item, Item];
+    const copy = await h.gql(EDIT, { siteId: site(), id: a.id, text: b.text.toUpperCase() }, owner());
+    expect(codeOf(copy)).toBe("CONFLICT");
+    expect(codeOf(await h.gql(EDIT, { siteId: site(), id: a.id, text: "  " }, owner()))).toBe("VALIDATION_ERROR");
+    const edited = await h.gql(EDIT, { siteId: site(), id: a.id, text: " Should  big cities ban cars? " }, owner());
+    expect(edited.data?.updateWritingQuestion).toEqual({ id: a.id, text: "Should big cities ban cars?" });
+    expect((await h.gql(DELETE, { siteId: site(), id: b.id }, owner())).data).toEqual({ deleteWritingQuestion: true });
+    expect((await bank({ level: "C1" })).questions.map((q) => q.text)).toEqual(["Should big cities ban cars?"]);
+    expect((await h.gql(ONE, { siteId: site(), id: b.id }, owner())).data?.writingBankQuestion).toBeNull();
+  });
+});

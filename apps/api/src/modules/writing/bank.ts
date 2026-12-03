@@ -1,0 +1,538 @@
+import { schema, type Database } from "@english/database";
+import { and, count, desc, eq, inArray, like, notInArray, sql } from "drizzle-orm";
+import { z } from "zod";
+import { conflict, invalid, notFound, translateDbErrors } from "../../errors";
+import { audit } from "../audit";
+import { enqueue, markSucceeded, type JobRow } from "../jobs/service";
+import { isLooking } from "../lexicon/suggestions";
+import { hinted, hintLanguage, HINT_LANGUAGES, MAX_QUESTION_CHARS, questionLevel, type HintLanguage } from "./service";
+type WritingHintsJson = schema.WritingHintsJson;
+type WritingSamples = schema.WritingSamples;
+
+/**
+ * The writing bank (ADR 0027). An admin asks the local language model for questions at a level; they arrive as
+ * drafts, which the admin edits, approves, rejects or archives. Inside an approved question the admin asks for hints
+ * (one language at a time) and for natural and academic sample answers, and approves those too. Learners get a
+ * random approved question with its approved hints and samples at once; when a level has none, the website makes
+ * one live as before. Only owners and admins can see or change the bank.
+ */
+type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
+const { writingQuestions: questions, writingQuestionHints: hintRows } = schema;
+
+export const QUESTIONS_JOB = "writing.questions";
+export const HINTS_JOB = "writing.hints";
+export const SAMPLES_JOB = "writing.samples";
+export const BANK_LEVELS = ["A2", "B1", "B2", "C1"] as const;
+export type BankLevel = (typeof BANK_LEVELS)[number];
+export type QuestionStatus = "DRAFT" | "APPROVED" | "ARCHIVED";
+export const MAX_BATCH = 10;
+const MAX_TOPIC = 60;
+const MAX_SAMPLE = 3000;
+const AVOID = 30;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const tidy = (s: string) => s.replace(/\s+/g, " ").trim();
+/** Lower case, single spaces, no end punctuation: "What's  yours?" and "what's yours" are the same question. */
+export const normalize = (s: string) =>
+  tidy(s)
+    .toLowerCase()
+    .replace(/[\s?.!]+$/u, "");
+
+const questionsKey = () => `writing-questions:${Date.now()}`;
+const hintsPrefix = (id: string, locale?: string) => `writing-hints:${id}:${locale ? `${locale}:` : ""}`;
+const samplesPrefix = (id: string) => `writing-samples:${id}:`;
+
+function checkLevel(level: string): BankLevel {
+  if (!(BANK_LEVELS as readonly string[]).includes(level))
+    throw invalid("The bank has questions for A2, B1, B2 and C1");
+  return level as BankLevel;
+}
+
+function checkLocale(locale: string): HintLanguage {
+  if (!(HINT_LANGUAGES as readonly string[]).includes(locale)) throw invalid("Hints are in vi, fr or de");
+  return locale as HintLanguage;
+}
+
+function cleanQuestion(text: string): string {
+  const q = tidy(text);
+  if (!q) throw invalid("Write the question first");
+  if (q.length > MAX_QUESTION_CHARS) throw invalid(`A question can be up to ${MAX_QUESTION_CHARS} characters`);
+  return q;
+}
+
+function cleanTopic(topic: string | null | undefined): string | null {
+  const t = tidy(topic ?? "");
+  if (t.length > MAX_TOPIC) throw invalid(`A topic can be up to ${MAX_TOPIC} characters`);
+  return t || null;
+}
+
+type State = "IDLE" | "WORKING" | "DONE" | "FAILED";
+const stateOf = (job: { status: string } | undefined): State =>
+  !job
+    ? "IDLE"
+    : job.status === "SUCCEEDED"
+      ? "DONE"
+      : job.status === "FAILED" || job.status === "CANCELLED"
+        ? "FAILED"
+        : "WORKING";
+
+/** The latest job whose key starts with `prefix`. */
+async function latestJob(db: Database | Tx, siteId: string, prefix: string) {
+  const [job] = await db
+    .select({ status: schema.jobs.status, resultJson: schema.jobs.resultJson })
+    .from(schema.jobs)
+    .where(and(eq(schema.jobs.siteId, siteId), like(schema.jobs.idempotencyKey, `${prefix}%`)))
+    .orderBy(desc(schema.jobs.createdAt))
+    .limit(1);
+  return job;
+}
+
+async function questionRow(db: Database | Tx, siteId: string, id: string) {
+  if (!UUID.test(id)) throw notFound("Question");
+  const [row] = await db
+    .select()
+    .from(questions)
+    .where(and(eq(questions.siteId, siteId), eq(questions.id, id)));
+  if (!row) throw notFound("Question");
+  return row;
+}
+
+// --- What admins see
+
+export async function overview(db: Database, siteId: string, level?: string | null, status?: QuestionStatus | null) {
+  const job = await latestJob(db, siteId, "writing-questions:");
+  const state = stateOf(job);
+  const counts = await db
+    .select({ level: questions.level, status: questions.status, count: count() })
+    .from(questions)
+    .where(eq(questions.siteId, siteId))
+    .groupBy(questions.level, questions.status);
+  const rows = await db
+    .select()
+    .from(questions)
+    .where(
+      and(
+        eq(questions.siteId, siteId),
+        level ? eq(questions.level, checkLevel(level)) : undefined,
+        status ? eq(questions.status, status) : undefined
+      )
+    )
+    .orderBy(desc(questions.createdAt), questions.text)
+    .limit(200);
+  const approved = rows.length
+    ? await db
+        .select({ questionId: hintRows.questionId, locale: hintRows.locale })
+        .from(hintRows)
+        .where(
+          and(
+            inArray(
+              hintRows.questionId,
+              rows.map((r) => r.id)
+            ),
+            eq(hintRows.status, "APPROVED")
+          )
+        )
+    : [];
+  return {
+    state,
+    error: state === "FAILED" ? "The local AI couldn't make the questions. Check it's running, then try again." : null,
+    counts: counts.map((c) => ({ ...c, status: c.status as QuestionStatus })),
+    questions: rows.map((r) => ({
+      ...r,
+      status: r.status as QuestionStatus,
+      samplesStatus: r.samplesStatus as "DRAFT" | "APPROVED" | null,
+      hintLocales: HINT_LANGUAGES.filter((l) => approved.some((a) => a.questionId === r.id && a.locale === l)),
+    })),
+  };
+}
+
+/** One question for its admin page: its hints in every language and its sample answers, with the jobs' states. */
+export async function question(db: Database | Tx, siteId: string, id: string) {
+  const row = await questionRow(db, siteId, id);
+  const kept = await db.select().from(hintRows).where(eq(hintRows.questionId, row.id));
+  const hints = await Promise.all(
+    HINT_LANGUAGES.map(async (locale) => {
+      const h = kept.find((k) => k.locale === locale);
+      return {
+        locale,
+        state: stateOf(await latestJob(db, siteId, hintsPrefix(row.id, locale))),
+        status: (h?.status ?? null) as "DRAFT" | "APPROVED" | null,
+        hints: h?.hints ?? null,
+      };
+    })
+  );
+  return {
+    ...row,
+    status: row.status as QuestionStatus,
+    hints,
+    samplesState: stateOf(await latestJob(db, siteId, samplesPrefix(row.id))),
+    samplesStatus: row.samplesStatus as "DRAFT" | "APPROVED" | null,
+  };
+}
+
+// --- Asking the model (the worker does the work, ADR 0007)
+
+/** Up to MAX_BATCH new draft questions for a level; the model is told the latest ones so it doesn't repeat them. */
+export async function generateQuestions(
+  db: Database,
+  actorUserId: string,
+  siteId: string,
+  level: string,
+  howMany: number,
+  topic?: string | null
+) {
+  const lvl = checkLevel(level);
+  if (!Number.isInteger(howMany) || howMany < 1 || howMany > MAX_BATCH) {
+    throw invalid(`Ask for 1 to ${MAX_BATCH} questions at a time`);
+  }
+  const subject = cleanTopic(topic);
+  return db.transaction(async (tx) => {
+    if (await isLooking(tx, siteId, "writing-questions:")) throw conflict("Questions are already being made");
+    const recent = await tx
+      .select({ text: questions.text })
+      .from(questions)
+      .where(and(eq(questions.siteId, siteId), eq(questions.level, lvl)))
+      .orderBy(desc(questions.createdAt))
+      .limit(AVOID);
+    await enqueue(tx, {
+      siteId,
+      type: QUESTIONS_JOB,
+      idempotencyKey: questionsKey(),
+      createdBy: actorUserId,
+      maxAttempts: 2,
+      payload: { level: lvl, count: howMany, topic: subject, avoid: recent.map((r) => r.text) },
+    });
+    return true;
+  });
+}
+
+async function approvedQuestion(tx: Tx, siteId: string, id: string) {
+  const row = await questionRow(tx, siteId, id);
+  if (row.status !== "APPROVED") throw conflict("Approve the question first");
+  return row;
+}
+
+export async function generateHints(db: Database, actorUserId: string, siteId: string, id: string, locale: string) {
+  const lang = checkLocale(locale);
+  return db.transaction(async (tx) => {
+    const row = await approvedQuestion(tx, siteId, id);
+    if (await isLooking(tx, siteId, hintsPrefix(row.id, lang))) throw conflict("These hints are already being made");
+    await enqueue(tx, {
+      siteId,
+      type: HINTS_JOB,
+      idempotencyKey: `${hintsPrefix(row.id, lang)}${Date.now()}`,
+      createdBy: actorUserId,
+      maxAttempts: 2,
+      payload: { questionId: row.id, question: row.text, level: row.level, locale: lang },
+    });
+    return true;
+  });
+}
+
+export async function generateSamples(db: Database, actorUserId: string, siteId: string, id: string) {
+  return db.transaction(async (tx) => {
+    const row = await approvedQuestion(tx, siteId, id);
+    if (await isLooking(tx, siteId, samplesPrefix(row.id))) throw conflict("Sample answers are already being made");
+    await enqueue(tx, {
+      siteId,
+      type: SAMPLES_JOB,
+      idempotencyKey: `${samplesPrefix(row.id)}${Date.now()}`,
+      createdBy: actorUserId,
+      maxAttempts: 2,
+      payload: { questionId: row.id, question: row.text, level: row.level },
+    });
+    return true;
+  });
+}
+
+// --- The worker's results
+
+const madeQuestions = z.strictObject({ ai: z.boolean(), questions: z.array(z.string().max(1000)).max(50) });
+const sample = z.object({ text: z.string().max(MAX_SAMPLE), note: z.string().max(500) });
+const madeSamples = z.object({ natural: sample, academic: sample });
+
+/** New questions are saved as drafts; one the bank already has for the level (in any state) is skipped. */
+export async function completeQuestionsJob(tx: Tx, job: JobRow, raw: unknown) {
+  const parsed = madeQuestions.safeParse(raw);
+  if (!parsed.success) throw invalid("The job's result isn't valid");
+  const payload = job.payloadJson as { level: BankLevel; topic: string | null };
+  const seen = new Set<string>();
+  const values = parsed.data.questions.flatMap((q) => {
+    const text = tidy(q);
+    const normalized = normalize(text);
+    if (!text || text.length > MAX_QUESTION_CHARS || !normalized || seen.has(normalized)) return [];
+    seen.add(normalized);
+    return [
+      { siteId: job.siteId, level: payload.level, text, normalized, topic: payload.topic, createdBy: job.createdBy },
+    ];
+  });
+  const added = values.length
+    ? await tx.insert(questions).values(values).onConflictDoNothing().returning({ id: questions.id })
+    : [];
+  await markSucceeded(tx, job, { added: added.length, ai: parsed.data.ai });
+  return true;
+}
+
+/** Drafted hints replace the language's hints (approved ones too: the admin asked for new ones). */
+export async function completeHintsJob(tx: Tx, job: JobRow, raw: unknown) {
+  const parsed = hinted.safeParse(raw);
+  if (!parsed.success) throw invalid("The job's result isn't valid");
+  const payload = job.payloadJson as { questionId: string; question: string; locale: HintLanguage };
+  const [row] = await tx.select().from(questions).where(eq(questions.id, payload.questionId));
+  // Gone, or its text was changed since: these hints were for another question.
+  if (!row || row.text !== payload.question) {
+    await markSucceeded(tx, job, { stale: true });
+    return true;
+  }
+  const hints: WritingHintsJson = parsed.data;
+  await tx
+    .insert(hintRows)
+    .values({ siteId: row.siteId, questionId: row.id, locale: payload.locale, hints })
+    .onConflictDoUpdate({
+      target: [hintRows.questionId, hintRows.locale],
+      set: { hints, status: "DRAFT", decidedBy: null, decidedAt: null },
+    });
+  await markSucceeded(tx, job, { saved: true });
+  return true;
+}
+
+export async function completeSamplesJob(tx: Tx, job: JobRow, raw: unknown) {
+  const parsed = madeSamples.safeParse(raw);
+  if (!parsed.success || !tidy(parsed.data.natural.text) || !tidy(parsed.data.academic.text)) {
+    throw invalid("The job's result isn't valid");
+  }
+  const payload = job.payloadJson as { questionId: string; question: string };
+  const [row] = await tx.select().from(questions).where(eq(questions.id, payload.questionId));
+  if (!row || row.text !== payload.question) {
+    await markSucceeded(tx, job, { stale: true });
+    return true;
+  }
+  await tx.update(questions).set({ samples: parsed.data, samplesStatus: "DRAFT" }).where(eq(questions.id, row.id));
+  await markSucceeded(tx, job, { saved: true });
+  return true;
+}
+
+// --- Admins' decisions
+
+export async function updateQuestion(
+  db: Database,
+  actorUserId: string,
+  siteId: string,
+  id: string,
+  text: string,
+  topic?: string | null
+) {
+  const q = cleanQuestion(text);
+  const subject = cleanTopic(topic);
+  return translateDbErrors(
+    () =>
+      db.transaction(async (tx) => {
+        const row = await questionRow(tx, siteId, id);
+        await tx
+          .update(questions)
+          .set({ text: q, normalized: normalize(q), topic: subject })
+          .where(eq(questions.id, row.id));
+        await audit(tx, {
+          siteId,
+          actorUserId,
+          action: "writing.question.edited",
+          entityType: "writing_question",
+          entityId: row.id,
+        });
+        return question(tx, siteId, row.id);
+      }),
+    { unique: "The bank already has this question for this level" }
+  );
+}
+
+export async function setStatus(db: Database, actorUserId: string, siteId: string, id: string, status: QuestionStatus) {
+  return db.transaction(async (tx) => {
+    const row = await questionRow(tx, siteId, id);
+    await tx
+      .update(questions)
+      .set({ status, decidedBy: actorUserId, decidedAt: new Date() })
+      .where(eq(questions.id, row.id));
+    await audit(tx, {
+      siteId,
+      actorUserId,
+      action: `writing.question.${status.toLowerCase()}`,
+      entityType: "writing_question",
+      entityId: row.id,
+    });
+    return question(tx, siteId, row.id);
+  });
+}
+
+export async function deleteQuestion(db: Database, actorUserId: string, siteId: string, id: string) {
+  return db.transaction(async (tx) => {
+    const row = await questionRow(tx, siteId, id);
+    await tx.delete(questions).where(eq(questions.id, row.id));
+    await audit(tx, {
+      siteId,
+      actorUserId,
+      action: "writing.question.rejected",
+      entityType: "writing_question",
+      entityId: row.id,
+      data: { level: row.level },
+    });
+    return true;
+  });
+}
+
+const line = (s: string, max: number, what: string) => {
+  const t = tidy(s);
+  if (t.length > max) throw invalid(`${what} can be up to ${max} characters`);
+  return t;
+};
+
+/** The admin's hints, tidied: empty rows are dropped, but there must be ideas and a starter. */
+export function cleanHints(input: WritingHintsJson): WritingHintsJson {
+  const ideas = input.ideas.map((i) => line(i, 300, "An idea")).filter(Boolean);
+  const words = input.words
+    .map((w) => ({ text: line(w.text, 300, "A word"), translation: line(w.translation, 400, "A translation") }))
+    .filter((w) => w.text);
+  const structures = input.structures
+    .map((s) => ({
+      pattern: line(s.pattern, 200, "A pattern"),
+      example: line(s.example, 400, "An example"),
+      translation: line(s.translation, 500, "A translation"),
+    }))
+    .filter((s) => s.pattern && s.example);
+  const starter = {
+    text: line(input.starter.text, 300, "The starter"),
+    translation: line(input.starter.translation, 400, "A translation"),
+  };
+  if (!ideas.length || ideas.length > 5) throw invalid("Give 1 to 5 ideas");
+  if (words.length > 12) throw invalid("Give up to 12 words and phrases");
+  if (structures.length > 6) throw invalid("Give up to 6 sentence structures");
+  if (!starter.text) throw invalid("Write a starter");
+  return { ideas, words, structures, starter };
+}
+
+export async function approveHints(
+  db: Database,
+  actorUserId: string,
+  siteId: string,
+  id: string,
+  locale: string,
+  input: WritingHintsJson
+) {
+  const lang = checkLocale(locale);
+  const hints = cleanHints(input);
+  return db.transaction(async (tx) => {
+    const row = await approvedQuestion(tx, siteId, id);
+    const decided = { hints, status: "APPROVED", decidedBy: actorUserId, decidedAt: new Date() };
+    await tx
+      .insert(hintRows)
+      .values({ siteId, questionId: row.id, locale: lang, ...decided })
+      .onConflictDoUpdate({ target: [hintRows.questionId, hintRows.locale], set: decided });
+    await audit(tx, {
+      siteId,
+      actorUserId,
+      action: "writing.hints.approved",
+      entityType: "writing_question",
+      entityId: row.id,
+      data: { locale: lang },
+    });
+    return question(tx, siteId, row.id);
+  });
+}
+
+export async function approveSamples(
+  db: Database,
+  actorUserId: string,
+  siteId: string,
+  id: string,
+  input: WritingSamples
+) {
+  const one = (s: { text: string; note: string }, what: string) => {
+    const text = s.text.trim().replace(/[ \t]+/g, " ");
+    if (!text) throw invalid(`Write the ${what} sample answer`);
+    if (text.length > MAX_SAMPLE) throw invalid(`A sample answer can be up to ${MAX_SAMPLE} characters`);
+    return { text, note: line(s.note, 300, "A note") };
+  };
+  const samples = { natural: one(input.natural, "natural"), academic: one(input.academic, "academic") };
+  return db.transaction(async (tx) => {
+    const row = await approvedQuestion(tx, siteId, id);
+    await tx
+      .update(questions)
+      .set({ samples, samplesStatus: "APPROVED" }) // who approved them is in the audit log
+      .where(eq(questions.id, row.id));
+    await audit(tx, {
+      siteId,
+      actorUserId,
+      action: "writing.samples.approved",
+      entityType: "writing_question",
+      entityId: row.id,
+    });
+    return question(tx, siteId, row.id);
+  });
+}
+
+// --- What learners get: approved questions only, with approved hints and samples
+
+async function forLearner(db: Database, row: typeof questions.$inferSelect, language: HintLanguage) {
+  const [h] = await db
+    .select({ hints: hintRows.hints })
+    .from(hintRows)
+    .where(and(eq(hintRows.questionId, row.id), eq(hintRows.locale, language), eq(hintRows.status, "APPROVED")));
+  return {
+    id: row.id,
+    level: row.level,
+    text: row.text,
+    topic: row.topic,
+    hints: h?.hints ?? null,
+    samples: row.samplesStatus === "APPROVED" ? row.samples : null,
+  };
+}
+
+/** A random approved question for the level, not one of `exclude` unless there's nothing else; null when none. */
+export async function randomQuestion(
+  db: Database,
+  siteId: string,
+  level: string,
+  language: string | null | undefined,
+  exclude: readonly string[] | null | undefined
+) {
+  const lvl = questionLevel(level);
+  const lang = hintLanguage(language);
+  const skip = (exclude ?? []).filter((id) => UUID.test(id)).slice(0, 200);
+  const pick = (avoid: string[]) =>
+    db
+      .select()
+      .from(questions)
+      .where(
+        and(
+          eq(questions.siteId, siteId),
+          eq(questions.level, lvl),
+          eq(questions.status, "APPROVED"),
+          avoid.length ? notInArray(questions.id, avoid) : undefined
+        )
+      )
+      .orderBy(sql`random()`)
+      .limit(1);
+  let [row] = await pick(skip);
+  if (!row && skip.length) [row] = await pick([]);
+  return row ? forLearner(db, row, lang) : null;
+}
+
+export async function questionById(db: Database, siteId: string, id: string, language: string | null | undefined) {
+  const lang = hintLanguage(language);
+  if (!UUID.test(id)) return null;
+  const [row] = await db
+    .select()
+    .from(questions)
+    .where(and(eq(questions.siteId, siteId), eq(questions.id, id), eq(questions.status, "APPROVED")));
+  return row ? forLearner(db, row, lang) : null;
+}
+
+export async function listQuestions(db: Database, siteId: string, level: string) {
+  return db
+    .select({ id: questions.id, text: questions.text, topic: questions.topic })
+    .from(questions)
+    .where(
+      and(eq(questions.siteId, siteId), eq(questions.level, questionLevel(level)), eq(questions.status, "APPROVED"))
+    )
+    .orderBy(questions.topic, questions.text)
+    .limit(200);
+}

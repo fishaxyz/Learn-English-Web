@@ -1,0 +1,160 @@
+# --- The writing bank (ADR 0027): questions for the Writing check, drafted by the local language model and approved
+# by an admin, each with hints in vi, fr and de and natural and academic sample answers.
+
+enum WritingQuestionStatus {
+  "Made by the local language model, waiting for an admin."
+  DRAFT
+  "Learners get it."
+  APPROVED
+  "Put away: learners don't get it."
+  ARCHIVED
+}
+
+enum WritingBankStatus {
+  "Made by the local language model, waiting for an admin."
+  DRAFT
+  "Checked by an admin: learners get it."
+  APPROVED
+}
+
+"A model answer, and what makes it natural or academic."
+type WritingSample {
+  text: String!
+  note: String!
+}
+
+type WritingSamples {
+  natural: WritingSample!
+  academic: WritingSample!
+}
+
+"A bank question in a list: just enough to choose and to see what it still needs."
+type WritingBankItem {
+  id: ID!
+  level: CefrLevel!
+  text: String!
+  topic: String
+  status: WritingQuestionStatus!
+  "The languages with approved hints."
+  hintLocales: [String!]!
+  samplesStatus: WritingBankStatus
+  createdAt: DateTime!
+}
+
+type WritingBankCount {
+  level: CefrLevel!
+  status: WritingQuestionStatus!
+  count: Int!
+}
+
+type WritingBankOverview {
+  "The latest question-making job on this site."
+  state: VocabularySuggestionsState!
+  "Why the latest job failed, in words an admin can act on."
+  error: String
+  counts: [WritingBankCount!]!
+  questions: [WritingBankItem!]!
+}
+
+"A bank question's hints in one language, and the latest job making them."
+type WritingBankHints {
+  locale: String!
+  state: VocabularySuggestionsState!
+  status: WritingBankStatus
+  hints: WritingHints
+}
+
+type WritingBankQuestion {
+  id: ID!
+  level: CefrLevel!
+  text: String!
+  topic: String
+  status: WritingQuestionStatus!
+  "vi, fr and de, always in that order."
+  hints: [WritingBankHints!]!
+  samplesState: VocabularySuggestionsState!
+  samplesStatus: WritingBankStatus
+  samples: WritingSamples
+  createdAt: DateTime!
+}
+
+"An approved bank question for a learner, with its approved hints (in the language asked) and sample answers."
+type PublicWritingQuestion {
+  id: ID!
+  level: CefrLevel!
+  text: String!
+  topic: String
+  "Approved hints in the language asked for, or null (the website then makes them live)."
+  hints: WritingHints
+  samples: WritingSamples
+}
+
+"An approved bank question in the list a learner browses."
+type PublicWritingQuestionItem {
+  id: ID!
+  text: String!
+  topic: String
+}
+
+input TranslatedTextInput {
+  text: String!
+  translation: String!
+}
+
+input WritingStructureInput {
+  pattern: String!
+  example: String!
+  translation: String!
+}
+
+input WritingHintsInput {
+  ideas: [String!]!
+  words: [TranslatedTextInput!]!
+  structures: [WritingStructureInput!]!
+  starter: TranslatedTextInput!
+}
+
+input WritingSampleInput {
+  text: String!
+  note: String!
+}
+
+input WritingSamplesInput {
+  natural: WritingSampleInput!
+  academic: WritingSampleInput!
+}
+
+extend type Query {
+  "Admins: the bank's questions (a level and status, or all), newest first, and the question-making job's state."
+  writingBank(siteId: ID!, level: CefrLevel, status: WritingQuestionStatus): WritingBankOverview!
+  "Admins: one bank question with its hints and sample answers."
+  writingBankQuestion(siteId: ID!, id: ID!): WritingBankQuestion
+  """
+  A random approved question for the level (A1 is asked as A2, C2 as C1), avoiding `exclude` when there are others.
+  Null when the bank has none: the website then makes one live.
+  """
+  randomWritingQuestion(level: CefrLevel!, language: String = "vi", exclude: [ID!]): PublicWritingQuestion
+  "An approved question a learner picked from the list."
+  writingQuestion(id: ID!, language: String = "vi"): PublicWritingQuestion
+  "The approved questions for a level, for learners to browse."
+  writingQuestions(level: CefrLevel!): [PublicWritingQuestionItem!]!
+}
+
+extend type Mutation {
+  "Admins: the local language model drafts up to 10 new questions for the level (in the background)."
+  generateWritingQuestions(siteId: ID!, level: CefrLevel!, count: Int!, topic: String): Boolean!
+  "Admins: edit a question's text or topic."
+  updateWritingQuestion(siteId: ID!, id: ID!, text: String!, topic: String): WritingBankQuestion!
+  "Admins: approve, archive or return a question to drafts."
+  setWritingQuestionStatus(siteId: ID!, id: ID!, status: WritingQuestionStatus!): WritingBankQuestion!
+  "Admins: reject (delete) a question, with its hints and sample answers."
+  deleteWritingQuestion(siteId: ID!, id: ID!): Boolean!
+  "Admins: draft hints for an approved question in vi, fr or de (in the background)."
+  generateWritingHints(siteId: ID!, id: ID!, locale: String!): Boolean!
+  "Admins: approve a question's hints in one language, with their edits."
+  approveWritingHints(siteId: ID!, id: ID!, locale: String!, hints: WritingHintsInput!): WritingBankQuestion!
+  "Admins: draft natural and academic sample answers for an approved question (in the background)."
+  generateWritingSamples(siteId: ID!, id: ID!): Boolean!
+  "Admins: approve a question's sample answers, with their edits."
+  approveWritingSamples(siteId: ID!, id: ID!, samples: WritingSamplesInput!): WritingBankQuestion!
+}

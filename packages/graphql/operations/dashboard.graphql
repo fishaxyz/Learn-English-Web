@@ -741,3 +741,119 @@ mutation DraftChunkTranslationsJob($localizationId: ID!, $locale: String!, $redo
 mutation ApproveChunkTranslations($localizationId: ID!, $locale: String!, $items: [ChunkTranslationApproval!]!) {
   approveChunkTranslations(localizationId: $localizationId, locale: $locale, items: $items)
 }
+
+# --- The writing bank (ADR 0027): admins only.
+
+fragment WritingBankItemFields on WritingBankItem {
+  id
+  level
+  text
+  topic
+  status
+  hintLocales
+  samplesStatus
+  createdAt
+}
+
+fragment WritingBankQuestionFields on WritingBankQuestion {
+  id
+  level
+  text
+  topic
+  status
+  createdAt
+  hints {
+    locale
+    state
+    status
+    hints {
+      ideas
+      words {
+        text
+        translation
+      }
+      structures {
+        pattern
+        example
+        translation
+      }
+      starter {
+        text
+        translation
+      }
+    }
+  }
+  samplesState
+  samplesStatus
+  samples {
+    natural {
+      text
+      note
+    }
+    academic {
+      text
+      note
+    }
+  }
+}
+
+query WritingBank($siteId: ID!, $level: CefrLevel, $status: WritingQuestionStatus) {
+  writingBank(siteId: $siteId, level: $level, status: $status) {
+    state
+    error
+    counts {
+      level
+      status
+      count
+    }
+    questions {
+      ...WritingBankItemFields
+    }
+  }
+}
+
+query WritingBankQuestion($siteId: ID!, $id: ID!) {
+  writingBankQuestion(siteId: $siteId, id: $id) {
+    ...WritingBankQuestionFields
+  }
+}
+
+mutation GenerateWritingQuestions($siteId: ID!, $level: CefrLevel!, $count: Int!, $topic: String) {
+  generateWritingQuestions(siteId: $siteId, level: $level, count: $count, topic: $topic)
+}
+
+mutation UpdateWritingQuestion($siteId: ID!, $id: ID!, $text: String!, $topic: String) {
+  updateWritingQuestion(siteId: $siteId, id: $id, text: $text, topic: $topic) {
+    ...WritingBankQuestionFields
+  }
+}
+
+mutation SetWritingQuestionStatus($siteId: ID!, $id: ID!, $status: WritingQuestionStatus!) {
+  setWritingQuestionStatus(siteId: $siteId, id: $id, status: $status) {
+    ...WritingBankQuestionFields
+  }
+}
+
+mutation DeleteWritingQuestion($siteId: ID!, $id: ID!) {
+  deleteWritingQuestion(siteId: $siteId, id: $id)
+}
+
+mutation GenerateWritingHints($siteId: ID!, $id: ID!, $locale: String!) {
+  generateWritingHints(siteId: $siteId, id: $id, locale: $locale)
+}
+
+mutation ApproveWritingHints($siteId: ID!, $id: ID!, $locale: String!, $hints: WritingHintsInput!) {
+  approveWritingHints(siteId: $siteId, id: $id, locale: $locale, hints: $hints) {
+    ...WritingBankQuestionFields
+  }
+}
+
+mutation GenerateWritingSamples($siteId: ID!, $id: ID!) {
+  generateWritingSamples(siteId: $siteId, id: $id)
+}
+
+mutation ApproveWritingSamples($siteId: ID!, $id: ID!, $samples: WritingSamplesInput!) {
+  approveWritingSamples(siteId: $siteId, id: $id, samples: $samples) {
+    ...WritingBankQuestionFields
+  }
+}

@@ -38,7 +38,7 @@ const rewrite = z.object({ text: z.string(), note: z.string() });
 const rewrites = z.object({ natural: rewrite, academic: rewrite });
 const asked = z.object({ question: z.string().min(1).max(MAX_QUESTION_CHARS) });
 const translated = z.object({ text: z.string().max(300), translation: z.string().max(400) });
-const hinted = z.object({
+export const hinted = z.object({
   ideas: z.array(z.string().max(300)).min(1).max(5),
   words: z.array(translated).max(12),
   structures: z

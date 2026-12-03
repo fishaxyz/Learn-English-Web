@@ -277,3 +277,58 @@ mutation WritingHints($question: String!, $level: CefrLevel!, $language: String)
     }
   }
 }
+
+# --- The writing bank (ADR 0027): approved questions, with their hints and sample answers ready.
+
+fragment PublicWritingQuestionFields on PublicWritingQuestion {
+  id
+  level
+  text
+  topic
+  hints {
+    ideas
+    words {
+      text
+      translation
+    }
+    structures {
+      pattern
+      example
+      translation
+    }
+    starter {
+      text
+      translation
+    }
+  }
+  samples {
+    natural {
+      text
+      note
+    }
+    academic {
+      text
+      note
+    }
+  }
+}
+
+query RandomWritingQuestion($level: CefrLevel!, $language: String, $exclude: [ID!]) {
+  randomWritingQuestion(level: $level, language: $language, exclude: $exclude) {
+    ...PublicWritingQuestionFields
+  }
+}
+
+query WritingQuestion($id: ID!, $language: String) {
+  writingQuestion(id: $id, language: $language) {
+    ...PublicWritingQuestionFields
+  }
+}
+
+query WritingQuestions($level: CefrLevel!) {
+  writingQuestions(level: $level) {
+    id
+    text
+    topic
+  }
+}

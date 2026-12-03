@@ -830,6 +830,10 @@ export type Mutation = {
   approveTranslations: Scalars['Int']['output'];
   /** Editors: link the chosen suggestions in the text as key words (new items are added to the word bank as drafts). */
   approveVocabularySuggestions: EditorialResource;
+  /** Admins: approve a question's hints in one language, with their edits. */
+  approveWritingHints: WritingBankQuestion;
+  /** Admins: approve a question's sample answers, with their edits. */
+  approveWritingSamples: WritingBankQuestion;
   /** Admins: take the resource off the site. Its revisions are kept. */
   archiveResource: EditorialResource;
   /**
@@ -845,11 +849,19 @@ export type Mutation = {
   deleteAudioTrack: Scalars['Boolean']['output'];
   /** Editors: remove items from the lesson. Returns how many were removed. */
   deleteLexicalItems: Scalars['Int']['output'];
+  /** Admins: reject (delete) a question, with its hints and sample answers. */
+  deleteWritingQuestion: Scalars['Boolean']['output'];
   /** Editors: draft the analysis of the sentences that have none (redoDrafts: unapproved ones too). In the background. */
   draftAnalysis: Scalars['Boolean']['output'];
   /** Editors: translate the chunks of analysed sentences without fitting translations (redoDrafts: unapproved too). */
   draftChunkTranslations: Scalars['Boolean']['output'];
   failJob: Scalars['Boolean']['output'];
+  /** Admins: draft hints for an approved question in vi, fr or de (in the background). */
+  generateWritingHints: Scalars['Boolean']['output'];
+  /** Admins: the local language model drafts up to 10 new questions for the level (in the background). */
+  generateWritingQuestions: Scalars['Boolean']['output'];
+  /** Admins: draft natural and academic sample answers for an approved question (in the background). */
+  generateWritingSamples: Scalars['Boolean']['output'];
   /** Grades answers on the server. Nothing is stored: practice is anonymous in the MVP. */
   gradePractice: PracticeResult;
   /** Editors: link each analysed chunk to its piece of the translations (redo: all again). In the background. */
@@ -886,6 +898,8 @@ export type Mutation = {
   saveExerciseSets: EditorialResource;
   /** Editors: the UK and US voices words are said in. */
   setDictionaryVoices: Scalars['Boolean']['output'];
+  /** Admins: approve, archive or return a question to drafts. */
+  setWritingQuestionStatus: WritingBankQuestion;
   /** Editors: a new draft copied from the published revision (exercises included). */
   startDraft: EditorialResource;
   /** Editors: hand the draft to a reviewer. */
@@ -899,6 +913,8 @@ export type Mutation = {
   /** Editors: correct an entry (every lesson using the word shows the change). */
   updateDictionaryEntry: DictionaryEntry;
   updateDraft: EditorialResource;
+  /** Admins: edit a question's text or topic. */
+  updateWritingQuestion: WritingBankQuestion;
   /** Ideas, useful words, sentence structures and a starter for a question, translated into vi, fr or de. */
   writingHints: WritingHints;
 };
@@ -960,6 +976,21 @@ export type MutationApproveVocabularySuggestionsArgs = {
 };
 
 
+export type MutationApproveWritingHintsArgs = {
+  hints: WritingHintsInput;
+  id: Scalars['ID']['input'];
+  locale: Scalars['String']['input'];
+  siteId: Scalars['ID']['input'];
+};
+
+
+export type MutationApproveWritingSamplesArgs = {
+  id: Scalars['ID']['input'];
+  samples: WritingSamplesInput;
+  siteId: Scalars['ID']['input'];
+};
+
+
 export type MutationArchiveResourceArgs = {
   resourceId: Scalars['ID']['input'];
 };
@@ -1005,6 +1036,12 @@ export type MutationDeleteLexicalItemsArgs = {
 };
 
 
+export type MutationDeleteWritingQuestionArgs = {
+  id: Scalars['ID']['input'];
+  siteId: Scalars['ID']['input'];
+};
+
+
 export type MutationDraftAnalysisArgs = {
   localizationId: Scalars['ID']['input'];
   redoDrafts?: InputMaybe<Scalars['Boolean']['input']>;
@@ -1023,6 +1060,27 @@ export type MutationFailJobArgs = {
   error: Scalars['String']['input'];
   jobId: Scalars['ID']['input'];
   retryable: Scalars['Boolean']['input'];
+};
+
+
+export type MutationGenerateWritingHintsArgs = {
+  id: Scalars['ID']['input'];
+  locale: Scalars['String']['input'];
+  siteId: Scalars['ID']['input'];
+};
+
+
+export type MutationGenerateWritingQuestionsArgs = {
+  count: Scalars['Int']['input'];
+  level: CefrLevel;
+  siteId: Scalars['ID']['input'];
+  topic?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type MutationGenerateWritingSamplesArgs = {
+  id: Scalars['ID']['input'];
+  siteId: Scalars['ID']['input'];
 };
 
 
@@ -1140,6 +1198,13 @@ export type MutationSetDictionaryVoicesArgs = {
 };
 
 
+export type MutationSetWritingQuestionStatusArgs = {
+  id: Scalars['ID']['input'];
+  siteId: Scalars['ID']['input'];
+  status: WritingQuestionStatus;
+};
+
+
 export type MutationStartDraftArgs = {
   localizationId: Scalars['ID']['input'];
 };
@@ -1177,6 +1242,14 @@ export type MutationUpdateDictionaryEntryArgs = {
 
 export type MutationUpdateDraftArgs = {
   input: UpdateDraftInput;
+};
+
+
+export type MutationUpdateWritingQuestionArgs = {
+  id: Scalars['ID']['input'];
+  siteId: Scalars['ID']['input'];
+  text: Scalars['String']['input'];
+  topic?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -1288,6 +1361,26 @@ export type PublicTranslation = {
   text: Scalars['String']['output'];
 };
 
+/** An approved bank question for a learner, with its approved hints (in the language asked) and sample answers. */
+export type PublicWritingQuestion = {
+  __typename?: 'PublicWritingQuestion';
+  /** Approved hints in the language asked for, or null (the website then makes them live). */
+  hints?: Maybe<WritingHints>;
+  id: Scalars['ID']['output'];
+  level: CefrLevel;
+  samples?: Maybe<WritingSamples>;
+  text: Scalars['String']['output'];
+  topic?: Maybe<Scalars['String']['output']>;
+};
+
+/** An approved bank question in the list a learner browses. */
+export type PublicWritingQuestionItem = {
+  __typename?: 'PublicWritingQuestionItem';
+  id: Scalars['ID']['output'];
+  text: Scalars['String']['output'];
+  topic?: Maybe<Scalars['String']['output']>;
+};
+
 export type Query = {
   __typename?: 'Query';
   /** Editors: entries whose word starts with `search` (the newest when empty), at most `first` (100). */
@@ -1319,6 +1412,11 @@ export type Query = {
   lexicalSearch: Array<LexicalEntry>;
   /** Published resources on this site, newest first. `first` is at most 50. */
   publishedResources: ResourceConnection;
+  /**
+   * A random approved question for the level (A1 is asked as A2, C2 as C1), avoiding `exclude` when there are others.
+   * Null when the bank has none: the website then makes one live.
+   */
+  randomWritingQuestion?: Maybe<PublicWritingQuestion>;
   resourceBySlug?: Maybe<Resource>;
   /** Editorial: whether a web address is free on the site, and the first free one like it (sasas, sasas-2...). */
   slugAvailability: SlugAvailability;
@@ -1327,6 +1425,14 @@ export type Query = {
   viewer?: Maybe<Viewer>;
   /** Editorial: voices to choose from (US and UK, man or woman) and this month's character use. */
   voiceCatalog: VoiceCatalog;
+  /** Admins: the bank's questions (a level and status, or all), newest first, and the question-making job's state. */
+  writingBank: WritingBankOverview;
+  /** Admins: one bank question with its hints and sample answers. */
+  writingBankQuestion?: Maybe<WritingBankQuestion>;
+  /** An approved question a learner picked from the list. */
+  writingQuestion?: Maybe<PublicWritingQuestion>;
+  /** The approved questions for a level, for learners to browse. */
+  writingQuestions: Array<PublicWritingQuestionItem>;
 };
 
 
@@ -1406,6 +1512,13 @@ export type QueryPublishedResourcesArgs = {
 };
 
 
+export type QueryRandomWritingQuestionArgs = {
+  exclude?: InputMaybe<Array<Scalars['ID']['input']>>;
+  language?: InputMaybe<Scalars['String']['input']>;
+  level: CefrLevel;
+};
+
+
 export type QueryResourceBySlugArgs = {
   kind: ResourceKind;
   locale?: InputMaybe<Scalars['String']['input']>;
@@ -1421,6 +1534,30 @@ export type QuerySlugAvailabilityArgs = {
 
 export type QueryVoiceCatalogArgs = {
   siteId: Scalars['ID']['input'];
+};
+
+
+export type QueryWritingBankArgs = {
+  level?: InputMaybe<CefrLevel>;
+  siteId: Scalars['ID']['input'];
+  status?: InputMaybe<WritingQuestionStatus>;
+};
+
+
+export type QueryWritingBankQuestionArgs = {
+  id: Scalars['ID']['input'];
+  siteId: Scalars['ID']['input'];
+};
+
+
+export type QueryWritingQuestionArgs = {
+  id: Scalars['ID']['input'];
+  language?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type QueryWritingQuestionsArgs = {
+  level: CefrLevel;
 };
 
 /** A question as the learner sees it. Answers are never part of it: they come back from gradePractice. */
@@ -1792,6 +1929,11 @@ export type TranslatedText = {
   translation: Scalars['String']['output'];
 };
 
+export type TranslatedTextInput = {
+  text: Scalars['String']['input'];
+  translation: Scalars['String']['input'];
+};
+
 /** The meaning in another language. */
 export type Translation = {
   __typename?: 'Translation';
@@ -1953,6 +2095,67 @@ export type WordTiming = {
   startMs: Scalars['Int']['output'];
 };
 
+export type WritingBankCount = {
+  __typename?: 'WritingBankCount';
+  count: Scalars['Int']['output'];
+  level: CefrLevel;
+  status: WritingQuestionStatus;
+};
+
+/** A bank question's hints in one language, and the latest job making them. */
+export type WritingBankHints = {
+  __typename?: 'WritingBankHints';
+  hints?: Maybe<WritingHints>;
+  locale: Scalars['String']['output'];
+  state: VocabularySuggestionsState;
+  status?: Maybe<WritingBankStatus>;
+};
+
+/** A bank question in a list: just enough to choose and to see what it still needs. */
+export type WritingBankItem = {
+  __typename?: 'WritingBankItem';
+  createdAt: Scalars['DateTime']['output'];
+  /** The languages with approved hints. */
+  hintLocales: Array<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  level: CefrLevel;
+  samplesStatus?: Maybe<WritingBankStatus>;
+  status: WritingQuestionStatus;
+  text: Scalars['String']['output'];
+  topic?: Maybe<Scalars['String']['output']>;
+};
+
+export type WritingBankOverview = {
+  __typename?: 'WritingBankOverview';
+  counts: Array<WritingBankCount>;
+  /** Why the latest job failed, in words an admin can act on. */
+  error?: Maybe<Scalars['String']['output']>;
+  questions: Array<WritingBankItem>;
+  /** The latest question-making job on this site. */
+  state: VocabularySuggestionsState;
+};
+
+export type WritingBankQuestion = {
+  __typename?: 'WritingBankQuestion';
+  createdAt: Scalars['DateTime']['output'];
+  /** vi, fr and de, always in that order. */
+  hints: Array<WritingBankHints>;
+  id: Scalars['ID']['output'];
+  level: CefrLevel;
+  samples?: Maybe<WritingSamples>;
+  samplesState: VocabularySuggestionsState;
+  samplesStatus?: Maybe<WritingBankStatus>;
+  status: WritingQuestionStatus;
+  text: Scalars['String']['output'];
+  topic?: Maybe<Scalars['String']['output']>;
+};
+
+export type WritingBankStatus =
+  /** Checked by an admin: learners get it. */
+  | 'APPROVED'
+  /** Made by the local language model, waiting for an admin. */
+  | 'DRAFT';
+
 /** What kind of mistake an issue is. */
 export type WritingCategory =
   | 'GRAMMAR'
@@ -1984,6 +2187,13 @@ export type WritingHints = {
   words: Array<TranslatedText>;
 };
 
+export type WritingHintsInput = {
+  ideas: Array<Scalars['String']['input']>;
+  starter: TranslatedTextInput;
+  structures: Array<WritingStructureInput>;
+  words: Array<TranslatedTextInput>;
+};
+
 /** One mistake in the learner's text. start and end count Unicode code points (end exclusive); a missing word has start == end, where it should go. */
 export type WritingIssue = {
   __typename?: 'WritingIssue';
@@ -2001,6 +2211,14 @@ export type WritingIssue = {
   /** What to write instead (empty: take the words away, or no sure fix for a spelling). */
   suggestion: Scalars['String']['output'];
 };
+
+export type WritingQuestionStatus =
+  /** Learners get it. */
+  | 'APPROVED'
+  /** Put away: learners don't get it. */
+  | 'ARCHIVED'
+  /** Made by the local language model, waiting for an admin. */
+  | 'DRAFT';
 
 export type WritingRelevance = {
   __typename?: 'WritingRelevance';
@@ -2034,6 +2252,29 @@ export type WritingRewrites = {
   natural: WritingRewrite;
 };
 
+/** A model answer, and what makes it natural or academic. */
+export type WritingSample = {
+  __typename?: 'WritingSample';
+  note: Scalars['String']['output'];
+  text: Scalars['String']['output'];
+};
+
+export type WritingSampleInput = {
+  note: Scalars['String']['input'];
+  text: Scalars['String']['input'];
+};
+
+export type WritingSamples = {
+  __typename?: 'WritingSamples';
+  academic: WritingSample;
+  natural: WritingSample;
+};
+
+export type WritingSamplesInput = {
+  academic: WritingSampleInput;
+  natural: WritingSampleInput;
+};
+
 /** An impressive sentence structure, with an example for the question and the example's translation. */
 export type WritingStructure = {
   __typename?: 'WritingStructure';
@@ -2041,6 +2282,12 @@ export type WritingStructure = {
   /** The pattern, with "..." for the learner's words. */
   pattern: Scalars['String']['output'];
   translation: Scalars['String']['output'];
+};
+
+export type WritingStructureInput = {
+  example: Scalars['String']['input'];
+  pattern: Scalars['String']['input'];
+  translation: Scalars['String']['input'];
 };
 
 /** Do the statements agree with the views of the writer? */
@@ -2263,6 +2510,8 @@ export type ResolversTypes = {
   PublicLexicalItem: ResolverTypeWrapper<PublicLexicalItem>;
   PublicSentenceAnalysis: ResolverTypeWrapper<PublicSentenceAnalysis>;
   PublicTranslation: ResolverTypeWrapper<PublicTranslation>;
+  PublicWritingQuestion: ResolverTypeWrapper<PublicWritingQuestion>;
+  PublicWritingQuestionItem: ResolverTypeWrapper<PublicWritingQuestionItem>;
   Query: ResolverTypeWrapper<Record<PropertyKey, never>>;
   Question: ResolverTypeWrapper<QuestionModel>;
   QuestionOption: ResolverTypeWrapper<QuestionOptionModel>;
@@ -2301,6 +2550,7 @@ export type ResolversTypes = {
   Topic: ResolverTypeWrapper<TopicModel>;
   TrackSpeaker: ResolverTypeWrapper<TrackSpeaker>;
   TranslatedText: ResolverTypeWrapper<TranslatedText>;
+  TranslatedTextInput: TranslatedTextInput;
   Translation: ResolverTypeWrapper<Translation>;
   TranslationApproval: TranslationApproval;
   TranslationInput: TranslationInput;
@@ -2320,15 +2570,28 @@ export type ResolversTypes = {
   VoiceGender: VoiceGender;
   VoiceoverMode: VoiceoverMode;
   WordTiming: ResolverTypeWrapper<WordTiming>;
+  WritingBankCount: ResolverTypeWrapper<WritingBankCount>;
+  WritingBankHints: ResolverTypeWrapper<WritingBankHints>;
+  WritingBankItem: ResolverTypeWrapper<WritingBankItem>;
+  WritingBankOverview: ResolverTypeWrapper<WritingBankOverview>;
+  WritingBankQuestion: ResolverTypeWrapper<WritingBankQuestion>;
+  WritingBankStatus: WritingBankStatus;
   WritingCategory: WritingCategory;
   WritingCorrection: ResolverTypeWrapper<WritingCorrection>;
   WritingHints: ResolverTypeWrapper<WritingHints>;
+  WritingHintsInput: WritingHintsInput;
   WritingIssue: ResolverTypeWrapper<WritingIssue>;
+  WritingQuestionStatus: WritingQuestionStatus;
   WritingRelevance: ResolverTypeWrapper<WritingRelevance>;
   WritingReview: ResolverTypeWrapper<WritingReview>;
   WritingRewrite: ResolverTypeWrapper<WritingRewrite>;
   WritingRewrites: ResolverTypeWrapper<WritingRewrites>;
+  WritingSample: ResolverTypeWrapper<WritingSample>;
+  WritingSampleInput: WritingSampleInput;
+  WritingSamples: ResolverTypeWrapper<WritingSamples>;
+  WritingSamplesInput: WritingSamplesInput;
   WritingStructure: ResolverTypeWrapper<WritingStructure>;
+  WritingStructureInput: WritingStructureInput;
   YesNoNotGivenQuestion: ResolverTypeWrapper<QuestionModel>;
 };
 
@@ -2418,6 +2681,8 @@ export type ResolversParentTypes = {
   PublicLexicalItem: PublicLexicalItem;
   PublicSentenceAnalysis: PublicSentenceAnalysis;
   PublicTranslation: PublicTranslation;
+  PublicWritingQuestion: PublicWritingQuestion;
+  PublicWritingQuestionItem: PublicWritingQuestionItem;
   Query: Record<PropertyKey, never>;
   Question: QuestionModel;
   QuestionOption: QuestionOptionModel;
@@ -2450,6 +2715,7 @@ export type ResolversParentTypes = {
   Topic: TopicModel;
   TrackSpeaker: TrackSpeaker;
   TranslatedText: TranslatedText;
+  TranslatedTextInput: TranslatedTextInput;
   Translation: Translation;
   TranslationApproval: TranslationApproval;
   TranslationInput: TranslationInput;
@@ -2463,14 +2729,25 @@ export type ResolversParentTypes = {
   Voice: Voice;
   VoiceCatalog: VoiceCatalog;
   WordTiming: WordTiming;
+  WritingBankCount: WritingBankCount;
+  WritingBankHints: WritingBankHints;
+  WritingBankItem: WritingBankItem;
+  WritingBankOverview: WritingBankOverview;
+  WritingBankQuestion: WritingBankQuestion;
   WritingCorrection: WritingCorrection;
   WritingHints: WritingHints;
+  WritingHintsInput: WritingHintsInput;
   WritingIssue: WritingIssue;
   WritingRelevance: WritingRelevance;
   WritingReview: WritingReview;
   WritingRewrite: WritingRewrite;
   WritingRewrites: WritingRewrites;
+  WritingSample: WritingSample;
+  WritingSampleInput: WritingSampleInput;
+  WritingSamples: WritingSamples;
+  WritingSamplesInput: WritingSamplesInput;
   WritingStructure: WritingStructure;
+  WritingStructureInput: WritingStructureInput;
   YesNoNotGivenQuestion: QuestionModel;
 };
 
@@ -2953,6 +3230,8 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   approveQuestionSuggestions?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationApproveQuestionSuggestionsArgs, 'ids' | 'localizationId' | 'lockVersion'>>;
   approveTranslations?: Resolver<ResolversTypes['Int'], ParentType, ContextType, RequireFields<MutationApproveTranslationsArgs, 'items' | 'localizationId'>>;
   approveVocabularySuggestions?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationApproveVocabularySuggestionsArgs, 'ids' | 'localizationId' | 'lockVersion'>>;
+  approveWritingHints?: Resolver<ResolversTypes['WritingBankQuestion'], ParentType, ContextType, RequireFields<MutationApproveWritingHintsArgs, 'hints' | 'id' | 'locale' | 'siteId'>>;
+  approveWritingSamples?: Resolver<ResolversTypes['WritingBankQuestion'], ParentType, ContextType, RequireFields<MutationApproveWritingSamplesArgs, 'id' | 'samples' | 'siteId'>>;
   archiveResource?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationArchiveResourceArgs, 'resourceId'>>;
   checkWriting?: Resolver<ResolversTypes['WritingCorrection'], ParentType, ContextType, RequireFields<MutationCheckWritingArgs, 'text'>>;
   claimJob?: Resolver<Maybe<ResolversTypes['ClaimedJob']>, ParentType, ContextType, RequireFields<MutationClaimJobArgs, 'types'>>;
@@ -2961,9 +3240,13 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   createResource?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationCreateResourceArgs, 'input'>>;
   deleteAudioTrack?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDeleteAudioTrackArgs, 'id'>>;
   deleteLexicalItems?: Resolver<ResolversTypes['Int'], ParentType, ContextType, RequireFields<MutationDeleteLexicalItemsArgs, 'ids' | 'localizationId'>>;
+  deleteWritingQuestion?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDeleteWritingQuestionArgs, 'id' | 'siteId'>>;
   draftAnalysis?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDraftAnalysisArgs, 'localizationId' | 'redoDrafts'>>;
   draftChunkTranslations?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDraftChunkTranslationsArgs, 'locale' | 'localizationId' | 'redoDrafts'>>;
   failJob?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationFailJobArgs, 'claimToken' | 'error' | 'jobId' | 'retryable'>>;
+  generateWritingHints?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationGenerateWritingHintsArgs, 'id' | 'locale' | 'siteId'>>;
+  generateWritingQuestions?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationGenerateWritingQuestionsArgs, 'count' | 'level' | 'siteId'>>;
+  generateWritingSamples?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationGenerateWritingSamplesArgs, 'id' | 'siteId'>>;
   gradePractice?: Resolver<ResolversTypes['PracticeResult'], ParentType, ContextType, RequireFields<MutationGradePracticeArgs, 'input'>>;
   linkTranslationChunks?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationLinkTranslationChunksArgs, 'locale' | 'localizationId' | 'redo'>>;
   manageLexicalSense?: Resolver<ResolversTypes['EditorialSense'], ParentType, ContextType, RequireFields<MutationManageLexicalSenseArgs, 'input'>>;
@@ -2983,6 +3266,7 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   rewriteWriting?: Resolver<ResolversTypes['WritingRewrites'], ParentType, ContextType, RequireFields<MutationRewriteWritingArgs, 'text'>>;
   saveExerciseSets?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationSaveExerciseSetsArgs, 'localizationId' | 'lockVersion' | 'sets'>>;
   setDictionaryVoices?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationSetDictionaryVoicesArgs, 'siteId' | 'voiceUk' | 'voiceUs'>>;
+  setWritingQuestionStatus?: Resolver<ResolversTypes['WritingBankQuestion'], ParentType, ContextType, RequireFields<MutationSetWritingQuestionStatusArgs, 'id' | 'siteId' | 'status'>>;
   startDraft?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationStartDraftArgs, 'localizationId'>>;
   submitForReview?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationSubmitForReviewArgs, 'localizationId' | 'lockVersion'>>;
   suggestQuestions?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationSuggestQuestionsArgs, 'localizationId'>>;
@@ -2990,6 +3274,7 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   translateDraft?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationTranslateDraftArgs, 'locale' | 'localizationId' | 'redoDrafts'>>;
   updateDictionaryEntry?: Resolver<ResolversTypes['DictionaryEntry'], ParentType, ContextType, RequireFields<MutationUpdateDictionaryEntryArgs, 'id' | 'input' | 'siteId'>>;
   updateDraft?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationUpdateDraftArgs, 'input'>>;
+  updateWritingQuestion?: Resolver<ResolversTypes['WritingBankQuestion'], ParentType, ContextType, RequireFields<MutationUpdateWritingQuestionArgs, 'id' | 'siteId' | 'text'>>;
   writingHints?: Resolver<ResolversTypes['WritingHints'], ParentType, ContextType, RequireFields<MutationWritingHintsArgs, 'language' | 'level' | 'question'>>;
 };
 
@@ -3060,6 +3345,21 @@ export type PublicTranslationResolvers<ContextType = GraphQLContext, ParentType 
   text?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 };
 
+export type PublicWritingQuestionResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['PublicWritingQuestion'] = ResolversParentTypes['PublicWritingQuestion']> = {
+  hints?: Resolver<Maybe<ResolversTypes['WritingHints']>, ParentType, ContextType>;
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  level?: Resolver<ResolversTypes['CefrLevel'], ParentType, ContextType>;
+  samples?: Resolver<Maybe<ResolversTypes['WritingSamples']>, ParentType, ContextType>;
+  text?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  topic?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+};
+
+export type PublicWritingQuestionItemResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['PublicWritingQuestionItem'] = ResolversParentTypes['PublicWritingQuestionItem']> = {
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  text?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  topic?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+};
+
 export type QueryResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['Query'] = ResolversParentTypes['Query']> = {
   dictionaryEntries?: Resolver<Array<ResolversTypes['DictionaryEntry']>, ParentType, ContextType, RequireFields<QueryDictionaryEntriesArgs, 'first' | 'search' | 'siteId'>>;
   dictionaryEntry?: Resolver<Maybe<ResolversTypes['DictionaryCard']>, ParentType, ContextType, RequireFields<QueryDictionaryEntryArgs, 'id'>>;
@@ -3075,11 +3375,16 @@ export type QueryResolvers<ContextType = GraphQLContext, ParentType extends Reso
   lexicalEntryById?: Resolver<Maybe<ResolversTypes['LexicalEntry']>, ParentType, ContextType, RequireFields<QueryLexicalEntryByIdArgs, 'id'>>;
   lexicalSearch?: Resolver<Array<ResolversTypes['LexicalEntry']>, ParentType, ContextType, RequireFields<QueryLexicalSearchArgs, 'first' | 'query'>>;
   publishedResources?: Resolver<ResolversTypes['ResourceConnection'], ParentType, ContextType, RequireFields<QueryPublishedResourcesArgs, 'first'>>;
+  randomWritingQuestion?: Resolver<Maybe<ResolversTypes['PublicWritingQuestion']>, ParentType, ContextType, RequireFields<QueryRandomWritingQuestionArgs, 'language' | 'level'>>;
   resourceBySlug?: Resolver<Maybe<ResolversTypes['Resource']>, ParentType, ContextType, RequireFields<QueryResourceBySlugArgs, 'kind' | 'slug'>>;
   slugAvailability?: Resolver<ResolversTypes['SlugAvailability'], ParentType, ContextType, RequireFields<QuerySlugAvailabilityArgs, 'siteId' | 'slug'>>;
   topics?: Resolver<Array<ResolversTypes['Topic']>, ParentType, ContextType>;
   viewer?: Resolver<Maybe<ResolversTypes['Viewer']>, ParentType, ContextType>;
   voiceCatalog?: Resolver<ResolversTypes['VoiceCatalog'], ParentType, ContextType, RequireFields<QueryVoiceCatalogArgs, 'siteId'>>;
+  writingBank?: Resolver<ResolversTypes['WritingBankOverview'], ParentType, ContextType, RequireFields<QueryWritingBankArgs, 'siteId'>>;
+  writingBankQuestion?: Resolver<Maybe<ResolversTypes['WritingBankQuestion']>, ParentType, ContextType, RequireFields<QueryWritingBankQuestionArgs, 'id' | 'siteId'>>;
+  writingQuestion?: Resolver<Maybe<ResolversTypes['PublicWritingQuestion']>, ParentType, ContextType, RequireFields<QueryWritingQuestionArgs, 'id' | 'language'>>;
+  writingQuestions?: Resolver<Array<ResolversTypes['PublicWritingQuestionItem']>, ParentType, ContextType, RequireFields<QueryWritingQuestionsArgs, 'level'>>;
 };
 
 export type QuestionResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['Question'] = ResolversParentTypes['Question']> = {
@@ -3377,6 +3682,50 @@ export type WordTimingResolvers<ContextType = GraphQLContext, ParentType extends
   startMs?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 };
 
+export type WritingBankCountResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['WritingBankCount'] = ResolversParentTypes['WritingBankCount']> = {
+  count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  level?: Resolver<ResolversTypes['CefrLevel'], ParentType, ContextType>;
+  status?: Resolver<ResolversTypes['WritingQuestionStatus'], ParentType, ContextType>;
+};
+
+export type WritingBankHintsResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['WritingBankHints'] = ResolversParentTypes['WritingBankHints']> = {
+  hints?: Resolver<Maybe<ResolversTypes['WritingHints']>, ParentType, ContextType>;
+  locale?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  state?: Resolver<ResolversTypes['VocabularySuggestionsState'], ParentType, ContextType>;
+  status?: Resolver<Maybe<ResolversTypes['WritingBankStatus']>, ParentType, ContextType>;
+};
+
+export type WritingBankItemResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['WritingBankItem'] = ResolversParentTypes['WritingBankItem']> = {
+  createdAt?: Resolver<ResolversTypes['DateTime'], ParentType, ContextType>;
+  hintLocales?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  level?: Resolver<ResolversTypes['CefrLevel'], ParentType, ContextType>;
+  samplesStatus?: Resolver<Maybe<ResolversTypes['WritingBankStatus']>, ParentType, ContextType>;
+  status?: Resolver<ResolversTypes['WritingQuestionStatus'], ParentType, ContextType>;
+  text?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  topic?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+};
+
+export type WritingBankOverviewResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['WritingBankOverview'] = ResolversParentTypes['WritingBankOverview']> = {
+  counts?: Resolver<Array<ResolversTypes['WritingBankCount']>, ParentType, ContextType>;
+  error?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  questions?: Resolver<Array<ResolversTypes['WritingBankItem']>, ParentType, ContextType>;
+  state?: Resolver<ResolversTypes['VocabularySuggestionsState'], ParentType, ContextType>;
+};
+
+export type WritingBankQuestionResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['WritingBankQuestion'] = ResolversParentTypes['WritingBankQuestion']> = {
+  createdAt?: Resolver<ResolversTypes['DateTime'], ParentType, ContextType>;
+  hints?: Resolver<Array<ResolversTypes['WritingBankHints']>, ParentType, ContextType>;
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  level?: Resolver<ResolversTypes['CefrLevel'], ParentType, ContextType>;
+  samples?: Resolver<Maybe<ResolversTypes['WritingSamples']>, ParentType, ContextType>;
+  samplesState?: Resolver<ResolversTypes['VocabularySuggestionsState'], ParentType, ContextType>;
+  samplesStatus?: Resolver<Maybe<ResolversTypes['WritingBankStatus']>, ParentType, ContextType>;
+  status?: Resolver<ResolversTypes['WritingQuestionStatus'], ParentType, ContextType>;
+  text?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  topic?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+};
+
 export type WritingCorrectionResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['WritingCorrection'] = ResolversParentTypes['WritingCorrection']> = {
   corrected?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   isCorrect?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
@@ -3421,6 +3770,16 @@ export type WritingRewriteResolvers<ContextType = GraphQLContext, ParentType ext
 export type WritingRewritesResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['WritingRewrites'] = ResolversParentTypes['WritingRewrites']> = {
   academic?: Resolver<ResolversTypes['WritingRewrite'], ParentType, ContextType>;
   natural?: Resolver<ResolversTypes['WritingRewrite'], ParentType, ContextType>;
+};
+
+export type WritingSampleResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['WritingSample'] = ResolversParentTypes['WritingSample']> = {
+  note?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  text?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+};
+
+export type WritingSamplesResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['WritingSamples'] = ResolversParentTypes['WritingSamples']> = {
+  academic?: Resolver<ResolversTypes['WritingSample'], ParentType, ContextType>;
+  natural?: Resolver<ResolversTypes['WritingSample'], ParentType, ContextType>;
 };
 
 export type WritingStructureResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['WritingStructure'] = ResolversParentTypes['WritingStructure']> = {
@@ -3506,6 +3865,8 @@ export type Resolvers<ContextType = GraphQLContext> = {
   PublicLexicalItem?: PublicLexicalItemResolvers<ContextType>;
   PublicSentenceAnalysis?: PublicSentenceAnalysisResolvers<ContextType>;
   PublicTranslation?: PublicTranslationResolvers<ContextType>;
+  PublicWritingQuestion?: PublicWritingQuestionResolvers<ContextType>;
+  PublicWritingQuestionItem?: PublicWritingQuestionItemResolvers<ContextType>;
   Query?: QueryResolvers<ContextType>;
   Question?: QuestionResolvers<ContextType>;
   QuestionOption?: QuestionOptionResolvers<ContextType>;
@@ -3543,6 +3904,11 @@ export type Resolvers<ContextType = GraphQLContext> = {
   Voice?: VoiceResolvers<ContextType>;
   VoiceCatalog?: VoiceCatalogResolvers<ContextType>;
   WordTiming?: WordTimingResolvers<ContextType>;
+  WritingBankCount?: WritingBankCountResolvers<ContextType>;
+  WritingBankHints?: WritingBankHintsResolvers<ContextType>;
+  WritingBankItem?: WritingBankItemResolvers<ContextType>;
+  WritingBankOverview?: WritingBankOverviewResolvers<ContextType>;
+  WritingBankQuestion?: WritingBankQuestionResolvers<ContextType>;
   WritingCorrection?: WritingCorrectionResolvers<ContextType>;
   WritingHints?: WritingHintsResolvers<ContextType>;
   WritingIssue?: WritingIssueResolvers<ContextType>;
@@ -3550,6 +3916,8 @@ export type Resolvers<ContextType = GraphQLContext> = {
   WritingReview?: WritingReviewResolvers<ContextType>;
   WritingRewrite?: WritingRewriteResolvers<ContextType>;
   WritingRewrites?: WritingRewritesResolvers<ContextType>;
+  WritingSample?: WritingSampleResolvers<ContextType>;
+  WritingSamples?: WritingSamplesResolvers<ContextType>;
   WritingStructure?: WritingStructureResolvers<ContextType>;
   YesNoNotGivenQuestion?: YesNoNotGivenQuestionResolvers<ContextType>;
 };

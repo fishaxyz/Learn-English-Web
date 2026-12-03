@@ -12,3 +12,4 @@ export * from "./lexical-items";
 export * from "./dictionary";
 export * from "./analysis";
 export * from "./architecture";
+export * from "./writing";
