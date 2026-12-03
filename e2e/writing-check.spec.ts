@@ -57,10 +57,8 @@ test("a learner answers a question in paragraphs, with translated hints, marks, 
   const verdict = result.getByLabel("Does it answer the question?");
   await expect(verdict.getByRole("heading", { name: "Answers the question" })).toBeVisible({ timeout: 30_000 });
   await expect(verdict).toContainText("You answer the question clearly.");
-  const mistakes = result.getByRole("list", { name: "Mistakes" });
-  await expect(mistakes.getByRole("listitem")).toHaveCount(3);
-  await expect(mistakes.getByText("Use the past tense for finished actions.")).toBeVisible();
   await expect(result.getByRole("button", { name: "Grammar: Verb tense (“go”)" })).toBeVisible();
+  await expect(result.getByRole("list", { name: "Mistakes" })).toHaveCount(0); // explained in pop-ups, no cards
 
   // Natural and academic versions, a paragraph at a time, only when asked.
   const better = result.getByRole("region", { name: "Better versions" });
@@ -115,20 +113,18 @@ test("a learner checks free writing, and the mode is kept in the address", async
     { useInnerText: true }
   );
 
-  // Each mistake is marked on the learner's own words and explained in a card; a mark picks its card.
-  const mistakes = panel.getByRole("list", { name: "Mistakes" });
-  await expect(mistakes.getByRole("listitem")).toHaveCount(3);
-  await expect(mistakes.getByText("Verb tense")).toBeVisible();
-  await expect(mistakes.getByText("'Buy' is irregular: its past tense is 'bought'.")).toBeVisible();
-  await expect(result.getByTestId("teacher-comment")).toHaveCount(0);
-  await result.getByRole("button", { name: "Grammar: Article or determiner (“a”)" }).click();
-  await expect(mistakes.getByRole("button", { pressed: true })).toContainText("Use 'an' before a vowel sound.");
+  // Each mistake is marked on the learner's own words; there are no cards under the box.
+  await expect(result.getByRole("button", { name: /^Grammar: / })).toHaveCount(3);
+  await expect(result.getByRole("list", { name: "Mistakes" })).toHaveCount(0);
 
-  // Hovering over a mistake pops up its explanation.
+  // Hovering over a mistake pops up its explanation; a tap (focus) does too.
   const tip = result.getByRole("tooltip").filter({ hasText: "Use the past tense for finished actions." });
   await expect(tip.first()).toBeHidden();
   await result.getByRole("button", { name: "Grammar: Verb tense (“go”)" }).hover();
   await expect(tip.first()).toBeVisible();
+  await page.mouse.move(0, 0);
+  await result.getByRole("button", { name: "Grammar: Article or determiner (“a”)" }).focus();
+  await expect(result.getByRole("tooltip").filter({ hasText: "Use 'an' before a vowel sound." }).first()).toBeVisible();
 
   // The corrected text highlights each fix, and hovering one explains it too.
   const fixes = result.locator("[data-fix]");
@@ -148,7 +144,8 @@ test("a learner checks free writing, and the mode is kept in the address", async
   await box.fill("The shopkeper was very nice.");
   await box.press("ControlOrMeta+Enter");
   await expect(result.getByRole("heading", { name: "1 thing to fix", exact: true })).toBeVisible({ timeout: 30_000 });
-  await expect(mistakes.getByText("Check the spelling")).toBeVisible();
+  await result.getByRole("button", { name: "Spelling: Check the spelling (“shopkeper”)" }).hover();
+  await expect(result.getByRole("tooltip").filter({ hasText: "Check how it's spelt." })).toBeVisible();
 
   // A correct text says so.
   await box.fill("She is a teacher.");

@@ -64,7 +64,8 @@ The owner asked for a second mode next to free writing, and chose:
 - **Fixes highlighted, explanations on hover.** Each issue also says where its fix sits in the corrected text
   (`fixStart`/`fixEnd`, from ERRANT's side of the edit), so the corrected text highlights every fix in green.
   Hovering over (or focusing) a mistake or a fix pops up a small card with its type, the change and the reason;
-  the cards below stay for phones and for reading them all at once.
+  a tap focuses the mark, so phones get the card too. The list of mistake cards under the box was removed at the
+  owner's request: each mistake is explained only in its pop-up.
 
 ## Update: longer writing and richer hints
 

@@ -494,7 +494,7 @@ function Progress({ run }: { run: Run }) {
 }
 
 function Result({ run, question, busy }: { run: Run; question: string | null; busy: boolean }) {
-  // Mistakes are listed through the whole text; each paragraph's first one in that list.
+  // Mistakes are numbered through the whole text; each paragraph's first one.
   const offsets: number[] = [];
   let count = 0;
   for (const p of run.paragraphs) {
@@ -502,12 +502,6 @@ function Result({ run, question, busy }: { run: Run; question: string | null; bu
     count += p.result?.issues.length ?? 0;
   }
   const issues = run.paragraphs.flatMap((p) => p.result?.issues ?? []);
-  const [selected, setSelected] = useState<number | null>(null);
-  const cards = useRef<(HTMLLIElement | null)[]>([]);
-  const pick = (i: number) => {
-    setSelected(i);
-    cards.current[i]?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  };
   const counts = issues.reduce<Partial<Record<Category, number>>>(
     (acc, i) => ({ ...acc, [i.category]: (acc[i.category] ?? 0) + 1 }),
     {}
@@ -547,46 +541,17 @@ function Result({ run, question, busy }: { run: Run; question: string | null; bu
             ))}
         </div>
         {run.paragraphs.map((p, i) => (
-          <Marked key={i} para={p} offset={offsets[i] ?? 0} selected={selected} onPick={pick} />
+          <Marked key={i} para={p} offset={offsets[i] ?? 0} />
         ))}
         {allDone && count ? (
           <div className="flex flex-col gap-1 text-sm">
             <span className="font-bold text-good">Corrected:</span>
             {run.paragraphs.map((p, i) => (
-              <Fixed key={i} para={p} offset={offsets[i] ?? 0} selected={selected} onPick={pick} />
+              <Fixed key={i} para={p} offset={offsets[i] ?? 0} />
             ))}
           </div>
         ) : null}
       </div>
-
-      {issues.length ? (
-        <ol aria-label="Mistakes" className="grid gap-3 md:grid-cols-2">
-          {issues.map((issue, i) => (
-            <li
-              key={i}
-              ref={(el) => {
-                cards.current[i] = el;
-              }}
-            >
-              <button
-                type="button"
-                aria-pressed={selected === i}
-                onClick={() => setSelected(selected === i ? null : i)}
-                className={`flex h-full w-full flex-col gap-2 rounded-2xl border bg-surface p-4 text-left transition hover:border-accent ${selected === i ? "border-accent ring-2 ring-accent/30" : "border-line"}`}
-              >
-                <span className="flex items-center gap-2">
-                  <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${CATEGORY[issue.category].chip}`}>
-                    {CATEGORY[issue.category].name}
-                  </span>
-                  <span className="text-sm font-semibold text-muted">{issue.label}</span>
-                </span>
-                <Change issue={issue} />
-                <span className="text-sm leading-relaxed">{issue.explanation}</span>
-              </button>
-            </li>
-          ))}
-        </ol>
-      ) : null}
 
       <section aria-label="Better versions" className="flex flex-col gap-3">
         <h2 className="text-lg font-extrabold">Better versions</h2>
@@ -605,19 +570,9 @@ function Result({ run, question, busy }: { run: Run; question: string | null; bu
 
 /**
  * One paragraph with each mistake marked by colour; a missing word shows as ‸ where it goes. A click on a mark
- * picks its card. Paragraphs still being checked are shown faded.
+ * (or a tap, which focuses it) pops up its explanation. Paragraphs still being checked are shown faded.
  */
-function Marked({
-  para,
-  offset,
-  selected,
-  onPick,
-}: {
-  para: Para;
-  offset: number;
-  selected: number | null;
-  onPick: (i: number) => void;
-}) {
+function Marked({ para, offset }: { para: Para; offset: number }) {
   if (!para.result) {
     return (
       <p
@@ -646,10 +601,9 @@ function Marked({
       <span key={i} className="group relative inline-block">
         <button
           type="button"
-          onClick={() => onPick(i)}
           aria-label={`${style.name}: ${issue.label}${words ? ` (“${words}”)` : ""}`}
           aria-describedby={`explain-${i}`}
-          className={`rounded-md px-0.5 underline decoration-2 underline-offset-4 transition ${style.mark} ${selected === i ? "ring-2 ring-accent" : ""}`}
+          className={`rounded-md px-0.5 underline decoration-2 underline-offset-4 transition focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none ${style.mark}`}
         >
           {words || <span aria-hidden="true">‸</span>}
         </button>
@@ -705,18 +659,8 @@ function BetterVersions({ text, question, label }: { text: string; question: str
   );
 }
 
-/** The corrected paragraph, each fix highlighted; hovering one explains it, a click picks its card. */
-function Fixed({
-  para,
-  offset,
-  selected,
-  onPick,
-}: {
-  para: Para;
-  offset: number;
-  selected: number | null;
-  onPick: (i: number) => void;
-}) {
+/** The corrected paragraph, each fix highlighted; hovering one (or a tap) explains it. */
+function Fixed({ para, offset }: { para: Para; offset: number }) {
   if (!para.result) return <p className="font-serif text-lg leading-relaxed">{para.text}</p>;
   const chars = Array.from(para.result.corrected); // code points, as the API counts
   const fixes = para.result.issues
@@ -736,10 +680,9 @@ function Fixed({
         <button
           type="button"
           data-fix=""
-          onClick={() => onPick(i)}
           aria-label={`Fixed: ${words}`}
           aria-describedby={`explain-fix-${i}`}
-          className={`rounded-md bg-good-soft px-0.5 font-semibold text-good transition ${selected === i ? "ring-2 ring-accent" : ""}`}
+          className="rounded-md bg-good-soft px-0.5 font-semibold text-good transition focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
         >
           {words}
         </button>
