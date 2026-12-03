@@ -86,6 +86,8 @@ type WritingBankOverview {
   "How many approved questions (at the level asked, or all) are missing hints in each language, or sample answers."
   missing: WritingBankMissing!
   questions: [WritingBankItem!]!
+  "When the local AI carries on, while the worker rests it to let the computer cool down (ADR 0028)."
+  restingUntil: DateTime
 }
 
 type WritingBankMissing {
@@ -116,6 +118,8 @@ type WritingBankQuestion {
   samples: WritingSamples
   auto: WritingBankAuto
   similarTo: WritingSimilarQuestion
+  "When the local AI carries on, while the worker rests it to let the computer cool down (ADR 0028)."
+  restingUntil: DateTime
   createdAt: DateTime!
 }
 

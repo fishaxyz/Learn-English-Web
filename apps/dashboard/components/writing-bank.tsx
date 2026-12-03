@@ -126,6 +126,32 @@ function AutoOptions({ value, onChange }: { value: AutoOptionsValue; onChange: (
   );
 }
 
+const noSubscribe = () => () => {};
+
+/** A time in the viewer's own clock, written in the browser only (the server's clock may be another time zone). */
+function LocalTime({ iso }: { iso: string }) {
+  const text = useSyncExternalStore(
+    noSubscribe,
+    () => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    () => ""
+  );
+  return <time dateTime={iso}>{text}</time>;
+}
+
+/**
+ * While the worker rests the local AI so the computer can cool down (ADR 0028): what's queued carries on by itself
+ * at the time shown.
+ */
+export function CoolingDown({ until }: { until: string | null }) {
+  if (!until) return null;
+  return (
+    <p role="status" className="rounded-2xl bg-pastel-sky/60 px-4 py-3 text-sm text-pastel-sky-ink">
+      <span className="font-bold">⏸ The local AI is resting so your computer can cool down.</span> What&apos;s waiting
+      carries on by itself at <LocalTime iso={until} />. You can leave this page.
+    </p>
+  );
+}
+
 /** The question already in the level that this one looks like, for the admin to judge. */
 export function LooksLike({ similar }: { similar: { id: string; text: string; status: string; similarity: number } }) {
   const status = { DRAFT: "to check", APPROVED: "approved", ARCHIVED: "archived" }[similar.status] ?? similar.status;
@@ -322,6 +348,7 @@ export function WritingBankAdmin({ siteId, initial }: { siteId: string; initial:
 
   return (
     <div className="flex flex-col gap-6">
+      <CoolingDown until={data.restingUntil ?? null} />
       <section
         aria-label="Make questions"
         className="flex flex-col gap-4 rounded-3xl border border-line bg-surface p-5 shadow-soft"
@@ -542,7 +569,7 @@ export function WritingBankAdmin({ siteId, initial }: { siteId: string; initial:
                 <span className="text-xs text-muted">
                   {q.working ? (
                     <span data-testid="row-working" className="mr-1 font-semibold text-accent">
-                      ⏳ Being made…
+                      {data.restingUntil ? "⏸ Waiting: the AI is cooling down" : "⏳ Being made…"}
                     </span>
                   ) : null}
                   Hints: {hintSummary(q)} · Samples:{" "}

@@ -885,6 +885,8 @@ export type Mutation = {
   rejectVocabularySuggestions: Scalars['Boolean']['output'];
   /** The worker: keep a long job claimed. */
   renewJobLease: Scalars['Boolean']['output'];
+  /** Worker only: it's resting its local AI until then to let the computer cool down (ADR 0028); null: it's back. */
+  reportWorkerRest: Scalars['Boolean']['output'];
   /** Editors: one voice-over of the draft's HOST1/HOST2 conversation, each host with their own voice. */
   requestConversationVoiceover: Array<AudioTrack>;
   /** Editors: start a voice-over of the draft's text for each voice (at most 4 at a time). Runs in the background. */
@@ -1153,6 +1155,11 @@ export type MutationRejectVocabularySuggestionsArgs = {
 export type MutationRenewJobLeaseArgs = {
   claimToken: Scalars['String']['input'];
   jobId: Scalars['ID']['input'];
+};
+
+
+export type MutationReportWorkerRestArgs = {
+  until?: InputMaybe<Scalars['DateTime']['input']>;
 };
 
 
@@ -2183,6 +2190,8 @@ export type WritingBankOverview = {
   /** How many approved questions (at the level asked, or all) are missing hints in each language, or sample answers. */
   missing: WritingBankMissing;
   questions: Array<WritingBankItem>;
+  /** When the local AI carries on, while the worker rests it to let the computer cool down (ADR 0028). */
+  restingUntil?: Maybe<Scalars['DateTime']['output']>;
   /** The latest question-making job on this site. */
   state: VocabularySuggestionsState;
 };
@@ -2195,6 +2204,8 @@ export type WritingBankQuestion = {
   hints: Array<WritingBankHints>;
   id: Scalars['ID']['output'];
   level: CefrLevel;
+  /** When the local AI carries on, while the worker rests it to let the computer cool down (ADR 0028). */
+  restingUntil?: Maybe<Scalars['DateTime']['output']>;
   samples?: Maybe<WritingSamples>;
   samplesState: VocabularySuggestionsState;
   samplesStatus?: Maybe<WritingBankStatus>;
@@ -3359,6 +3370,7 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   rejectQuestionSuggestions?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationRejectQuestionSuggestionsArgs, 'ids' | 'localizationId'>>;
   rejectVocabularySuggestions?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationRejectVocabularySuggestionsArgs, 'ids' | 'localizationId'>>;
   renewJobLease?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationRenewJobLeaseArgs, 'claimToken' | 'jobId'>>;
+  reportWorkerRest?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, Partial<MutationReportWorkerRestArgs>>;
   requestConversationVoiceover?: Resolver<Array<ResolversTypes['AudioTrack']>, ParentType, ContextType, RequireFields<MutationRequestConversationVoiceoverArgs, 'input'>>;
   requestVoiceovers?: Resolver<Array<ResolversTypes['AudioTrack']>, ParentType, ContextType, RequireFields<MutationRequestVoiceoversArgs, 'localizationId' | 'voiceIds'>>;
   resumeDictionaryVoicing?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationResumeDictionaryVoicingArgs, 'siteId'>>;
@@ -3830,6 +3842,7 @@ export type WritingBankOverviewResolvers<ContextType = GraphQLContext, ParentTyp
   error?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   missing?: Resolver<ResolversTypes['WritingBankMissing'], ParentType, ContextType>;
   questions?: Resolver<Array<ResolversTypes['WritingBankItem']>, ParentType, ContextType>;
+  restingUntil?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   state?: Resolver<ResolversTypes['VocabularySuggestionsState'], ParentType, ContextType>;
 };
 
@@ -3839,6 +3852,7 @@ export type WritingBankQuestionResolvers<ContextType = GraphQLContext, ParentTyp
   hints?: Resolver<Array<ResolversTypes['WritingBankHints']>, ParentType, ContextType>;
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
   level?: Resolver<ResolversTypes['CefrLevel'], ParentType, ContextType>;
+  restingUntil?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   samples?: Resolver<Maybe<ResolversTypes['WritingSamples']>, ParentType, ContextType>;
   samplesState?: Resolver<ResolversTypes['VocabularySuggestionsState'], ParentType, ContextType>;
   samplesStatus?: Resolver<Maybe<ResolversTypes['WritingBankStatus']>, ParentType, ContextType>;

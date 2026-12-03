@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, useTransition } from "react";
 import * as actions from "../app/(editor)/writing-bank/actions";
 import type { BankQuestion } from "../app/(editor)/writing-bank/actions";
-import { autoSummary, LANGUAGE_NAMES, LooksLike } from "./writing-bank";
+import { autoSummary, CoolingDown, LANGUAGE_NAMES, LooksLike } from "./writing-bank";
 import { Working } from "./working";
 
 const pill =
@@ -92,6 +92,7 @@ export function WritingBankQuestionEditor({ siteId, initial }: { siteId: string;
 
   return (
     <div className="flex flex-col gap-6">
+      <CoolingDown until={q.restingUntil ?? null} />
       <section aria-label="Question" className={card}>
         <div className="flex flex-wrap items-center gap-2">
           <span className="rounded-full bg-sky px-2.5 py-0.5 text-xs font-bold text-on-pastel">{q.level}</span>

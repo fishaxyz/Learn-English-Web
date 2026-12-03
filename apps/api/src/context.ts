@@ -9,6 +9,7 @@ import type { MediaStorage } from "./modules/media/storage";
 import type { Revalidator } from "./modules/revalidate";
 import type { LessonPart } from "./modules/resources/checklist";
 import type { VoiceCatalog } from "./modules/tts/voices";
+import type { WorkerRest } from "./modules/jobs/rest";
 import type { WritingService } from "./modules/writing/service";
 
 /** What the API's resolvers get for each request. Request-scoped: nothing here is shared between users. */
@@ -37,6 +38,8 @@ export type GraphQLContext = {
   requiredParts: readonly LessonPart[];
   /** The writing service (ADR 0026): checks writing and asks questions. */
   writing: WritingService;
+  /** Whether the worker is resting its local AI to let the computer cool down (ADR 0028). */
+  workerRest: WorkerRest;
 };
 
 /** Long-lived things the server is built from. */
@@ -54,6 +57,8 @@ export type ApiDependencies = {
   voices: VoiceCatalog;
   /** The writing service (ADR 0026); without it, the Writing check answers UNAVAILABLE. */
   writing?: WritingService;
+  /** Where the worker's rests are kept (ADR 0028); one is made when not given. */
+  workerRest?: WorkerRest;
   /** The worker's shared secret; worker operations are refused when it isn't set. */
   workerToken: string | undefined;
   /** Parts a reading lesson must have finished before review or publishing (the server requires all four). */

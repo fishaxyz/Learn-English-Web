@@ -11,6 +11,7 @@ import { LIMITS, useLimits } from "./graphql/limits";
 import type { SiteModel } from "./models";
 import { clientOf } from "./modules/rate-limit";
 import { siteByDomain, siteDomainOf } from "./modules/sites";
+import { createWorkerRest } from "./modules/jobs/rest";
 import { createWritingService } from "./modules/writing/service";
 import { resolvers } from "./resolvers/index";
 
@@ -38,6 +39,7 @@ function once<T>(load: () => Promise<T>): () => Promise<T> {
 }
 
 export function createApp(deps: ApiDependencies, options: AppOptions) {
+  const workerRest = deps.workerRest ?? createWorkerRest();
   const yoga = createYoga({
     schema: createSchema<GraphQLContext>({ typeDefs, resolvers }),
     graphqlEndpoint: "/graphql",
@@ -82,6 +84,7 @@ export function createApp(deps: ApiDependencies, options: AppOptions) {
         isWorker: isWorkerToken(request.headers.get("x-worker-token"), deps.workerToken),
         requiredParts: deps.requiredParts ?? [],
         writing: deps.writing ?? createWritingService(undefined),
+        workerRest,
       };
     },
   });

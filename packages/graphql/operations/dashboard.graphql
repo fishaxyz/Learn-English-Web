@@ -807,6 +807,7 @@ fragment WritingBankQuestionFields on WritingBankQuestion {
       }
     }
   }
+  restingUntil
   samplesState
   samplesStatus
   samples {
@@ -842,6 +843,7 @@ query WritingBank(
       de
       samples
     }
+    restingUntil
     questions {
       ...WritingBankItemFields
     }

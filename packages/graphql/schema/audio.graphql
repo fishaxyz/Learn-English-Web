@@ -139,6 +139,8 @@ type MediaUpload {
 
 extend type Mutation {
   claimJob(types: [String!]!): ClaimedJob
+  "Worker only: it's resting its local AI until then to let the computer cool down (ADR 0028); null: it's back."
+  reportWorkerRest(until: DateTime): Boolean!
   createJobUpload(jobId: ID!, claimToken: String!, contentType: String!): MediaUpload!
   completeJob(jobId: ID!, claimToken: String!, result: JobPayload!): Boolean!
   failJob(jobId: ID!, claimToken: String!, error: String!, retryable: Boolean!): Boolean!

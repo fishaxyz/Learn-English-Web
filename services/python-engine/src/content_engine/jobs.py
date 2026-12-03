@@ -3,6 +3,9 @@
 import contextlib
 import hashlib
 import logging
+import time
+from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any, Literal, Protocol
 from urllib.parse import urlsplit, urlunsplit
 
@@ -33,6 +36,7 @@ FAIL = """mutation Fail($job: ID!, $token: String!, $error: String!, $retryable:
   failJob(jobId: $job, claimToken: $token, error: $error, retryable: $retryable) }"""
 
 RENEW = """mutation Renew($job: ID!, $token: String!) { renewJobLease(jobId: $job, claimToken: $token) }"""
+RESTING = """mutation Resting($until: DateTime) { reportWorkerRest(until: $until) }"""
 
 JOB_TYPES = [
     "tts.generate",
@@ -49,6 +53,24 @@ JOB_TYPES = [
     "writing.hints",
     "writing.samples",
 ]
+
+
+# The jobs that run the local language model: these come in bursts with rests between them (ADR 0028).
+AI_TYPES = frozenset(
+    {
+        "vocab.suggest",
+        "questions.suggest",
+        "translations.translate",
+        "translations.chunks",
+        "translations.chunklinks",
+        "dictionary.translate",
+        "writing.questions",
+        "writing.hints",
+        "writing.samples",
+    }
+)
+# While resting, it says so again this often, in case the API restarted and forgot.
+REST_REPORT_SECONDS = 60.0
 
 
 class Executor(Protocol):
@@ -270,7 +292,19 @@ class JobRunner:
         upload_transport: httpx.BaseTransport | None = None,
         language_model: LanguageModel | None = None,
         fake_translations: bool = False,
+        ai_chunk: int = 0,
+        ai_rest_seconds: float = 300.0,
+        clock: Callable[[], float] = time.monotonic,
+        wall: Callable[[], float] = time.time,
     ) -> None:
+        # Rests for the local AI (ADR 0028): after `ai_chunk` AI jobs in a row, only other jobs for `ai_rest_seconds`.
+        self._ai_chunk = ai_chunk
+        self._ai_rest_seconds = ai_rest_seconds
+        self._clock = clock
+        self._wall = wall
+        self._ai_run = 0
+        self._rest_until: float | None = None
+        self._rest_reported = 0.0
         self._fake_translations = fake_translations
         self._fake_corrector: FakeCorrector | None = None
         self._client = client
@@ -280,10 +314,45 @@ class JobRunner:
         self._upload_origin = upload_origin
         self._http = httpx.Client(timeout=120.0, transport=upload_transport)
 
+    @property
+    def resting(self) -> bool:
+        return self._rest_until is not None
+
+    def _report_rest(self, until: float | None) -> None:
+        """Tells the API when the AI carries on (or that it's back), for the dashboard. Never fails a job."""
+        self._rest_reported = self._clock()
+        when = None if until is None else datetime.fromtimestamp(until, tz=UTC).isoformat()
+        with contextlib.suppress(GraphQLTransportError, GraphQLResponseError):
+            self._client.execute(RESTING, {"until": when})
+
+    def _after(self, job_type: str) -> None:
+        """Counts an AI job; the chunk's last one starts a rest."""
+        if job_type not in AI_TYPES or not self._ai_chunk:
+            return
+        self._ai_run += 1
+        if self._ai_run < self._ai_chunk:
+            return
+        self._ai_run = 0
+        self._rest_until = self._clock() + self._ai_rest_seconds
+        self._log.info("resting the local AI", extra={"seconds": self._ai_rest_seconds})
+        self._report_rest(self._wall() + self._ai_rest_seconds)
+
     def run_next(self) -> bool:
         """Claims and runs one job. Returns whether there was one."""
-        data = self._client.execute(CLAIM, {"types": JOB_TYPES})
+        now = self._clock()
+        if self._rest_until is not None:
+            if now >= self._rest_until:
+                self._rest_until = None
+                self._log.info("the local AI is back")
+                self._report_rest(None)
+            elif now - self._rest_reported >= REST_REPORT_SECONDS:
+                self._report_rest(self._wall() + (self._rest_until - now))
+        # While resting, only jobs that don't use the local AI (voice-overs, finding words…).
+        types = [t for t in JOB_TYPES if t not in AI_TYPES] if self.resting else JOB_TYPES
+        data = self._client.execute(CLAIM, {"types": types})
         if not data.get("claimJob"):
+            if not self.resting:
+                self._ai_run = 0  # nothing waiting: the next burst starts afresh
             return False
         job = Claimed.model_validate(data["claimJob"])
         log = {"job": job.id, "type": job.type, "attempt": job.attempt}
@@ -320,6 +389,7 @@ class JobRunner:
             self._fail(job, "invalid job payload", retryable=False)
         except (GraphQLTransportError, GraphQLResponseError, httpx.HTTPError) as error:
             self._fail(job, f"api: {type(error).__name__}", retryable=True)
+        self._after(job.type)
         return True
 
     def _corrector(self) -> Corrector:

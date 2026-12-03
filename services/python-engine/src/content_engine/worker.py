@@ -112,6 +112,8 @@ def main() -> int:
                 upload_origin=origin,
                 language_model=model,
                 fake_translations=settings.translation_provider == "fake",
+                ai_chunk=settings.worker_ai_chunk,
+                ai_rest_seconds=settings.worker_ai_rest_seconds,
             )
         worker = Worker(client, settings, log, jobs)
 

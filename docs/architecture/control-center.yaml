@@ -79,7 +79,7 @@ services:
     paths: ["apps/dashboard/app/(editor)/", apps/dashboard/lib/api.ts]
   worker:
     kind: job
-    description: Python job runner. Claims one job at a time from the API's PostgreSQL queue, runs spaCy, the local AI or ElevenLabs, and sends the result back through the API.
+    description: Python job runner. Claims one job at a time from the API's PostgreSQL queue, runs spaCy, the local AI or ElevenLabs, and sends the result back through the API. Rests the local AI after 5 AI jobs in a row for 5 minutes so the Mac can cool down (ADR 0028).
     paths: [services/python-engine/src/content_engine/worker.py, services/python-engine/src/content_engine/jobs.py]
   writing:
     kind: job
@@ -497,6 +497,7 @@ roadmap:
   - { name: "Writing check: answer a question, free writing (v1)", status: built, adr: "0026" }
   - { name: "Writing bank: AI-drafted questions, hints and sample answers, approved by admins", status: built, adr: "0027" }
   - { name: Writing bank, learner history so questions aren't repeated, status: planned, adr: "0027", note: needs learner accounts }
+  - { name: "Rests for the local AI (bursts of 5 jobs, 5-minute cool-downs)", status: built, adr: "0028" }
   - { name: Writing check, short passages (v2), status: planned, adr: "0026" }
   - { name: Writing check, IELTS-style practice score (v3), status: proposed, adr: "0026" }
   - { name: Question Bank, Blog, Media Library, status: planned, note: '"Soon" in the CMS' }

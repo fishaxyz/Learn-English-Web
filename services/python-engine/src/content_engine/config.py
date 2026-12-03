@@ -38,6 +38,10 @@ class Settings(BaseSettings):
     log_level: Literal["debug", "info", "warn", "error"] = "info"
     worker_poll_interval_seconds: float = Field(default=10.0, gt=0, le=3600)
     worker_request_timeout_seconds: float = Field(default=10.0, gt=0, le=120)
+    # Rests for the local AI (ADR 0028): after this many AI jobs in a row, no AI work for this long, so a laptop can
+    # cool down. 0 turns it off (a GPU server, or the browser tests' fake AI).
+    worker_ai_chunk: int = Field(default=0, ge=0, le=100)
+    worker_ai_rest_seconds: float = Field(default=300.0, ge=0, le=3600)
     worker_heartbeat_file: Path = Path("/tmp/content-engine.heartbeat")  # noqa: S108 - inside the container only
 
 

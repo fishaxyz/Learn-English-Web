@@ -136,6 +136,9 @@ services:
       GRAPHQL_API_URL: http://api:4400
       LOG_LEVEL: ${LOG_LEVEL:-info}
       WORKER_POLL_INTERVAL_SECONDS: ${WORKER_POLL_INTERVAL_SECONDS:-3}
+      # Rests for the local AI so this Mac can cool down (ADR 0028): N AI jobs in a row, then a rest. 0 turns it off.
+      WORKER_AI_CHUNK: ${WORKER_AI_CHUNK:-5}
+      WORKER_AI_REST_SECONDS: ${WORKER_AI_REST_SECONDS:-300}
       WORKER_SERVICE_TOKEN: ${WORKER_SERVICE_TOKEN:?set WORKER_SERVICE_TOKEN in .env}
       ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
       TTS_PROVIDER: ${TTS_PROVIDER:-}

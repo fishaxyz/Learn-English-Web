@@ -34,8 +34,10 @@
 
 ```sh
 ~/llama.cpp/build/bin/llama-server -m ~/models/Qwen3-14B-Q4_K_M.gguf --alias qwen3-14b \
-  --host 127.0.0.1 --port 8400 -ngl 0 --device none -c 8192 --jinja -t 8
+  --host 127.0.0.1 --port 8400 -ngl 0 --device none -c 8192 --jinja -t 4
 ```
+
+- `-t 4`: half of this Mac's performance cores, so it runs cooler (ADR 0028; it was `-t 8`).
 
 - The worker reaches it at `http://host.docker.internal:8400/v1` (`LLM_BASE_URL`). An empty `LLM_BASE_URL` turns it off; the end-to-end tests do this.
 - It uses about 9 GB of memory while running. Stop it with `pkill -f llama-server` when you're not preparing lessons.

@@ -72,6 +72,11 @@ export const audioResolvers: Resolvers = {
     approveAudioTrack: async (_, { id }, ctx) => audio.approveTrack(ctx.db, await onTrack(ctx, id), id),
     deleteAudioTrack: async (_, { id }, ctx) => audio.deleteTrack(ctx.db, await onTrack(ctx, id), id),
 
+    reportWorkerRest: (_, { until }, ctx) => {
+      worker(ctx);
+      ctx.workerRest.set(until ?? null);
+      return true;
+    },
     claimJob: async (_, { types }, ctx) => {
       worker(ctx);
       // A bound on the list, comfortably above the worker's job types (13 with the writing bank, ADR 0027).
