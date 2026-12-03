@@ -158,8 +158,8 @@ function QuestionMode() {
   const asked = byLevel[level] ?? null;
   const question = asked?.question ?? null;
   const [problem, setProblem] = useState<string | null>(null);
-  // Once a level has a question, its list is folded away until the learner browses it again.
-  const [browsing, setBrowsing] = useState(false);
+  // The question list: open on a level with no question yet, folded once one is chosen; the Browse toggle opens it.
+  const [browsing, setBrowsing] = useState(true);
   const [asking, start] = useTransition();
   // Bank questions seen on this visit: a new one is picked from the others while there are any.
   const seen = useRef<string[]>([]);
@@ -172,7 +172,7 @@ function QuestionMode() {
   const switchTo = (next: CefrLevel) => {
     setLevel(next);
     setProblem(null);
-    setBrowsing(false);
+    setBrowsing(!byLevel[next]);
   };
   // A random approved question from the bank; when the level has none, the AI writes one.
   const ask = () => {
@@ -225,16 +225,15 @@ function QuestionMode() {
             ))}
           </div>
           <div className="ml-auto flex flex-wrap gap-2">
-            {question ? (
-              <button
-                type="button"
-                aria-expanded={browsing}
-                onClick={() => setBrowsing(!browsing)}
-                className="rounded-full border border-line px-4 py-2 text-sm font-bold transition hover:border-accent hover:text-accent"
-              >
-                {browsing ? "Hide the list" : "📚 Browse the question list"}
-              </button>
-            ) : null}
+            {/* A toggle: active (filled) while the list is open. */}
+            <button
+              type="button"
+              aria-pressed={browsing}
+              onClick={() => setBrowsing(!browsing)}
+              className={`rounded-full border px-4 py-2 text-sm font-bold transition ${browsing ? "border-accent bg-accent text-on-accent hover:bg-accent-strong" : "border-line hover:border-accent hover:text-accent"}`}
+            >
+              📚 Browse the question list
+            </button>
             <button
               type="button"
               onClick={ask}
@@ -245,8 +244,8 @@ function QuestionMode() {
             </button>
           </div>
         </div>
-        {/* The level's questions: shown until one is chosen, then on "Browse the question list". */}
-        {!question || browsing ? (
+        {/* The level's questions, while the Browse toggle is on. */}
+        {browsing ? (
           <BrowseQuestions key={level} level={level} current={asked?.id ?? null} onPick={pick} busy={asking} />
         ) : null}
         {question ? (

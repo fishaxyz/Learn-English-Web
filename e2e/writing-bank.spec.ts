@@ -87,9 +87,12 @@ test("an admin makes, approves and completes a bank question, and learners get i
   // The list folds away; browsing it again shows the chosen question marked.
   const c1 = page.getByRole("list", { name: "C1 questions" });
   await expect(c1).toHaveCount(0);
-  await page.getByRole("button", { name: "📚 Browse the question list" }).click();
+  const browse = page.getByRole("button", { name: "📚 Browse the question list" });
+  await expect(browse).toHaveAttribute("aria-pressed", "false");
+  await browse.click();
+  await expect(browse).toHaveAttribute("aria-pressed", "true");
   await expect(c1.getByRole("button", { name: kept })).toHaveAttribute("aria-current", "true");
-  await page.getByRole("button", { name: "Hide the list" }).click();
+  await browse.click(); // the same toggle folds it again
   await expect(c1).toHaveCount(0);
 
   const panel = page.getByRole("group").filter({ hasText: "Need ideas? Show hints" });
