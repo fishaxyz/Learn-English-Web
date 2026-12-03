@@ -6,6 +6,7 @@ import { audit } from "../audit";
 import { enqueue, markSucceeded, type JobRow } from "../jobs/service";
 import { isLooking } from "../lexicon/suggestions";
 import { hinted, hintLanguage, HINT_LANGUAGES, MAX_QUESTION_CHARS, questionLevel, type HintLanguage } from "./service";
+import { NOT_AN_EXAM, refersToExam } from "./exam";
 import { mostSimilar } from "./similar";
 
 type WritingHintsJson = schema.WritingHintsJson;
@@ -65,6 +66,7 @@ function cleanQuestion(text: string): string {
   const q = tidy(text);
   if (!q) throw invalid("Write the question first");
   if (q.length > MAX_QUESTION_CHARS) throw invalid(`A question can be up to ${MAX_QUESTION_CHARS} characters`);
+  if (refersToExam(q)) throw invalid(NOT_AN_EXAM);
   return q;
 }
 
@@ -336,7 +338,14 @@ export async function completeQuestionsJob(tx: Tx, job: JobRow, raw: unknown) {
   for (const q of parsed.data.questions) {
     const text = tidy(q);
     const normalized = normalize(text);
-    if (!text || text.length > MAX_QUESTION_CHARS || !normalized || pool.some((p) => p.normalized === normalized)) {
+    // Exact repeats, and anything naming a real exam or using its instructions, aren't saved.
+    if (
+      !text ||
+      text.length > MAX_QUESTION_CHARS ||
+      !normalized ||
+      refersToExam(text) ||
+      pool.some((p) => p.normalized === normalized)
+    ) {
       continue;
     }
     const near = mostSimilar(text, pool);
@@ -540,6 +549,13 @@ export function cleanHints(input: WritingHintsJson): WritingHintsJson {
   if (words.length > 12) throw invalid("Give up to 12 words and phrases");
   if (structures.length > 6) throw invalid("Give up to 6 sentence structures");
   if (!starter.text) throw invalid("Write a starter");
+  const all = [
+    ...ideas,
+    ...words.map((w) => w.text),
+    ...structures.flatMap((s) => [s.pattern, s.example]),
+    starter.text,
+  ];
+  if (all.some(refersToExam)) throw invalid(NOT_AN_EXAM);
   return { ideas, words, structures, starter };
 }
 
@@ -583,6 +599,7 @@ export async function approveSamples(
     const text = s.text.trim().replace(/[ \t]+/g, " ");
     if (!text) throw invalid(`Write the ${what} sample answer`);
     if (text.length > MAX_SAMPLE) throw invalid(`A sample answer can be up to ${MAX_SAMPLE} characters`);
+    if (refersToExam(text)) throw invalid(NOT_AN_EXAM);
     return { text, note: line(s.note, 300, "A note") };
   };
   const samples = { natural: one(input.natural, "natural"), academic: one(input.academic, "academic") };

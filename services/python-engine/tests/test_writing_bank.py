@@ -146,3 +146,41 @@ def test_rewordings_are_kept_for_the_api_to_flag() -> None:
     assert make_questions(model, "B1", 1, None, ["Why do people like travelling?"]) == [
         "Why do people enjoy travelling?"
     ]
+
+
+def test_questions_naming_a_real_exam_are_asked_again() -> None:
+    from content_engine.writing.correctors import refers_to_exam
+
+    assert refers_to_exam("Some say cars should be banned. To what extent do you agree or disagree?")
+    assert refers_to_exam("An IELTS Writing Task 2 question about cities")
+    assert refers_to_exam("Discuss both views and give your opinion.")
+    assert not refers_to_exam("Should cities ban cars? Why or why not?")
+    assert not refers_to_exam("What do you think about the cafe culture in your town?")
+
+    calls: list[dict[str, Any]] = []
+    answers = iter([{"question": "IELTS: Do you agree?"}, {"question": "Why do people keep pets"}])
+
+    class Model:
+        def json(self, system: str, prompt: str, schema: dict[str, Any], max_tokens: int, temperature: float) -> Any:
+            calls.append({"system": system})
+            return next(answers)
+
+    corrector = LlmCorrector(Model())  # type: ignore[arg-type]
+    assert corrector.question("B1") == "Why do people keep pets?"
+    assert len(calls) == 2
+    assert "never copy or adapt a question from a real or published exam" in calls[0]["system"]
+
+
+def test_hints_and_samples_naming_an_exam_are_left_out() -> None:
+    hints = {
+        "ideas": ["Think about IELTS band scores.", "Who keeps pets?"],
+        "words": [{"text": "band score", "translation": "x"}, {"text": "loyal", "translation": "x"}],
+        "structures": [],
+        "starter": {"text": "I think...", "translation": "x"},
+    }
+    got = LlmCorrector(model_answering(hints)).hints("Why keep pets?", "B1", "vi")
+    assert got.ideas == ["Who keeps pets?"]
+    assert [w.text for w in got.words] == ["loyal"]
+    answer = {"natural": "Pets are great.", "natural_note": "", "academic": "In IELTS terms…", "academic_note": ""}
+    with pytest.raises(CorrectorError):
+        LlmCorrector(model_answering(answer)).samples("Why keep pets?", "B1")

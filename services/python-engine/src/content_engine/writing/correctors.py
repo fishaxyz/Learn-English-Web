@@ -188,8 +188,28 @@ REWRITE_SCHEMA: dict[str, Any] = {
     "required": ["natural", "natural_note", "academic", "academic_note"],
 }
 
+# The site's questions are its own (the owner's rule): nothing from, or naming, a real exam such as IELTS.
+NOT_AN_EXAM = (
+    " Everything you write is your own: never copy or adapt a question from a real or published exam (IELTS, TOEFL, "
+    "Cambridge or any other), never name an exam, band scores or marking, and don't use exam instructions such as "
+    '"To what extent do you agree or disagree?".'
+)
+EXAM = re.compile(
+    r"\b(ielts|toefl|toeic|cambridge (english|exams?|assessment)|fce|cae|cpe|pte academic|band scores?"
+    r"|(writing |speaking )?task [12]|to what extent do you agree|discuss both (these |the )?views"
+    r"|advantages outweigh)\b",
+    re.IGNORECASE,
+)
+
+
+def refers_to_exam(text: str) -> bool:
+    """Names a real exam (IELTS, TOEFL, Cambridge…) or uses one of its stock instructions."""
+    return bool(EXAM.search(text))
+
+
 QUESTION_SYSTEM = (
     "You write short, clear writing prompts for English learners. One question, with no answer and no instructions."
+    + NOT_AN_EXAM
 )
 
 TOPICS = [
@@ -227,7 +247,7 @@ LEVEL_HINTS = {
 
 HINTS_SYSTEM = (
     "You help English learners who don't know what to write. You give ideas, words and sentence patterns, never a "
-    "full answer. Translations are short, natural and accurate."
+    "full answer. Translations are short, natural and accurate." + NOT_AN_EXAM
 )
 TRANSLATED: dict[str, Any] = {
     "type": "object",
@@ -272,7 +292,7 @@ question, and the example's "translation".
 
 SAMPLES_SYSTEM = (
     "You write model answers for English learners to learn from: clear, well organised and natural, with ideas "
-    "a real person would give."
+    "a real person would give." + NOT_AN_EXAM
 )
 SAMPLES_PROMPT = """Question for a CEFR {level} learner:
 {question}
@@ -332,10 +352,12 @@ class LlmCorrector:
             # The bank's latest questions for the level: ask something different.
             prompt += "\nIt must be different from these:\n" + "\n".join(f"- {q}" for q in list(avoid)[-30:])
         schema = {"type": "object", "properties": {"question": {"type": "string"}}, "required": ["question"]}
-        question = _text(self._json(QUESTION_SYSTEM, prompt, schema, 120, temp=0.9).get("question"), 300)
-        if not question:
-            raise CorrectorError("no question")
-        return question if question.endswith("?") else f"{question.rstrip('.')}?"
+        # One that names an exam or sounds like an exam's instructions is asked again (a couple of times).
+        for _ in range(3):
+            question = _text(self._json(QUESTION_SYSTEM, prompt, schema, 120, temp=0.9).get("question"), 300)
+            if question and not refers_to_exam(question):
+                return question if question.endswith("?") else f"{question.rstrip('.')}?"
+        raise CorrectorError("no question of our own")
 
     def hints(self, question: str, level: str, language: str) -> Hints:
         prompt = HINTS_PROMPT.format(question=question, level=level, language=LANGUAGES.get(language, "Vietnamese"))
@@ -348,6 +370,8 @@ class LlmCorrector:
         natural, academic = _text(data.get("natural"), 3000), _text(data.get("academic"), 3000)
         if not natural or not academic:
             raise CorrectorError("no sample answers")
+        if refers_to_exam(natural) or refers_to_exam(academic):
+            raise CorrectorError("sample answers mention an exam")
         return Rewrites(
             natural=Rewrite(natural, _text(data.get("natural_note"), 300)),
             academic=Rewrite(academic, _text(data.get("academic_note"), 300)),
@@ -393,12 +417,16 @@ def _translated(value: object, limit: int) -> Translated | None:
 
 
 def _hints_from(data: dict[str, Any]) -> Hints:
-    ideas = [_text(i, 200) for i in data.get("ideas", []) if _text(i, 200)][:3]
-    words = [w for w in (_translated(w, 80) for w in data.get("words", [])) if w][:10]
+    # Anything naming an exam is left out (the site's hints are its own).
+    ideas = [_text(i, 200) for i in data.get("ideas", []) if _text(i, 200) and not refers_to_exam(_text(i, 200))][:3]
+    words = [w for w in (_translated(w, 80) for w in data.get("words", [])) if w and not refers_to_exam(w.text)][:10]
     structures = [
         Structure(_text(s.get("pattern"), 120), _text(s.get("example"), 300), _text(s.get("translation"), 300))
         for s in data.get("structures", [])
-        if isinstance(s, dict) and _text(s.get("pattern"), 120) and _text(s.get("example"), 300)
+        if isinstance(s, dict)
+        and _text(s.get("pattern"), 120)
+        and _text(s.get("example"), 300)
+        and not refers_to_exam(f"{s.get('pattern')} {s.get('example')}")
     ][:4]
     starter = _translated(data.get("starter"), 200) or Translated("", "")
     if not ideas:

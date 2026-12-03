@@ -415,4 +415,28 @@ describe.skipIf(!testDatabaseUrl)("the writing bank", () => {
     await complete((await claim("writing.hints"))!, HINTS_RESULT);
     expect((await one(next.id)).hints[0]!.status).toBe("DRAFT");
   });
+
+  it("keeps real exams out: such drafts aren't saved, and admins can't add them", async () => {
+    await h.gql(GENERATE, { siteId: site(), level: "C1", count: 3 }, owner());
+    await complete((await claim("writing.questions"))!, {
+      ai: true,
+      questions: [
+        "Some people think zoos are cruel. To what extent do you agree or disagree?",
+        "An IELTS question: should museums be free?",
+        "Should museums be free for everyone?",
+      ],
+    });
+    const texts = (await bank({ level: "C1" })).questions.map((q) => q.text);
+    expect(texts).toContain("Should museums be free for everyone?");
+    expect(texts.filter((t) => /zoos|IELTS/.test(t))).toEqual([]);
+    const museum = (await bank({ level: "C1" })).questions.find(
+      (q) => q.text === "Should museums be free for everyone?"
+    )!;
+    const edited = await h.gql(EDIT, { siteId: site(), id: museum.id, text: "IELTS Task 2: museums?" }, owner());
+    expect(edited.errors?.[0]?.message).toMatch(/no real exam names/);
+    await h.gql(STATUS, { siteId: site(), id: museum.id, status: "APPROVED" }, owner());
+    const hints = { ...HINTS_RESULT, ideas: ["What band score do you need?"] };
+    const refused = await h.gql(APPROVE_HINTS, { siteId: site(), id: museum.id, locale: "vi", hints }, owner());
+    expect(codeOf(refused)).toBe("VALIDATION_ERROR");
+  });
 });

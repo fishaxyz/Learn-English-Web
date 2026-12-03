@@ -49,6 +49,22 @@ and sample answers for each question.
   film" apart, but can't tell a synonym from a new topic ("enjoy most about cooking / travelling" is flagged too).
   That's why it only flags. The worker now gets every question in the level, so it skips exact repeats and asks again.
 
+## Update: our own questions, not real exams
+
+The owner's rule: the bank must not refer to the real IELTS test (or any other exam). The site is commercial and its
+questions are its own. The prompts for questions, hints and sample answers (bank and live) tell the model never to
+copy or adapt a question from a real or published exam (IELTS, TOEFL, Cambridge or any other), never to name an exam,
+band scores or marking, and not to use exam instructions such as "To what extent do you agree or disagree?". What
+comes back is checked against one pattern (exam names, band scores, "Task 1/2" and those stock instructions), in the
+Python service and again in the API:
+
+- a question that matches is asked again (up to three tries), and never saved;
+- hint items that match are left out; sample answers that match are made again;
+- an admin's edit or approval that matches is refused with a message saying why.
+
+The pattern catches names and stock wording, not a real exam question reworded with neither. That rests on the
+prompt and on the admin's check.
+
 ## Consequences
 
 - Most learners never wait for the model to write a question or hints, and the Mac does that work once, when an
