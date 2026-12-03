@@ -836,6 +836,8 @@ export type Mutation = {
   approveWritingSamples: WritingBankQuestion;
   /** Admins: take the resource off the site. Its revisions are kept. */
   archiveResource: EditorialResource;
+  /** Admins: one action on up to 200 chosen questions; those it doesn't apply to are skipped. */
+  batchWritingQuestions: WritingBatchResult;
   /**
    * Marks one paragraph's mistakes (the website checks a text a paragraph at a time). Both writing modes allow up to
    * 300 words. Public and rate-limited; UNAVAILABLE when the checker isn't running.
@@ -996,6 +998,14 @@ export type MutationApproveWritingSamplesArgs = {
 
 export type MutationArchiveResourceArgs = {
   resourceId: Scalars['ID']['input'];
+};
+
+
+export type MutationBatchWritingQuestionsArgs = {
+  action: WritingBatchAction;
+  ids: Array<Scalars['ID']['input']>;
+  locales?: InputMaybe<Array<Scalars['String']['input']>>;
+  siteId: Scalars['ID']['input'];
 };
 
 
@@ -1429,7 +1439,11 @@ export type Query = {
   viewer?: Maybe<Viewer>;
   /** Editorial: voices to choose from (US and UK, man or woman) and this month's character use. */
   voiceCatalog: VoiceCatalog;
-  /** Admins: the bank's questions (a level and status, or all), newest first, and the question-making job's state. */
+  /**
+   * Admins: the bank's questions, newest first, and the question-making job's state. Filters: a level, a status, and
+   * what they still need: `needsHints` "any" (not approved in every language) or vi / fr / de (not approved in that
+   * one); `needsSamples` (sample answers not approved).
+   */
   writingBank: WritingBankOverview;
   /** Admins: one bank question with its hints and sample answers. */
   writingBankQuestion?: Maybe<WritingBankQuestion>;
@@ -1543,6 +1557,8 @@ export type QueryVoiceCatalogArgs = {
 
 export type QueryWritingBankArgs = {
   level?: InputMaybe<CefrLevel>;
+  needsHints?: InputMaybe<Scalars['String']['input']>;
+  needsSamples?: InputMaybe<Scalars['Boolean']['input']>;
   siteId: Scalars['ID']['input'];
   status?: InputMaybe<WritingQuestionStatus>;
 };
@@ -2136,6 +2152,8 @@ export type WritingBankItem = {
   __typename?: 'WritingBankItem';
   auto?: Maybe<WritingBankAuto>;
   createdAt: Scalars['DateTime']['output'];
+  /** The languages with drafted hints waiting for a check. */
+  draftHintLocales: Array<Scalars['String']['output']>;
   /** The languages with approved hints. */
   hintLocales: Array<Scalars['String']['output']>;
   id: Scalars['ID']['output'];
@@ -2145,6 +2163,8 @@ export type WritingBankItem = {
   status: WritingQuestionStatus;
   text: Scalars['String']['output'];
   topic?: Maybe<Scalars['String']['output']>;
+  /** True while hints or sample answers are being made for it. */
+  working: Scalars['Boolean']['output'];
 };
 
 export type WritingBankOverview = {
@@ -2179,6 +2199,30 @@ export type WritingBankStatus =
   | 'APPROVED'
   /** Made by the local language model, waiting for an admin. */
   | 'DRAFT';
+
+/** One action on many bank questions at once. */
+export type WritingBatchAction =
+  | 'APPROVE'
+  /** Drafted hints (in the languages given, or all) that pass the checks. */
+  | 'APPROVE_HINTS'
+  /** Drafted sample answers that pass the checks. */
+  | 'APPROVE_SAMPLES'
+  | 'ARCHIVE'
+  /** Drafts and archived questions only (archive an approved one first). */
+  | 'DELETE'
+  /** Back to the drafts. */
+  | 'DRAFT'
+  /** Hints in the languages given, for approved questions that have none in them. */
+  | 'MAKE_HINTS'
+  /** Sample answers, for approved questions that have none. */
+  | 'MAKE_SAMPLES';
+
+export type WritingBatchResult = {
+  __typename?: 'WritingBatchResult';
+  changed: Scalars['Int']['output'];
+  /** Chosen questions it didn't apply to (or that weren't found). */
+  skipped: Scalars['Int']['output'];
+};
 
 /** What kind of mistake an issue is. */
 export type WritingCategory =
@@ -2613,6 +2657,8 @@ export type ResolversTypes = {
   WritingBankOverview: ResolverTypeWrapper<WritingBankOverview>;
   WritingBankQuestion: ResolverTypeWrapper<WritingBankQuestion>;
   WritingBankStatus: WritingBankStatus;
+  WritingBatchAction: WritingBatchAction;
+  WritingBatchResult: ResolverTypeWrapper<WritingBatchResult>;
   WritingCategory: WritingCategory;
   WritingCorrection: ResolverTypeWrapper<WritingCorrection>;
   WritingHints: ResolverTypeWrapper<WritingHints>;
@@ -2775,6 +2821,7 @@ export type ResolversParentTypes = {
   WritingBankItem: WritingBankItem;
   WritingBankOverview: WritingBankOverview;
   WritingBankQuestion: WritingBankQuestion;
+  WritingBatchResult: WritingBatchResult;
   WritingCorrection: WritingCorrection;
   WritingHints: WritingHints;
   WritingHintsInput: WritingHintsInput;
@@ -3275,6 +3322,7 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   approveWritingHints?: Resolver<ResolversTypes['WritingBankQuestion'], ParentType, ContextType, RequireFields<MutationApproveWritingHintsArgs, 'hints' | 'id' | 'locale' | 'siteId'>>;
   approveWritingSamples?: Resolver<ResolversTypes['WritingBankQuestion'], ParentType, ContextType, RequireFields<MutationApproveWritingSamplesArgs, 'id' | 'samples' | 'siteId'>>;
   archiveResource?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationArchiveResourceArgs, 'resourceId'>>;
+  batchWritingQuestions?: Resolver<ResolversTypes['WritingBatchResult'], ParentType, ContextType, RequireFields<MutationBatchWritingQuestionsArgs, 'action' | 'ids' | 'siteId'>>;
   checkWriting?: Resolver<ResolversTypes['WritingCorrection'], ParentType, ContextType, RequireFields<MutationCheckWritingArgs, 'text'>>;
   claimJob?: Resolver<Maybe<ResolversTypes['ClaimedJob']>, ParentType, ContextType, RequireFields<MutationClaimJobArgs, 'types'>>;
   completeJob?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationCompleteJobArgs, 'claimToken' | 'jobId' | 'result'>>;
@@ -3746,6 +3794,7 @@ export type WritingBankHintsResolvers<ContextType = GraphQLContext, ParentType e
 export type WritingBankItemResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['WritingBankItem'] = ResolversParentTypes['WritingBankItem']> = {
   auto?: Resolver<Maybe<ResolversTypes['WritingBankAuto']>, ParentType, ContextType>;
   createdAt?: Resolver<ResolversTypes['DateTime'], ParentType, ContextType>;
+  draftHintLocales?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   hintLocales?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
   level?: Resolver<ResolversTypes['CefrLevel'], ParentType, ContextType>;
@@ -3754,6 +3803,7 @@ export type WritingBankItemResolvers<ContextType = GraphQLContext, ParentType ex
   status?: Resolver<ResolversTypes['WritingQuestionStatus'], ParentType, ContextType>;
   text?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   topic?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  working?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
 };
 
 export type WritingBankOverviewResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['WritingBankOverview'] = ResolversParentTypes['WritingBankOverview']> = {
@@ -3776,6 +3826,11 @@ export type WritingBankQuestionResolvers<ContextType = GraphQLContext, ParentTyp
   status?: Resolver<ResolversTypes['WritingQuestionStatus'], ParentType, ContextType>;
   text?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   topic?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+};
+
+export type WritingBatchResultResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['WritingBatchResult'] = ResolversParentTypes['WritingBatchResult']> = {
+  changed?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  skipped?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 };
 
 export type WritingCorrectionResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['WritingCorrection'] = ResolversParentTypes['WritingCorrection']> = {
@@ -3969,6 +4024,7 @@ export type Resolvers<ContextType = GraphQLContext> = {
   WritingBankItem?: WritingBankItemResolvers<ContextType>;
   WritingBankOverview?: WritingBankOverviewResolvers<ContextType>;
   WritingBankQuestion?: WritingBankQuestionResolvers<ContextType>;
+  WritingBatchResult?: WritingBatchResultResolvers<ContextType>;
   WritingCorrection?: WritingCorrectionResolvers<ContextType>;
   WritingHints?: WritingHintsResolvers<ContextType>;
   WritingIssue?: WritingIssueResolvers<ContextType>;

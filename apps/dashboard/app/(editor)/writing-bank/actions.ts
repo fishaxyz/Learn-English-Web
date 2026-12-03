@@ -2,6 +2,7 @@
 
 import {
   ApproveWritingHintsDocument,
+  BatchWritingQuestionsDocument,
   ApproveWritingSamplesDocument,
   DeleteWritingQuestionDocument,
   GenerateWritingHintsDocument,
@@ -15,6 +16,7 @@ import {
   type WritingBankQuery,
   type WritingBankQuestionFieldsFragment,
   type WritingBankAutoInput,
+  type WritingBatchAction,
   type WritingHintsInput,
   type WritingQuestionStatus,
   type WritingSamplesInput,
@@ -36,10 +38,26 @@ export type BankQuestion = WritingBankQuestionFieldsFragment;
 
 export const writingBank = async (
   siteId: string,
-  level: CefrLevel | null,
-  status: WritingQuestionStatus | null
+  filter: {
+    level: CefrLevel | null;
+    status: WritingQuestionStatus | null;
+    needsHints: string | null;
+    needsSamples: boolean;
+  }
 ): Promise<Result<BankOverview>> =>
-  attempt(async () => (await editorQuery(WritingBankDocument, { siteId, level, status })).writingBank);
+  attempt(async () => (await editorQuery(WritingBankDocument, { siteId, ...filter })).writingBank);
+
+/** One action on many chosen questions; the API skips (and counts) those it doesn't apply to. */
+export const batchQuestions = async (
+  siteId: string,
+  ids: string[],
+  action: WritingBatchAction,
+  locales: string[] | null
+): Promise<Result<{ changed: number; skipped: number }>> =>
+  attempt(
+    async () =>
+      (await editorMutation(BatchWritingQuestionsDocument, { siteId, ids, action, locales })).batchWritingQuestions
+  );
 
 export const bankQuestion = async (siteId: string, id: string): Promise<Result<BankQuestion | null>> =>
   attempt(async () => (await editorQuery(WritingBankQuestionDocument, { siteId, id })).writingBankQuestion ?? null);

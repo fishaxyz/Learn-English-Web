@@ -402,7 +402,7 @@ describe.skipIf(!testDatabaseUrl)("the writing bank", () => {
     // Without "approve", they wait for a check.
     await h.gql(
       GENERATE,
-      { siteId: site(), level: "A2", count: 1, auto: { ...auto, hintLocales: ["vi"], approve: false } },
+      { siteId: site(), level: "A2", count: 1, auto: { hintLocales: ["vi"], samples: false, approve: false } },
       owner()
     );
     await complete((await claim("writing.questions"))!, { ai: true, questions: ["What is your favourite shop?"] });
@@ -438,5 +438,75 @@ describe.skipIf(!testDatabaseUrl)("the writing bank", () => {
     const hints = { ...HINTS_RESULT, ideas: ["What band score do you need?"] };
     const refused = await h.gql(APPROVE_HINTS, { siteId: site(), id: museum.id, locale: "vi", hints }, owner());
     expect(codeOf(refused)).toBe("VALIDATION_ERROR");
+  });
+
+  it("filters what approved questions still need, and acts on many at once", async () => {
+    const BATCH = `mutation($siteId: ID!, $ids: [ID!]!, $action: WritingBatchAction!, $locales: [String!]) {
+      batchWritingQuestions(siteId: $siteId, ids: $ids, action: $action, locales: $locales) { changed skipped } }`;
+    const NEEDS = `query($siteId: ID!, $needsHints: String, $needsSamples: Boolean) {
+      writingBank(siteId: $siteId, level: B1, status: APPROVED, needsHints: $needsHints, needsSamples: $needsSamples) {
+        questions { id text hintLocales draftHintLocales working samplesStatus } } }`;
+    type Need = { id: string; text: string; hintLocales: string[]; draftHintLocales: string[]; working: boolean };
+    const needs = async (vars: Record<string, unknown>) =>
+      ((await h.gql(NEEDS, { siteId: site(), ...vars }, owner())).data?.writingBank as { questions: Need[] }).questions;
+    const run = async (ids: string[], action: string, locales?: string[]) =>
+      (await h.gql(BATCH, { siteId: site(), ids, action, locales }, owner())).data?.batchWritingQuestions;
+
+    const texts = ["Which app do you use most?", "What makes a good teacher?", "Where would you like to live?"];
+    await h.gql(GENERATE, { siteId: site(), level: "B1", count: 3 }, owner());
+    await complete((await claim("writing.questions"))!, { ai: true, questions: texts });
+    const ids = (await bank({ level: "B1", status: "DRAFT" })).questions
+      .filter((q) => texts.includes(q.text))
+      .map((q) => q.id);
+    expect(ids).toHaveLength(3);
+
+    // Approve all three at once; approving again changes nothing.
+    expect(await run(ids, "APPROVE")).toEqual({ changed: 3, skipped: 0 });
+    expect(await run(ids, "APPROVE")).toEqual({ changed: 0, skipped: 3 });
+    expect(codeOf(await h.gql(BATCH, { siteId: site(), ids, action: "MAKE_HINTS" }, owner()))).toBe("VALIDATION_ERROR");
+    expect(codeOf(await h.gql(BATCH, { siteId: site(), ids: [], action: "APPROVE" }, owner()))).toBe(
+      "VALIDATION_ERROR"
+    );
+    expect(
+      codeOf(await h.gql(BATCH, { siteId: site(), ids, action: "APPROVE" }, { token: h.people.editorA.token }))
+    ).toBe("FORBIDDEN");
+    const mine = (list: Need[]) => list.filter((q) => texts.includes(q.text));
+    expect(mine(await needs({ needsHints: "fr" }))).toHaveLength(3);
+
+    // Hints in French for all three, a job each; the list shows they're being made.
+    expect(await run(ids, "MAKE_HINTS", ["fr"])).toEqual({ changed: 3, skipped: 0 });
+    expect(mine(await needs({ needsHints: "fr" })).every((q) => q.working)).toBe(true);
+    expect(await run(ids, "MAKE_HINTS", ["fr"])).toEqual({ changed: 0, skipped: 3 }); // already being made
+    for (let i = 0; i < 3; i++) await complete((await claim("writing.hints"))!, HINTS_RESULT);
+    let list = mine(await needs({ needsHints: "fr" }));
+    expect(list.map((q) => [q.draftHintLocales, q.working])).toEqual(Array(3).fill([["fr"], false]));
+
+    // Approve the drafted hints of two: those two no longer need French hints, but all still need some language.
+    expect(await run(ids.slice(0, 2), "APPROVE_HINTS")).toEqual({ changed: 2, skipped: 0 });
+    list = mine(await needs({ needsHints: "fr" }));
+    expect(list.map((q) => q.id)).toEqual([ids[2]]);
+    expect(mine(await needs({ needsHints: "any" }))).toHaveLength(3);
+    expect(mine(await needs({ needsHints: "vi" }))).toHaveLength(3);
+
+    // Samples, then approve them; a question already with samples is skipped.
+    expect(await run([ids[0]!], "MAKE_SAMPLES")).toEqual({ changed: 1, skipped: 0 });
+    await complete((await claim("writing.samples"))!, {
+      natural: { text: "I use maps.", note: "n" },
+      academic: { text: "I utilise maps.", note: "a" },
+    });
+    expect(mine(await needs({ needsSamples: true }))).toHaveLength(3); // drafted, not approved
+    expect(await run(ids, "APPROVE_SAMPLES")).toEqual({ changed: 1, skipped: 2 });
+    expect(
+      mine(await needs({ needsSamples: true }))
+        .map((q) => q.id)
+        .sort()
+    ).toEqual([ids[1], ids[2]].sort());
+    expect(await run([ids[0]!], "MAKE_SAMPLES")).toEqual({ changed: 0, skipped: 1 });
+
+    // Approved questions can't be deleted in a batch: archive them first.
+    expect(await run(ids, "DELETE")).toEqual({ changed: 0, skipped: 3 });
+    expect(await run(ids, "ARCHIVE")).toEqual({ changed: 3, skipped: 0 });
+    expect(await run([...ids, "not-an-id"], "DELETE")).toEqual({ changed: 3, skipped: 0 });
+    expect(mine((await bank({ level: "B1" })).questions as unknown as Need[])).toEqual([]);
   });
 });

@@ -5,9 +5,9 @@ import * as bank from "../modules/writing/bank";
 /** The writing bank (ADR 0027): admins make and approve questions; learners get approved ones. */
 export const writingBankResolvers: Resolvers = {
   Query: {
-    writingBank: async (_, { siteId, level, status }, ctx) => {
+    writingBank: async (_, { siteId, level, status, needsHints, needsSamples }, ctx) => {
       authorize(await ctx.actor(), siteId, "writing.bank");
-      return bank.overview(ctx.db, siteId, level, status);
+      return bank.overview(ctx.db, siteId, { level, status, needsHints, needsSamples });
     },
     writingBankQuestion: async (_, { siteId, id }, ctx) => {
       authorize(await ctx.actor(), siteId, "writing.bank");
@@ -41,6 +41,10 @@ export const writingBankResolvers: Resolvers = {
     setWritingQuestionStatus: async (_, { siteId, id, status }, ctx) => {
       const actor = authorize(await ctx.actor(), siteId, "writing.bank");
       return bank.setStatus(ctx.db, actor.user.id, siteId, id, status);
+    },
+    batchWritingQuestions: async (_, { siteId, ids, action, locales }, ctx) => {
+      const actor = authorize(await ctx.actor(), siteId, "writing.bank");
+      return bank.batch(ctx.db, actor.user.id, siteId, ids, action, locales);
     },
     deleteWritingQuestion: async (_, { siteId, id }, ctx) => {
       const actor = authorize(await ctx.actor(), siteId, "writing.bank");

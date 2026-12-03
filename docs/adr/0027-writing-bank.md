@@ -65,6 +65,18 @@ Python service and again in the API:
 The pattern catches names and stock wording, not a real exam question reworded with neither. That rests on the
 prompt and on the admin's check.
 
+## Update: filters and batch actions
+
+- **Filters.** Besides level and status, approved questions can be filtered by what they still need: hints in any
+  language or in one (not approved yet, whether missing or drafted), and sample answers (not approved yet). Each row
+  shows hints approved and to check per language, sample answers' state, and "Being made…" while a job runs.
+- **Batch actions.** Tick questions (or "Select all shown") and act on up to 200 at once, in one transaction:
+  approve or reject drafts; for approved ones make hints in chosen languages, make sample answers, approve drafted
+  hints or samples, archive, or return to drafts; restore or delete archived ones. Questions an action doesn't apply
+  to are skipped and counted, never an error. "Make" only fills gaps: not where hints or samples exist or are being
+  made (redo one on its own page). Approving in a batch runs the same checks as an admin's edit. Approved questions
+  can't be deleted in a batch: archive them first.
+
 ## Consequences
 
 - Most learners never wait for the model to write a question or hints, and the Mac does that work once, when an

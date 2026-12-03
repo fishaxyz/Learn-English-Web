@@ -61,6 +61,10 @@ type WritingBankItem {
   status: WritingQuestionStatus!
   "The languages with approved hints."
   hintLocales: [String!]!
+  "The languages with drafted hints waiting for a check."
+  draftHintLocales: [String!]!
+  "True while hints or sample answers are being made for it."
+  working: Boolean!
   samplesStatus: WritingBankStatus
   auto: WritingBankAuto
   similarTo: WritingSimilarQuestion
@@ -124,6 +128,30 @@ type PublicWritingQuestionItem {
   topic: String
 }
 
+"One action on many bank questions at once."
+enum WritingBatchAction {
+  APPROVE
+  ARCHIVE
+  "Back to the drafts."
+  DRAFT
+  "Drafts and archived questions only (archive an approved one first)."
+  DELETE
+  "Hints in the languages given, for approved questions that have none in them."
+  MAKE_HINTS
+  "Sample answers, for approved questions that have none."
+  MAKE_SAMPLES
+  "Drafted hints (in the languages given, or all) that pass the checks."
+  APPROVE_HINTS
+  "Drafted sample answers that pass the checks."
+  APPROVE_SAMPLES
+}
+
+type WritingBatchResult {
+  changed: Int!
+  "Chosen questions it didn't apply to (or that weren't found)."
+  skipped: Int!
+}
+
 input TranslatedTextInput {
   text: String!
   translation: String!
@@ -153,8 +181,18 @@ input WritingSamplesInput {
 }
 
 extend type Query {
-  "Admins: the bank's questions (a level and status, or all), newest first, and the question-making job's state."
-  writingBank(siteId: ID!, level: CefrLevel, status: WritingQuestionStatus): WritingBankOverview!
+  """
+  Admins: the bank's questions, newest first, and the question-making job's state. Filters: a level, a status, and
+  what they still need: `needsHints` "any" (not approved in every language) or vi / fr / de (not approved in that
+  one); `needsSamples` (sample answers not approved).
+  """
+  writingBank(
+    siteId: ID!
+    level: CefrLevel
+    status: WritingQuestionStatus
+    needsHints: String
+    needsSamples: Boolean
+  ): WritingBankOverview!
   "Admins: one bank question with its hints and sample answers."
   writingBankQuestion(siteId: ID!, id: ID!): WritingBankQuestion
   """
@@ -184,6 +222,8 @@ extend type Mutation {
   updateWritingQuestion(siteId: ID!, id: ID!, text: String!, topic: String): WritingBankQuestion!
   "Admins: approve, archive or return a question to drafts. Approving starts the hints and samples it was made with."
   setWritingQuestionStatus(siteId: ID!, id: ID!, status: WritingQuestionStatus!): WritingBankQuestion!
+  "Admins: one action on up to 200 chosen questions; those it doesn't apply to are skipped."
+  batchWritingQuestions(siteId: ID!, ids: [ID!]!, action: WritingBatchAction!, locales: [String!]): WritingBatchResult!
   "Admins: reject (delete) a question, with its hints and sample answers."
   deleteWritingQuestion(siteId: ID!, id: ID!): Boolean!
   "Admins: draft hints for an approved question in vi, fr or de (in the background)."

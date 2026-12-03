@@ -751,6 +751,8 @@ fragment WritingBankItemFields on WritingBankItem {
   topic
   status
   hintLocales
+  draftHintLocales
+  working
   samplesStatus
   auto {
     hintLocales
@@ -819,8 +821,14 @@ fragment WritingBankQuestionFields on WritingBankQuestion {
   }
 }
 
-query WritingBank($siteId: ID!, $level: CefrLevel, $status: WritingQuestionStatus) {
-  writingBank(siteId: $siteId, level: $level, status: $status) {
+query WritingBank(
+  $siteId: ID!
+  $level: CefrLevel
+  $status: WritingQuestionStatus
+  $needsHints: String
+  $needsSamples: Boolean
+) {
+  writingBank(siteId: $siteId, level: $level, status: $status, needsHints: $needsHints, needsSamples: $needsSamples) {
     state
     error
     counts {
@@ -883,5 +891,12 @@ mutation GenerateWritingSamples($siteId: ID!, $id: ID!) {
 mutation ApproveWritingSamples($siteId: ID!, $id: ID!, $samples: WritingSamplesInput!) {
   approveWritingSamples(siteId: $siteId, id: $id, samples: $samples) {
     ...WritingBankQuestionFields
+  }
+}
+
+mutation BatchWritingQuestions($siteId: ID!, $ids: [ID!]!, $action: WritingBatchAction!, $locales: [String!]) {
+  batchWritingQuestions(siteId: $siteId, ids: $ids, action: $action, locales: $locales) {
+    changed
+    skipped
   }
 }

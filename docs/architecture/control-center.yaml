@@ -322,7 +322,7 @@ frontend:
     paths: [apps/dashboard/components/lesson-parts.tsx, "apps/dashboard/app/(editor)/lessons/[id]/actions.ts"]
   - id: cms-writing-bank
     name: Writing Bank (CMS)
-    description: Owners and admins only. Make questions with the local AI, check drafts, and on each approved question edit and approve its hints per language and its sample answers.
+    description: Owners and admins only. Make questions with the local AI (optionally with hints and samples made on approval), check drafts, filter approved ones by what they still need, act on many at once (approve, make or approve hints and samples, archive), and on each question edit and approve its hints per language and its sample answers.
     paths: [apps/dashboard/components/writing-bank.tsx, apps/dashboard/components/writing-bank-question.tsx]
   - id: cms-auth
     name: CMS sign-in

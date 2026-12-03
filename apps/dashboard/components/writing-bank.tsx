@@ -1,6 +1,6 @@
 "use client";
 
-import type { CefrLevel, WritingQuestionStatus } from "@english/graphql";
+import type { CefrLevel, WritingBatchAction, WritingQuestionStatus } from "@english/graphql";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import * as actions from "../app/(editor)/writing-bank/actions";
@@ -139,35 +139,87 @@ export function LooksLike({ similar }: { similar: { id: string; text: string; st
  * The Writing Bank's list (ADR 0027): ask the local AI for questions at a level, then check the drafts: approve,
  * edit or reject each. Approved questions open on their own page, for hints and sample answers.
  */
+type View = {
+  level: CefrLevel | null;
+  status: WritingQuestionStatus;
+  /** Approved questions only: "any" or a language whose hints aren't approved yet. */
+  needsHints: string | null;
+  needsSamples: boolean;
+};
+
+type BatchAction = WritingBatchAction;
+
+/** The batch actions each tab offers, with what to say when they're done. */
+const BATCH: Record<WritingQuestionStatus, { action: BatchAction; label: string; done: string; danger?: boolean }[]> = {
+  DRAFT: [
+    { action: "APPROVE", label: "Approve", done: "approved" },
+    { action: "DELETE", label: "Reject", done: "rejected", danger: true },
+  ],
+  APPROVED: [
+    { action: "MAKE_HINTS", label: "✨ Make hints", done: "getting hints" },
+    { action: "MAKE_SAMPLES", label: "✨ Make sample answers", done: "getting sample answers" },
+    { action: "APPROVE_HINTS", label: "Approve drafted hints", done: "with hints approved" },
+    { action: "APPROVE_SAMPLES", label: "Approve drafted samples", done: "with sample answers approved" },
+    { action: "ARCHIVE", label: "Archive", done: "archived" },
+    { action: "DRAFT", label: "Back to drafts", done: "back in the drafts" },
+  ],
+  ARCHIVED: [
+    { action: "APPROVE", label: "Restore", done: "restored" },
+    { action: "DELETE", label: "Delete", done: "deleted", danger: true },
+  ],
+};
+
+const SKIPPED: Partial<Record<BatchAction, string>> = {
+  MAKE_HINTS: "they already have those hints, or are getting some",
+  MAKE_SAMPLES: "they already have sample answers, or are getting some",
+  APPROVE_HINTS: "nothing drafted, or it needs fixing on the question's page",
+  APPROVE_SAMPLES: "nothing drafted, or it needs fixing on the question's page",
+};
+
+/**
+ * The Writing Bank's list (ADR 0027): ask the local AI for questions at a level, then check the drafts: approve,
+ * edit or reject each, or tick several and act on them at once. Approved questions can be filtered by what they still
+ * need (hints in a language, sample answers), and their hints and samples made and approved in a batch.
+ */
 export function WritingBankAdmin({ siteId, initial }: { siteId: string; initial: BankOverview }) {
   const [data, setData] = useState(initial);
-  const [level, setLevel] = useState<CefrLevel | null>(null);
-  const [status, setStatus] = useState<WritingQuestionStatus>("DRAFT");
+  const [view, setView] = useState<View>({ level: null, status: "DRAFT", needsHints: null, needsSamples: false });
   const [makeLevel, setMakeLevel] = useState<CefrLevel>("B1");
   const [howMany, setHowMany] = useState(5);
   const [topic, setTopic] = useState("");
   const [auto, setAuto] = useAutoOptions();
   const [message, setMessage] = useState<{ tone: "good" | "bad"; text: string } | null>(null);
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [batchLocales, setBatchLocales] = useState<string[]>(["vi"]);
   const [pending, start] = useTransition();
   const wasWorking = useRef(initial.state === "WORKING");
 
   const refresh = useCallback(
-    async (lvl = level, st = status) => {
-      const r = await actions.writingBank(siteId, lvl, st);
-      if (r.ok) setData(r.value);
-      else setMessage({ tone: "bad", text: r.message });
+    async (v: View = view) => {
+      const r = await actions.writingBank(siteId, {
+        level: v.level,
+        status: v.status,
+        needsHints: v.status === "APPROVED" ? v.needsHints : null,
+        needsSamples: v.status === "APPROVED" && v.needsSamples,
+      });
+      if (r.ok) {
+        setData(r.value);
+        // Ticks stay only on questions still shown.
+        setSelected((old) => new Set(r.value.questions.filter((q) => old.has(q.id)).map((q) => q.id)));
+      } else setMessage({ tone: "bad", text: r.message });
     },
-    [siteId, level, status]
+    [siteId, view]
   );
 
-  // While the AI is writing, check every few seconds; when it's done, show the new drafts.
+  // While the AI is writing questions, check every few seconds; when it's done, show the new drafts.
   useEffect(() => {
     if (data.state !== "WORKING") {
       if (wasWorking.current && data.state === "DONE") {
         wasWorking.current = false;
-        setStatus("DRAFT");
-        void refresh(level, "DRAFT");
+        const next = { ...view, status: "DRAFT" as const };
+        setView(next);
+        void refresh(next);
         setMessage({ tone: "good", text: "New questions are ready to check." });
       }
       return;
@@ -175,16 +227,25 @@ export function WritingBankAdmin({ siteId, initial }: { siteId: string; initial:
     wasWorking.current = true;
     const timer = setInterval(() => void refresh(), 4000);
     return () => clearInterval(timer);
-  }, [data.state, refresh, level]);
+  }, [data.state, refresh, view]);
 
-  const countOf = (st: WritingQuestionStatus, lvl: CefrLevel | null = level) =>
+  // While hints or samples are being made for questions shown, keep their rows up to date.
+  const anyWorking = data.questions.some((q) => q.working);
+  useEffect(() => {
+    if (!anyWorking || data.state === "WORKING") return;
+    const timer = setInterval(() => void refresh(), 4000);
+    return () => clearInterval(timer);
+  }, [anyWorking, data.state, refresh]);
+
+  const countOf = (st: WritingQuestionStatus, lvl: CefrLevel | null = view.level) =>
     data.counts.filter((c) => c.status === st && (!lvl || c.level === lvl)).reduce((n, c) => n + c.count, 0);
 
-  function filter(lvl: CefrLevel | null, st: WritingQuestionStatus) {
-    setLevel(lvl);
-    setStatus(st);
+  function show(change: Partial<View>) {
+    const next = { ...view, ...change };
+    setView(next);
     setEditing(null);
-    start(() => refresh(lvl, st));
+    if (change.status && change.status !== view.status) setSelected(new Set());
+    start(() => refresh(next));
   }
 
   function generate() {
@@ -205,6 +266,45 @@ export function WritingBankAdmin({ siteId, initial }: { siteId: string; initial:
       await refresh();
     });
   }
+
+  function runBatch(b: (typeof BATCH)[WritingQuestionStatus][number]) {
+    const ids = [...selected];
+    if (b.action === "DELETE" && !window.confirm(`${b.label} ${ids.length} question(s) for good?`)) return;
+    setMessage(null);
+    start(async () => {
+      const r = await actions.batchQuestions(siteId, ids, b.action, b.action.endsWith("HINTS") ? batchLocales : null);
+      if (!r.ok) {
+        setMessage({ tone: "bad", text: r.message });
+        return;
+      }
+      const { changed, skipped } = r.value;
+      const why = skipped && SKIPPED[b.action] ? ` (${SKIPPED[b.action]})` : "";
+      setMessage({
+        tone: changed ? "good" : "bad",
+        text: `${changed} question${changed === 1 ? "" : "s"} ${b.done}${skipped ? `; ${skipped} skipped${why}` : ""}.`,
+      });
+      setSelected(new Set());
+      await refresh();
+    });
+  }
+
+  const shown = data.questions;
+  const allTicked = shown.length > 0 && shown.every((q) => selected.has(q.id));
+  const tick = (id: string) =>
+    setSelected((old) => {
+      const next = new Set(old);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const hintSummary = (q: (typeof shown)[number]) => {
+    const names = (ls: readonly string[]) => ls.map((l) => LANGUAGE_NAMES[l] ?? l).join(", ");
+    const parts = [
+      ...(q.hintLocales.length ? [`${names(q.hintLocales)} ✓`] : []),
+      ...(q.draftHintLocales.length ? [`${names(q.draftHintLocales)} to check`] : []),
+    ];
+    return parts.length ? parts.join(" · ") : "none";
+  };
 
   return (
     <div className="flex flex-col gap-6">
@@ -267,11 +367,22 @@ export function WritingBankAdmin({ siteId, initial }: { siteId: string; initial:
 
       <div className="flex flex-col gap-3">
         <div role="group" aria-label="Level" className="flex flex-wrap gap-1.5">
-          <button type="button" aria-pressed={level === null} onClick={() => filter(null, status)} className={pill}>
+          <button
+            type="button"
+            aria-pressed={view.level === null}
+            onClick={() => show({ level: null })}
+            className={pill}
+          >
             All levels
           </button>
           {BANK_LEVELS.map((l) => (
-            <button key={l} type="button" aria-pressed={level === l} onClick={() => filter(l, status)} className={pill}>
+            <button
+              key={l}
+              type="button"
+              aria-pressed={view.level === l}
+              onClick={() => show({ level: l })}
+              className={pill}
+            >
               {l}
             </button>
           ))}
@@ -282,14 +393,42 @@ export function WritingBankAdmin({ siteId, initial }: { siteId: string; initial:
               key={s.status}
               type="button"
               role="tab"
-              aria-selected={status === s.status}
-              onClick={() => filter(level, s.status)}
+              aria-selected={view.status === s.status}
+              onClick={() => show({ status: s.status })}
               className={pill}
             >
               {s.label} · {countOf(s.status)}
             </button>
           ))}
         </div>
+        {view.status === "APPROVED" ? (
+          <div role="group" aria-label="Still needs" className="flex flex-wrap items-center gap-3 text-sm">
+            <label className="flex items-center gap-2 font-medium">
+              Needs hints in
+              <select
+                value={view.needsHints ?? ""}
+                onChange={(e) => show({ needsHints: e.target.value || null })}
+                className="rounded-xl border border-line bg-paper px-3 py-1.5"
+              >
+                <option value="">(any or none: show all)</option>
+                <option value="any">any language</option>
+                {Object.entries(LANGUAGE_NAMES).map(([locale, name]) => (
+                  <option key={locale} value={locale}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex items-center gap-2 font-medium">
+              <input
+                type="checkbox"
+                checked={view.needsSamples}
+                onChange={(e) => show({ needsSamples: e.target.checked })}
+              />
+              Needs sample answers
+            </label>
+          </div>
+        ) : null}
       </div>
 
       {message ? (
@@ -298,21 +437,79 @@ export function WritingBankAdmin({ siteId, initial }: { siteId: string; initial:
         </p>
       ) : null}
 
-      {data.questions.length === 0 ? (
+      {shown.length ? (
+        <div
+          role="toolbar"
+          aria-label="Batch actions"
+          className="sticky top-2 z-10 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface/95 p-3 shadow-soft backdrop-blur"
+        >
+          <label className="flex items-center gap-2 text-sm font-semibold">
+            <input
+              type="checkbox"
+              checked={allTicked}
+              onChange={() => setSelected(allTicked ? new Set() : new Set(shown.map((q) => q.id)))}
+            />
+            Select all shown
+          </label>
+          <span className="text-sm text-muted">{selected.size} chosen</span>
+          {view.status === "APPROVED" ? (
+            <span role="group" aria-label="Hint languages for the batch" className="flex items-center gap-2 text-sm">
+              <span className="text-muted">· Hints in</span>
+              {Object.entries(LANGUAGE_NAMES).map(([locale, name]) => (
+                <label key={locale} className="flex items-center gap-1">
+                  <input
+                    type="checkbox"
+                    checked={batchLocales.includes(locale)}
+                    onChange={() =>
+                      setBatchLocales((old) =>
+                        old.includes(locale) ? old.filter((l) => l !== locale) : [...old, locale]
+                      )
+                    }
+                  />
+                  {name}
+                </label>
+              ))}
+            </span>
+          ) : null}
+          <span className="flex basis-full flex-wrap gap-1.5 lg:ml-auto lg:basis-auto">
+            {BATCH[view.status].map((b) => (
+              <button
+                key={b.action}
+                type="button"
+                disabled={pending || !selected.size || (b.action === "MAKE_HINTS" && !batchLocales.length)}
+                onClick={() => runBatch(b)}
+                className={`${small} ${b.danger ? "hover:border-bad hover:text-bad" : ""}`}
+              >
+                {b.label}
+              </button>
+            ))}
+          </span>
+        </div>
+      ) : null}
+
+      {shown.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-line p-10 text-center text-muted">
-          {status === "DRAFT"
+          {view.status === "DRAFT"
             ? "Nothing to check. Make some questions above."
-            : status === "APPROVED"
-              ? "No approved questions yet."
+            : view.status === "APPROVED"
+              ? view.needsHints || view.needsSamples
+                ? "Nothing left to do here: every approved question shown has them."
+                : "No approved questions yet."
               : "Nothing archived."}
         </p>
       ) : (
         <ul aria-label="Questions" className="flex flex-col gap-2">
-          {data.questions.map((q) => (
+          {shown.map((q) => (
             <li
               key={q.id}
-              className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-surface p-4 shadow-soft"
+              className={`flex flex-wrap items-center gap-3 rounded-2xl border bg-surface p-4 shadow-soft ${selected.has(q.id) ? "border-accent" : "border-line"}`}
             >
+              <input
+                type="checkbox"
+                aria-label={`Choose “${q.text}”`}
+                checked={selected.has(q.id)}
+                onChange={() => tick(q.id)}
+              />
               <span className="rounded-full bg-sky px-2.5 py-0.5 text-xs font-bold text-on-pastel">{q.level}</span>
               {editing?.id === q.id ? (
                 <input
@@ -340,8 +537,12 @@ export function WritingBankAdmin({ siteId, initial }: { siteId: string; initial:
               )}
               {q.status === "APPROVED" ? (
                 <span className="text-xs text-muted">
-                  Hints: {q.hintLocales.length ? q.hintLocales.map((l) => LANGUAGE_NAMES[l] ?? l).join(", ") : "none"} ·
-                  Samples:{" "}
+                  {q.working ? (
+                    <span data-testid="row-working" className="mr-1 font-semibold text-accent">
+                      ⏳ Being made…
+                    </span>
+                  ) : null}
+                  Hints: {hintSummary(q)} · Samples:{" "}
                   {q.samplesStatus === "APPROVED" ? "approved" : q.samplesStatus === "DRAFT" ? "to check" : "none"}
                 </span>
               ) : null}
