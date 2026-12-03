@@ -1,6 +1,7 @@
 import { testDatabaseUrl } from "@english/database/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { normalize } from "../src/modules/writing/bank";
+import { similarity } from "../src/modules/writing/similar";
 import { codeOf, createHarness, type Harness } from "./helpers";
 
 // The writing bank (ADR 0027): an admin asks for questions, the worker (this test) sends them back, the admin
@@ -12,8 +13,10 @@ const BANK = `query($siteId: ID!, $level: CefrLevel, $status: WritingQuestionSta
 const ONE = `query($siteId: ID!, $id: ID!) { writingBankQuestion(siteId: $siteId, id: $id) {
   id text status hints { locale state status hints { ideas starter { text } } } samplesState samplesStatus
   samples { natural { text } academic { text } } } }`;
-const GENERATE = `mutation($siteId: ID!, $level: CefrLevel!, $count: Int!, $topic: String) {
-  generateWritingQuestions(siteId: $siteId, level: $level, count: $count, topic: $topic) }`;
+const GENERATE = `mutation($siteId: ID!, $level: CefrLevel!, $count: Int!, $topic: String, $auto: WritingBankAutoInput) {
+  generateWritingQuestions(siteId: $siteId, level: $level, count: $count, topic: $topic, auto: $auto) }`;
+const FLAGS = `query($siteId: ID!, $level: CefrLevel) { writingBank(siteId: $siteId, level: $level) {
+  questions { id text auto { hintLocales samples approve } similarTo { id text status similarity } } } }`;
 const EDIT = `mutation($siteId: ID!, $id: ID!, $text: String!, $topic: String) {
   updateWritingQuestion(siteId: $siteId, id: $id, text: $text, topic: $topic) { id text } }`;
 const STATUS = `mutation($siteId: ID!, $id: ID!, $status: WritingQuestionStatus!) {
@@ -31,6 +34,8 @@ const RANDOM = `query($level: CefrLevel!, $language: String, $exclude: [ID!]) {
   randomWritingQuestion(level: $level, language: $language, exclude: $exclude) {
     id text hints { ideas starter { text translation } } samples { natural { text note } academic { text } } } }`;
 const BY_ID = `query($id: ID!, $language: String) { writingQuestion(id: $id, language: $language) { id text } }`;
+const BY_ID_FULL = `query($id: ID!, $language: String) { writingQuestion(id: $id, language: $language) {
+  hints { ideas } samples { natural { text } } } }`;
 const LIST = `query($level: CefrLevel!) { writingQuestions(level: $level) { id text topic } }`;
 
 type Item = { id: string; level: string; text: string; topic: string | null; status: string; hintLocales: string[] };
@@ -46,6 +51,31 @@ const HINTS_RESULT = {
 describe("normalize", () => {
   it("treats case, spaces and end punctuation as the same question", () => {
     expect(normalize("  What's   YOUR favourite food? ")).toBe(normalize("what's your favourite food"));
+  });
+});
+
+describe("similar questions", () => {
+  // Reviewed pairs (ADR 0027): rewordings are flagged, different questions with the same frame aren't.
+  it.each([
+    ["Why do people like travelling?", "Why do people enjoy travelling?"],
+    ["What do you usually eat for breakfast?", "What do you normally eat for breakfast?"],
+    ["Should governments tax sugary drinks? Discuss.", "Should the government put a tax on sugary drinks?"],
+    [
+      "Is it better to live in a city or in the country? Why?",
+      "Is it better to live in the city or the countryside? Why?",
+    ],
+    ["How has technology changed how we study?", "How has technology changed the way people study?"],
+  ])("flags %j and %j", (a, b) => {
+    expect(similarity(a, b)).toBeGreaterThanOrEqual(0.6);
+  });
+  it.each([
+    ["What do you usually eat for breakfast?", "What do you usually do at the weekend?"],
+    ["Why do people like travelling?", "Why do people like living in big cities?"],
+    ["What is your favourite season, and why?", "What is your favourite film, and why?"],
+    ["What did you do last weekend?", "What will you do next weekend?"],
+    ["Why?", "Why?!"],
+  ])("keeps %j and %j apart", (a, b) => {
+    expect(similarity(a, b)).toBeNull();
   });
 });
 
@@ -100,7 +130,7 @@ describe.skipIf(!testDatabaseUrl)("the writing bank", () => {
     expect(codeOf(await h.gql(GENERATE, { siteId: site(), level: "B2", count: 1 }, owner()))).toBe("CONFLICT");
 
     const job = (await claim("writing.questions"))!;
-    expect(job.payload).toEqual({ level: "B1", count: 3, topic: "travel", avoid: [] });
+    expect(job.payload).toEqual({ level: "B1", count: 3, topic: "travel", avoid: [], auto: null });
     const done = await complete(job, {
       ai: true,
       questions: [
@@ -180,7 +210,7 @@ describe.skipIf(!testDatabaseUrl)("the writing bank", () => {
     ]);
     expect(codeOf(await h.gql(HINTS, { siteId: site(), id: q.id, locale: "fr" }, owner()))).toBe("CONFLICT");
     const hintJob = (await claim("writing.hints"))!;
-    expect(hintJob.payload).toEqual({ questionId: q.id, question: q.text, level: "A2", locale: "fr" });
+    expect(hintJob.payload).toEqual({ questionId: q.id, question: q.text, level: "A2", locale: "fr", approve: false });
     expect((await complete(hintJob, { odd: true })).errors?.[0]?.extensions?.code).toBe("VALIDATION_ERROR");
     expect((await complete(hintJob, HINTS_RESULT)).errors).toBeUndefined();
     const fr = (await one(q.id)).hints[1]!;
@@ -212,7 +242,7 @@ describe.skipIf(!testDatabaseUrl)("the writing bank", () => {
     // Sample answers.
     await h.gql(SAMPLES, { siteId: site(), id: q.id }, owner());
     const sampleJob = (await claim("writing.samples"))!;
-    expect(sampleJob.payload).toEqual({ questionId: q.id, question: q.text, level: "A2" });
+    expect(sampleJob.payload).toEqual({ questionId: q.id, question: q.text, level: "A2", approve: false });
     const made = {
       natural: { text: "I eat toast.", note: "Simple." },
       academic: { text: "I consume toast.", note: "Formal." },
@@ -262,6 +292,127 @@ describe.skipIf(!testDatabaseUrl)("the writing bank", () => {
     const others = Array.from({ length: 12 }, (_, i) => `other.type${i}`);
     await h.gql(GENERATE, { siteId: site(), level: "B2", count: 1 }, owner());
     const claimed = await h.gql(CLAIM, { types: [...others, "writing.questions"] }, { worker: true });
-    expect((claimed.data?.claimJob as Job | null)?.payload).toMatchObject({ level: "B2" });
+    const job = claimed.data?.claimJob as Job;
+    expect(job.payload).toMatchObject({ level: "B2" });
+    await complete(job, { ai: true, questions: [] });
+  });
+
+  it("flags a new question that rewords one the level has, and works it out again after an edit", async () => {
+    await h.gql(GENERATE, { siteId: site(), level: "B2", count: 1 }, owner());
+    await complete((await claim("writing.questions"))!, { ai: true, questions: ["Why do people like travelling?"] });
+    await h.gql(GENERATE, { siteId: site(), level: "B2", count: 3 }, owner());
+    const job = (await claim("writing.questions"))!;
+    // The worker is told every question in the level, oldest first.
+    expect(job.payload.avoid).toContain("Why do people like travelling?");
+    await complete(job, {
+      ai: true,
+      questions: [
+        "Why do people enjoy travelling?",
+        "What makes a good neighbour?",
+        "What makes a good neighbour, in your view?",
+      ],
+    });
+    type Flagged = { id: string; text: string; similarTo: { text: string; status: string; similarity: number } | null };
+    const all = async () =>
+      ((await h.gql(FLAGS, { siteId: site(), level: "B2" }, owner())).data?.writingBank as { questions: Flagged[] })
+        .questions;
+    const byText = async (text: string) => (await all()).find((q) => q.text === text)!;
+    const reworded = await byText("Why do people enjoy travelling?");
+    expect(reworded.similarTo).toMatchObject({ text: "Why do people like travelling?", status: "DRAFT" });
+    expect(reworded.similarTo!.similarity).toBeGreaterThanOrEqual(0.6);
+    expect((await byText("What makes a good neighbour?")).similarTo).toBeNull();
+    // Questions in the same batch are checked against each other too.
+    expect((await byText("What makes a good neighbour, in your view?")).similarTo?.text).toBe(
+      "What makes a good neighbour?"
+    );
+    await h.gql(
+      EDIT,
+      { siteId: site(), id: reworded.id, text: "Would you rather travel alone or in a group?" },
+      owner()
+    );
+    expect((await byText("Would you rather travel alone or in a group?")).similarTo).toBeNull();
+  });
+
+  it("makes the hints and samples chosen with the questions once each is approved, approved too if asked", async () => {
+    const auto = { hintLocales: ["de", "fr"], samples: true, approve: true };
+    expect(
+      codeOf(
+        await h.gql(
+          GENERATE,
+          { siteId: site(), level: "A2", count: 1, auto: { ...auto, hintLocales: ["es"] } },
+          owner()
+        )
+      )
+    ).toBe("VALIDATION_ERROR");
+    await h.gql(GENERATE, { siteId: site(), level: "A2", count: 2, auto }, owner());
+    await complete((await claim("writing.questions"))!, {
+      ai: true,
+      questions: ["Where do you go shopping?", "What pets do your friends have?"],
+    });
+    const listed = (await h.gql(FLAGS, { siteId: site(), level: "A2" }, owner())).data?.writingBank as {
+      questions: { id: string; text: string; auto: unknown }[];
+    };
+    const keep = listed.questions.find((q) => q.text === "Where do you go shopping?")!;
+    const reject = listed.questions.find((q) => q.text === "What pets do your friends have?")!;
+    expect(keep.auto).toEqual({ hintLocales: ["fr", "de"], samples: true, approve: true });
+
+    // Nothing is made for a draft, nor for a rejected one: AI time only for approved questions.
+    await h.gql(DELETE, { siteId: site(), id: reject.id }, owner());
+    expect(await claim("writing.hints")).toBeNull();
+    await h.gql(STATUS, { siteId: site(), id: keep.id, status: "APPROVED" }, owner());
+    const detail = await one(keep.id);
+    expect(detail.hints.map((x) => [x.locale, x.state])).toEqual([
+      ["vi", "IDLE"],
+      ["fr", "WORKING"],
+      ["de", "WORKING"],
+    ]);
+    expect(detail.samplesState).toBe("WORKING");
+
+    const fr = (await claim("writing.hints"))!;
+    expect(fr.payload).toMatchObject({ questionId: keep.id, approve: true });
+    await complete(fr, HINTS_RESULT);
+    // Hints that fail an admin's checks stay a draft, even when asked to approve them.
+    const de = (await claim("writing.hints"))!;
+    await complete(de, { ...HINTS_RESULT, starter: { text: "", translation: "" } });
+    const samples = (await claim("writing.samples"))!;
+    await complete(samples, {
+      natural: { text: "I go to the market.", note: "Simple." },
+      academic: { text: "I frequent the market.", note: "Formal." },
+    });
+    const after = await one(keep.id);
+    expect(after.hints.map((x) => [x.locale, x.status])).toEqual([
+      ["vi", null],
+      ["fr", "APPROVED"],
+      ["de", "DRAFT"],
+    ]);
+    expect(after.samplesStatus).toBe("APPROVED");
+    const learner = (await h.gql(BY_ID_FULL, { id: keep.id, language: "fr" })).data?.writingQuestion as {
+      hints: { ideas: string[] } | null;
+      samples: { natural: { text: string } } | null;
+    };
+    expect(learner.hints?.ideas).toEqual(HINTS_RESULT.ideas);
+    expect(learner.samples?.natural.text).toBe("I go to the market.");
+
+    // Approving again later doesn't make them again.
+    await h.gql(STATUS, { siteId: site(), id: keep.id, status: "DRAFT" }, owner());
+    await h.gql(STATUS, { siteId: site(), id: keep.id, status: "APPROVED" }, owner());
+    expect(await claim("writing.hints")).toBeNull();
+    expect(await claim("writing.samples")).toBeNull();
+
+    // Without "approve", they wait for a check.
+    await h.gql(
+      GENERATE,
+      { siteId: site(), level: "A2", count: 1, auto: { ...auto, hintLocales: ["vi"], approve: false } },
+      owner()
+    );
+    await complete((await claim("writing.questions"))!, { ai: true, questions: ["What is your favourite shop?"] });
+    const next = (
+      (await h.gql(FLAGS, { siteId: site(), level: "A2" }, owner())).data?.writingBank as {
+        questions: { id: string; text: string }[];
+      }
+    ).questions.find((q) => q.text === "What is your favourite shop?")!;
+    await h.gql(STATUS, { siteId: site(), id: next.id, status: "APPROVED" }, owner());
+    await complete((await claim("writing.hints"))!, HINTS_RESULT);
+    expect((await one(next.id)).hints[0]!.status).toBe("DRAFT");
   });
 });

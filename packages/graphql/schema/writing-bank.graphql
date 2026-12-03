@@ -28,6 +28,30 @@ type WritingSamples {
   academic: WritingSample!
 }
 
+"What to make automatically once a question is approved, chosen when it was made."
+type WritingBankAuto {
+  "Hints in these languages (vi, fr, de)."
+  hintLocales: [String!]!
+  samples: Boolean!
+  "True: they go live without an admin's check."
+  approve: Boolean!
+}
+
+"The question already in the level that a new one looks like (a rewording), for the admin to judge."
+type WritingSimilarQuestion {
+  id: ID!
+  text: String!
+  status: WritingQuestionStatus!
+  "How close, from 0 to 1."
+  similarity: Float!
+}
+
+input WritingBankAutoInput {
+  hintLocales: [String!]!
+  samples: Boolean!
+  approve: Boolean!
+}
+
 "A bank question in a list: just enough to choose and to see what it still needs."
 type WritingBankItem {
   id: ID!
@@ -38,6 +62,8 @@ type WritingBankItem {
   "The languages with approved hints."
   hintLocales: [String!]!
   samplesStatus: WritingBankStatus
+  auto: WritingBankAuto
+  similarTo: WritingSimilarQuestion
   createdAt: DateTime!
 }
 
@@ -75,6 +101,8 @@ type WritingBankQuestion {
   samplesState: VocabularySuggestionsState!
   samplesStatus: WritingBankStatus
   samples: WritingSamples
+  auto: WritingBankAuto
+  similarTo: WritingSimilarQuestion
   createdAt: DateTime!
 }
 
@@ -141,11 +169,20 @@ extend type Query {
 }
 
 extend type Mutation {
-  "Admins: the local language model drafts up to 10 new questions for the level (in the background)."
-  generateWritingQuestions(siteId: ID!, level: CefrLevel!, count: Int!, topic: String): Boolean!
+  """
+  Admins: the local language model drafts up to 10 new questions for the level (in the background). `auto`: hints
+  and sample answers to make for each one when it's approved, and whether they go live without a check.
+  """
+  generateWritingQuestions(
+    siteId: ID!
+    level: CefrLevel!
+    count: Int!
+    topic: String
+    auto: WritingBankAutoInput
+  ): Boolean!
   "Admins: edit a question's text or topic."
   updateWritingQuestion(siteId: ID!, id: ID!, text: String!, topic: String): WritingBankQuestion!
-  "Admins: approve, archive or return a question to drafts."
+  "Admins: approve, archive or return a question to drafts. Approving starts the hints and samples it was made with."
   setWritingQuestionStatus(siteId: ID!, id: ID!, status: WritingQuestionStatus!): WritingBankQuestion!
   "Admins: reject (delete) a question, with its hints and sample answers."
   deleteWritingQuestion(siteId: ID!, id: ID!): Boolean!

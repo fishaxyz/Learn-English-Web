@@ -858,7 +858,10 @@ export type Mutation = {
   failJob: Scalars['Boolean']['output'];
   /** Admins: draft hints for an approved question in vi, fr or de (in the background). */
   generateWritingHints: Scalars['Boolean']['output'];
-  /** Admins: the local language model drafts up to 10 new questions for the level (in the background). */
+  /**
+   * Admins: the local language model drafts up to 10 new questions for the level (in the background). `auto`: hints
+   * and sample answers to make for each one when it's approved, and whether they go live without a check.
+   */
   generateWritingQuestions: Scalars['Boolean']['output'];
   /** Admins: draft natural and academic sample answers for an approved question (in the background). */
   generateWritingSamples: Scalars['Boolean']['output'];
@@ -898,7 +901,7 @@ export type Mutation = {
   saveExerciseSets: EditorialResource;
   /** Editors: the UK and US voices words are said in. */
   setDictionaryVoices: Scalars['Boolean']['output'];
-  /** Admins: approve, archive or return a question to drafts. */
+  /** Admins: approve, archive or return a question to drafts. Approving starts the hints and samples it was made with. */
   setWritingQuestionStatus: WritingBankQuestion;
   /** Editors: a new draft copied from the published revision (exercises included). */
   startDraft: EditorialResource;
@@ -1071,6 +1074,7 @@ export type MutationGenerateWritingHintsArgs = {
 
 
 export type MutationGenerateWritingQuestionsArgs = {
+  auto?: InputMaybe<WritingBankAutoInput>;
   count: Scalars['Int']['input'];
   level: CefrLevel;
   siteId: Scalars['ID']['input'];
@@ -2095,6 +2099,22 @@ export type WordTiming = {
   startMs: Scalars['Int']['output'];
 };
 
+/** What to make automatically once a question is approved, chosen when it was made. */
+export type WritingBankAuto = {
+  __typename?: 'WritingBankAuto';
+  /** True: they go live without an admin's check. */
+  approve: Scalars['Boolean']['output'];
+  /** Hints in these languages (vi, fr, de). */
+  hintLocales: Array<Scalars['String']['output']>;
+  samples: Scalars['Boolean']['output'];
+};
+
+export type WritingBankAutoInput = {
+  approve: Scalars['Boolean']['input'];
+  hintLocales: Array<Scalars['String']['input']>;
+  samples: Scalars['Boolean']['input'];
+};
+
 export type WritingBankCount = {
   __typename?: 'WritingBankCount';
   count: Scalars['Int']['output'];
@@ -2114,12 +2134,14 @@ export type WritingBankHints = {
 /** A bank question in a list: just enough to choose and to see what it still needs. */
 export type WritingBankItem = {
   __typename?: 'WritingBankItem';
+  auto?: Maybe<WritingBankAuto>;
   createdAt: Scalars['DateTime']['output'];
   /** The languages with approved hints. */
   hintLocales: Array<Scalars['String']['output']>;
   id: Scalars['ID']['output'];
   level: CefrLevel;
   samplesStatus?: Maybe<WritingBankStatus>;
+  similarTo?: Maybe<WritingSimilarQuestion>;
   status: WritingQuestionStatus;
   text: Scalars['String']['output'];
   topic?: Maybe<Scalars['String']['output']>;
@@ -2137,6 +2159,7 @@ export type WritingBankOverview = {
 
 export type WritingBankQuestion = {
   __typename?: 'WritingBankQuestion';
+  auto?: Maybe<WritingBankAuto>;
   createdAt: Scalars['DateTime']['output'];
   /** vi, fr and de, always in that order. */
   hints: Array<WritingBankHints>;
@@ -2145,6 +2168,7 @@ export type WritingBankQuestion = {
   samples?: Maybe<WritingSamples>;
   samplesState: VocabularySuggestionsState;
   samplesStatus?: Maybe<WritingBankStatus>;
+  similarTo?: Maybe<WritingSimilarQuestion>;
   status: WritingQuestionStatus;
   text: Scalars['String']['output'];
   topic?: Maybe<Scalars['String']['output']>;
@@ -2273,6 +2297,16 @@ export type WritingSamples = {
 export type WritingSamplesInput = {
   academic: WritingSampleInput;
   natural: WritingSampleInput;
+};
+
+/** The question already in the level that a new one looks like (a rewording), for the admin to judge. */
+export type WritingSimilarQuestion = {
+  __typename?: 'WritingSimilarQuestion';
+  id: Scalars['ID']['output'];
+  /** How close, from 0 to 1. */
+  similarity: Scalars['Float']['output'];
+  status: WritingQuestionStatus;
+  text: Scalars['String']['output'];
 };
 
 /** An impressive sentence structure, with an example for the question and the example's translation. */
@@ -2451,6 +2485,7 @@ export type ResolversTypes = {
   ExamLabel: ResolverTypeWrapper<ExamLabelModel>;
   ExercisePayload: ResolverTypeWrapper<Scalars['ExercisePayload']['output']>;
   ExerciseSet: ResolverTypeWrapper<ExerciseSetModel>;
+  Float: ResolverTypeWrapper<Scalars['Float']['output']>;
   GapAnswer: ResolverTypeWrapper<GapAnswer>;
   GapAnswerInput: GapAnswerInput;
   GapFillQuestion: ResolverTypeWrapper<QuestionModel>;
@@ -2570,6 +2605,8 @@ export type ResolversTypes = {
   VoiceGender: VoiceGender;
   VoiceoverMode: VoiceoverMode;
   WordTiming: ResolverTypeWrapper<WordTiming>;
+  WritingBankAuto: ResolverTypeWrapper<WritingBankAuto>;
+  WritingBankAutoInput: WritingBankAutoInput;
   WritingBankCount: ResolverTypeWrapper<WritingBankCount>;
   WritingBankHints: ResolverTypeWrapper<WritingBankHints>;
   WritingBankItem: ResolverTypeWrapper<WritingBankItem>;
@@ -2590,6 +2627,7 @@ export type ResolversTypes = {
   WritingSampleInput: WritingSampleInput;
   WritingSamples: ResolverTypeWrapper<WritingSamples>;
   WritingSamplesInput: WritingSamplesInput;
+  WritingSimilarQuestion: ResolverTypeWrapper<WritingSimilarQuestion>;
   WritingStructure: ResolverTypeWrapper<WritingStructure>;
   WritingStructureInput: WritingStructureInput;
   YesNoNotGivenQuestion: ResolverTypeWrapper<QuestionModel>;
@@ -2631,6 +2669,7 @@ export type ResolversParentTypes = {
   ExamLabel: ExamLabelModel;
   ExercisePayload: Scalars['ExercisePayload']['output'];
   ExerciseSet: ExerciseSetModel;
+  Float: Scalars['Float']['output'];
   GapAnswer: GapAnswer;
   GapAnswerInput: GapAnswerInput;
   GapFillQuestion: QuestionModel;
@@ -2729,6 +2768,8 @@ export type ResolversParentTypes = {
   Voice: Voice;
   VoiceCatalog: VoiceCatalog;
   WordTiming: WordTiming;
+  WritingBankAuto: WritingBankAuto;
+  WritingBankAutoInput: WritingBankAutoInput;
   WritingBankCount: WritingBankCount;
   WritingBankHints: WritingBankHints;
   WritingBankItem: WritingBankItem;
@@ -2746,6 +2787,7 @@ export type ResolversParentTypes = {
   WritingSampleInput: WritingSampleInput;
   WritingSamples: WritingSamples;
   WritingSamplesInput: WritingSamplesInput;
+  WritingSimilarQuestion: WritingSimilarQuestion;
   WritingStructure: WritingStructure;
   WritingStructureInput: WritingStructureInput;
   YesNoNotGivenQuestion: QuestionModel;
@@ -3682,6 +3724,12 @@ export type WordTimingResolvers<ContextType = GraphQLContext, ParentType extends
   startMs?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 };
 
+export type WritingBankAutoResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['WritingBankAuto'] = ResolversParentTypes['WritingBankAuto']> = {
+  approve?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  hintLocales?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
+  samples?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+};
+
 export type WritingBankCountResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['WritingBankCount'] = ResolversParentTypes['WritingBankCount']> = {
   count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   level?: Resolver<ResolversTypes['CefrLevel'], ParentType, ContextType>;
@@ -3696,11 +3744,13 @@ export type WritingBankHintsResolvers<ContextType = GraphQLContext, ParentType e
 };
 
 export type WritingBankItemResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['WritingBankItem'] = ResolversParentTypes['WritingBankItem']> = {
+  auto?: Resolver<Maybe<ResolversTypes['WritingBankAuto']>, ParentType, ContextType>;
   createdAt?: Resolver<ResolversTypes['DateTime'], ParentType, ContextType>;
   hintLocales?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
   level?: Resolver<ResolversTypes['CefrLevel'], ParentType, ContextType>;
   samplesStatus?: Resolver<Maybe<ResolversTypes['WritingBankStatus']>, ParentType, ContextType>;
+  similarTo?: Resolver<Maybe<ResolversTypes['WritingSimilarQuestion']>, ParentType, ContextType>;
   status?: Resolver<ResolversTypes['WritingQuestionStatus'], ParentType, ContextType>;
   text?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   topic?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
@@ -3714,6 +3764,7 @@ export type WritingBankOverviewResolvers<ContextType = GraphQLContext, ParentTyp
 };
 
 export type WritingBankQuestionResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['WritingBankQuestion'] = ResolversParentTypes['WritingBankQuestion']> = {
+  auto?: Resolver<Maybe<ResolversTypes['WritingBankAuto']>, ParentType, ContextType>;
   createdAt?: Resolver<ResolversTypes['DateTime'], ParentType, ContextType>;
   hints?: Resolver<Array<ResolversTypes['WritingBankHints']>, ParentType, ContextType>;
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
@@ -3721,6 +3772,7 @@ export type WritingBankQuestionResolvers<ContextType = GraphQLContext, ParentTyp
   samples?: Resolver<Maybe<ResolversTypes['WritingSamples']>, ParentType, ContextType>;
   samplesState?: Resolver<ResolversTypes['VocabularySuggestionsState'], ParentType, ContextType>;
   samplesStatus?: Resolver<Maybe<ResolversTypes['WritingBankStatus']>, ParentType, ContextType>;
+  similarTo?: Resolver<Maybe<ResolversTypes['WritingSimilarQuestion']>, ParentType, ContextType>;
   status?: Resolver<ResolversTypes['WritingQuestionStatus'], ParentType, ContextType>;
   text?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   topic?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
@@ -3780,6 +3832,13 @@ export type WritingSampleResolvers<ContextType = GraphQLContext, ParentType exte
 export type WritingSamplesResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['WritingSamples'] = ResolversParentTypes['WritingSamples']> = {
   academic?: Resolver<ResolversTypes['WritingSample'], ParentType, ContextType>;
   natural?: Resolver<ResolversTypes['WritingSample'], ParentType, ContextType>;
+};
+
+export type WritingSimilarQuestionResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['WritingSimilarQuestion'] = ResolversParentTypes['WritingSimilarQuestion']> = {
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  similarity?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  status?: Resolver<ResolversTypes['WritingQuestionStatus'], ParentType, ContextType>;
+  text?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 };
 
 export type WritingStructureResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['WritingStructure'] = ResolversParentTypes['WritingStructure']> = {
@@ -3904,6 +3963,7 @@ export type Resolvers<ContextType = GraphQLContext> = {
   Voice?: VoiceResolvers<ContextType>;
   VoiceCatalog?: VoiceCatalogResolvers<ContextType>;
   WordTiming?: WordTimingResolvers<ContextType>;
+  WritingBankAuto?: WritingBankAutoResolvers<ContextType>;
   WritingBankCount?: WritingBankCountResolvers<ContextType>;
   WritingBankHints?: WritingBankHintsResolvers<ContextType>;
   WritingBankItem?: WritingBankItemResolvers<ContextType>;
@@ -3918,6 +3978,7 @@ export type Resolvers<ContextType = GraphQLContext> = {
   WritingRewrites?: WritingRewritesResolvers<ContextType>;
   WritingSample?: WritingSampleResolvers<ContextType>;
   WritingSamples?: WritingSamplesResolvers<ContextType>;
+  WritingSimilarQuestion?: WritingSimilarQuestionResolvers<ContextType>;
   WritingStructure?: WritingStructureResolvers<ContextType>;
   YesNoNotGivenQuestion?: YesNoNotGivenQuestionResolvers<ContextType>;
 };

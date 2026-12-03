@@ -6,8 +6,11 @@ import { audit } from "../audit";
 import { enqueue, markSucceeded, type JobRow } from "../jobs/service";
 import { isLooking } from "../lexicon/suggestions";
 import { hinted, hintLanguage, HINT_LANGUAGES, MAX_QUESTION_CHARS, questionLevel, type HintLanguage } from "./service";
+import { mostSimilar } from "./similar";
+
 type WritingHintsJson = schema.WritingHintsJson;
 type WritingSamples = schema.WritingSamples;
+export type WritingAuto = schema.WritingAuto;
 
 /**
  * The writing bank (ADR 0027). An admin asks the local language model for questions at a level; they arrive as
@@ -15,6 +18,10 @@ type WritingSamples = schema.WritingSamples;
  * (one language at a time) and for natural and academic sample answers, and approves those too. Learners get a
  * random approved question with its approved hints and samples at once; when a level has none, the website makes
  * one live as before. Only owners and admins can see or change the bank.
+ *
+ * Questions can be made with "auto" options: hints in some languages and sample answers, made when the question is
+ * approved (no AI time on rejected ones), and optionally approved without a check. A new question that rewords one
+ * the level already has is kept but flagged (`similarTo`) for the admin to judge; exact repeats are refused.
  */
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 const { writingQuestions: questions, writingQuestionHints: hintRows } = schema;
@@ -28,7 +35,8 @@ export type QuestionStatus = "DRAFT" | "APPROVED" | "ARCHIVED";
 export const MAX_BATCH = 10;
 const MAX_TOPIC = 60;
 const MAX_SAMPLE = 3000;
-const AVOID = 30;
+/** Every question in the level is checked for repeats; a bound, far above any bank this site will have. */
+const LEVEL_POOL = 2000;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const tidy = (s: string) => s.replace(/\s+/g, " ").trim();
@@ -97,6 +105,34 @@ async function questionRow(db: Database | Tx, siteId: string, id: string) {
   return row;
 }
 
+type Row = typeof questions.$inferSelect;
+
+/** The questions each row looks like, as admins see them. */
+async function similarOf(db: Database | Tx, rows: readonly Row[]) {
+  const ids = [...new Set(rows.flatMap((r) => (r.similarToId ? [r.similarToId] : [])))];
+  const found = ids.length
+    ? await db
+        .select({ id: questions.id, text: questions.text, status: questions.status })
+        .from(questions)
+        .where(inArray(questions.id, ids))
+    : [];
+  return (r: Row) => {
+    const match = found.find((f) => f.id === r.similarToId);
+    return match ? { ...match, status: match.status as QuestionStatus, similarity: r.similarity ?? 0 } : null;
+  };
+}
+
+/** The level's other questions (every status), oldest first, for repeats. */
+async function levelPool(db: Database | Tx, siteId: string, level: BankLevel, except?: string) {
+  const rows = await db
+    .select({ id: questions.id, text: questions.text, normalized: questions.normalized })
+    .from(questions)
+    .where(and(eq(questions.siteId, siteId), eq(questions.level, level)))
+    .orderBy(desc(questions.createdAt))
+    .limit(LEVEL_POOL);
+  return rows.filter((r) => r.id !== except).reverse();
+}
+
 // --- What admins see
 
 export async function overview(db: Database, siteId: string, level?: string | null, status?: QuestionStatus | null) {
@@ -133,12 +169,14 @@ export async function overview(db: Database, siteId: string, level?: string | nu
           )
         )
     : [];
+  const similarTo = await similarOf(db, rows);
   return {
     state,
     error: state === "FAILED" ? "The local AI couldn't make the questions. Check it's running, then try again." : null,
     counts: counts.map((c) => ({ ...c, status: c.status as QuestionStatus })),
     questions: rows.map((r) => ({
       ...r,
+      similarTo: similarTo(r),
       status: r.status as QuestionStatus,
       samplesStatus: r.samplesStatus as "DRAFT" | "APPROVED" | null,
       hintLocales: HINT_LANGUAGES.filter((l) => approved.some((a) => a.questionId === r.id && a.locale === l)),
@@ -163,6 +201,7 @@ export async function question(db: Database | Tx, siteId: string, id: string) {
   );
   return {
     ...row,
+    similarTo: (await similarOf(db, [row]))(row),
     status: row.status as QuestionStatus,
     hints,
     samplesState: stateOf(await latestJob(db, siteId, samplesPrefix(row.id))),
@@ -172,35 +211,46 @@ export async function question(db: Database | Tx, siteId: string, id: string) {
 
 // --- Asking the model (the worker does the work, ADR 0007)
 
-/** Up to MAX_BATCH new draft questions for a level; the model is told the latest ones so it doesn't repeat them. */
+/** The auto options, checked: null when nothing is to be made. */
+export function cleanAuto(auto: WritingAuto | null | undefined): WritingAuto | null {
+  if (!auto) return null;
+  const hintLocales = HINT_LANGUAGES.filter((l) => auto.hintLocales.includes(l));
+  if (auto.hintLocales.some((l) => !(HINT_LANGUAGES as readonly string[]).includes(l))) {
+    throw invalid("Hints are in vi, fr or de");
+  }
+  if (!hintLocales.length && !auto.samples) return null;
+  return { hintLocales, samples: auto.samples, approve: auto.approve };
+}
+
+/**
+ * Up to MAX_BATCH new draft questions for a level. The worker gets every question the level has, so it can avoid
+ * repeating them (the model itself is shown the latest). `auto`: what to make for each when it's approved.
+ */
 export async function generateQuestions(
   db: Database,
   actorUserId: string,
   siteId: string,
   level: string,
   howMany: number,
-  topic?: string | null
+  topic?: string | null,
+  auto?: WritingAuto | null
 ) {
   const lvl = checkLevel(level);
   if (!Number.isInteger(howMany) || howMany < 1 || howMany > MAX_BATCH) {
     throw invalid(`Ask for 1 to ${MAX_BATCH} questions at a time`);
   }
   const subject = cleanTopic(topic);
+  const options = cleanAuto(auto);
   return db.transaction(async (tx) => {
     if (await isLooking(tx, siteId, "writing-questions:")) throw conflict("Questions are already being made");
-    const recent = await tx
-      .select({ text: questions.text })
-      .from(questions)
-      .where(and(eq(questions.siteId, siteId), eq(questions.level, lvl)))
-      .orderBy(desc(questions.createdAt))
-      .limit(AVOID);
+    const pool = await levelPool(tx, siteId, lvl);
     await enqueue(tx, {
       siteId,
       type: QUESTIONS_JOB,
       idempotencyKey: questionsKey(),
       createdBy: actorUserId,
       maxAttempts: 2,
-      payload: { level: lvl, count: howMany, topic: subject, avoid: recent.map((r) => r.text) },
+      payload: { level: lvl, count: howMany, topic: subject, avoid: pool.map((r) => r.text), auto: options },
     });
     return true;
   });
@@ -212,19 +262,33 @@ async function approvedQuestion(tx: Tx, siteId: string, id: string) {
   return row;
 }
 
+/** `approve`: the hints go live as soon as they're made (an auto option), instead of waiting for a check. */
+const queueHints = (tx: Tx, row: Row, lang: HintLanguage, actorUserId: string, approve = false) =>
+  enqueue(tx, {
+    siteId: row.siteId,
+    type: HINTS_JOB,
+    idempotencyKey: `${hintsPrefix(row.id, lang)}${Date.now()}`,
+    createdBy: actorUserId,
+    maxAttempts: 2,
+    payload: { questionId: row.id, question: row.text, level: row.level, locale: lang, approve },
+  });
+
+const queueSamples = (tx: Tx, row: Row, actorUserId: string, approve = false) =>
+  enqueue(tx, {
+    siteId: row.siteId,
+    type: SAMPLES_JOB,
+    idempotencyKey: `${samplesPrefix(row.id)}${Date.now()}`,
+    createdBy: actorUserId,
+    maxAttempts: 2,
+    payload: { questionId: row.id, question: row.text, level: row.level, approve },
+  });
+
 export async function generateHints(db: Database, actorUserId: string, siteId: string, id: string, locale: string) {
   const lang = checkLocale(locale);
   return db.transaction(async (tx) => {
     const row = await approvedQuestion(tx, siteId, id);
     if (await isLooking(tx, siteId, hintsPrefix(row.id, lang))) throw conflict("These hints are already being made");
-    await enqueue(tx, {
-      siteId,
-      type: HINTS_JOB,
-      idempotencyKey: `${hintsPrefix(row.id, lang)}${Date.now()}`,
-      createdBy: actorUserId,
-      maxAttempts: 2,
-      payload: { questionId: row.id, question: row.text, level: row.level, locale: lang },
-    });
+    await queueHints(tx, row, lang, actorUserId);
     return true;
   });
 }
@@ -233,16 +297,23 @@ export async function generateSamples(db: Database, actorUserId: string, siteId:
   return db.transaction(async (tx) => {
     const row = await approvedQuestion(tx, siteId, id);
     if (await isLooking(tx, siteId, samplesPrefix(row.id))) throw conflict("Sample answers are already being made");
-    await enqueue(tx, {
-      siteId,
-      type: SAMPLES_JOB,
-      idempotencyKey: `${samplesPrefix(row.id)}${Date.now()}`,
-      createdBy: actorUserId,
-      maxAttempts: 2,
-      payload: { questionId: row.id, question: row.text, level: row.level },
-    });
+    await queueSamples(tx, row, actorUserId);
     return true;
   });
+}
+
+/** On approval: the auto options' hints and samples that the question doesn't have yet (and aren't being made). */
+async function queueAuto(tx: Tx, row: Row, actorUserId: string) {
+  const auto = row.auto;
+  if (!auto) return;
+  const have = await tx.select({ locale: hintRows.locale }).from(hintRows).where(eq(hintRows.questionId, row.id));
+  for (const lang of auto.hintLocales as HintLanguage[]) {
+    if (have.some((h) => h.locale === lang) || (await isLooking(tx, row.siteId, hintsPrefix(row.id, lang)))) continue;
+    await queueHints(tx, row, lang, actorUserId, auto.approve);
+  }
+  if (auto.samples && !row.samples && !(await isLooking(tx, row.siteId, samplesPrefix(row.id)))) {
+    await queueSamples(tx, row, actorUserId, auto.approve);
+  }
 }
 
 // --- The worker's results
@@ -251,25 +322,45 @@ const madeQuestions = z.strictObject({ ai: z.boolean(), questions: z.array(z.str
 const sample = z.object({ text: z.string().max(MAX_SAMPLE), note: z.string().max(500) });
 const madeSamples = z.object({ natural: sample, academic: sample });
 
-/** New questions are saved as drafts; one the bank already has for the level (in any state) is skipped. */
+/**
+ * New questions are saved as drafts, checked against every question the level has now (in any state) and each other:
+ * an exact repeat is skipped, a rewording is kept and flagged with the question it looks like.
+ */
 export async function completeQuestionsJob(tx: Tx, job: JobRow, raw: unknown) {
   const parsed = madeQuestions.safeParse(raw);
   if (!parsed.success) throw invalid("The job's result isn't valid");
-  const payload = job.payloadJson as { level: BankLevel; topic: string | null };
-  const seen = new Set<string>();
-  const values = parsed.data.questions.flatMap((q) => {
+  const payload = job.payloadJson as { level: BankLevel; topic: string | null; auto?: WritingAuto | null };
+  const pool = await levelPool(tx, job.siteId, payload.level);
+  let added = 0;
+  let flagged = 0;
+  for (const q of parsed.data.questions) {
     const text = tidy(q);
     const normalized = normalize(text);
-    if (!text || text.length > MAX_QUESTION_CHARS || !normalized || seen.has(normalized)) return [];
-    seen.add(normalized);
-    return [
-      { siteId: job.siteId, level: payload.level, text, normalized, topic: payload.topic, createdBy: job.createdBy },
-    ];
-  });
-  const added = values.length
-    ? await tx.insert(questions).values(values).onConflictDoNothing().returning({ id: questions.id })
-    : [];
-  await markSucceeded(tx, job, { added: added.length, ai: parsed.data.ai });
+    if (!text || text.length > MAX_QUESTION_CHARS || !normalized || pool.some((p) => p.normalized === normalized)) {
+      continue;
+    }
+    const near = mostSimilar(text, pool);
+    const [row] = await tx
+      .insert(questions)
+      .values({
+        siteId: job.siteId,
+        level: payload.level,
+        text,
+        normalized,
+        topic: payload.topic,
+        auto: payload.auto ?? null,
+        similarToId: near?.match.id ?? null,
+        similarity: near?.similarity ?? null,
+        createdBy: job.createdBy,
+      })
+      .onConflictDoNothing()
+      .returning({ id: questions.id });
+    if (!row) continue;
+    pool.push({ id: row.id, text, normalized });
+    added++;
+    if (near) flagged++;
+  }
+  await markSucceeded(tx, job, { added, similar: flagged, ai: parsed.data.ai });
   return true;
 }
 
@@ -284,15 +375,35 @@ export async function completeHintsJob(tx: Tx, job: JobRow, raw: unknown) {
     await markSucceeded(tx, job, { stale: true });
     return true;
   }
-  const hints: WritingHintsJson = parsed.data;
+  // Auto-approved (an option chosen when the question was made) when they pass the same checks as an admin's edit.
+  let hints: WritingHintsJson = parsed.data;
+  let approved = false;
+  if ((job.payloadJson as { approve?: boolean }).approve) {
+    try {
+      hints = cleanHints(parsed.data);
+      approved = true;
+    } catch {
+      approved = false; // left as a draft for the admin
+    }
+  }
+  const decided = approved
+    ? { status: "APPROVED", decidedBy: job.createdBy, decidedAt: new Date() }
+    : { status: "DRAFT", decidedBy: null, decidedAt: null };
   await tx
     .insert(hintRows)
-    .values({ siteId: row.siteId, questionId: row.id, locale: payload.locale, hints })
-    .onConflictDoUpdate({
-      target: [hintRows.questionId, hintRows.locale],
-      set: { hints, status: "DRAFT", decidedBy: null, decidedAt: null },
+    .values({ siteId: row.siteId, questionId: row.id, locale: payload.locale, hints, ...decided })
+    .onConflictDoUpdate({ target: [hintRows.questionId, hintRows.locale], set: { hints, ...decided } });
+  if (approved) {
+    await audit(tx, {
+      siteId: row.siteId,
+      actorUserId: job.createdBy,
+      action: "writing.hints.auto_approved",
+      entityType: "writing_question",
+      entityId: row.id,
+      data: { locale: payload.locale },
     });
-  await markSucceeded(tx, job, { saved: true });
+  }
+  await markSucceeded(tx, job, { saved: true, approved });
   return true;
 }
 
@@ -307,8 +418,21 @@ export async function completeSamplesJob(tx: Tx, job: JobRow, raw: unknown) {
     await markSucceeded(tx, job, { stale: true });
     return true;
   }
-  await tx.update(questions).set({ samples: parsed.data, samplesStatus: "DRAFT" }).where(eq(questions.id, row.id));
-  await markSucceeded(tx, job, { saved: true });
+  const approved = Boolean((job.payloadJson as { approve?: boolean }).approve);
+  await tx
+    .update(questions)
+    .set({ samples: parsed.data, samplesStatus: approved ? "APPROVED" : "DRAFT" })
+    .where(eq(questions.id, row.id));
+  if (approved) {
+    await audit(tx, {
+      siteId: row.siteId,
+      actorUserId: job.createdBy,
+      action: "writing.samples.auto_approved",
+      entityType: "writing_question",
+      entityId: row.id,
+    });
+  }
+  await markSucceeded(tx, job, { saved: true, approved });
   return true;
 }
 
@@ -328,9 +452,17 @@ export async function updateQuestion(
     () =>
       db.transaction(async (tx) => {
         const row = await questionRow(tx, siteId, id);
+        // The wording changed: what it looks like is worked out again.
+        const near = mostSimilar(q, await levelPool(tx, siteId, row.level as BankLevel, row.id));
         await tx
           .update(questions)
-          .set({ text: q, normalized: normalize(q), topic: subject })
+          .set({
+            text: q,
+            normalized: normalize(q),
+            topic: subject,
+            similarToId: near?.match.id ?? null,
+            similarity: near?.similarity ?? null,
+          })
           .where(eq(questions.id, row.id));
         await audit(tx, {
           siteId,
@@ -359,6 +491,8 @@ export async function setStatus(db: Database, actorUserId: string, siteId: strin
       entityType: "writing_question",
       entityId: row.id,
     });
+    // Approving starts the hints and samples it was made with (made only now, so rejected ones cost no AI time).
+    if (status === "APPROVED" && row.status !== "APPROVED") await queueAuto(tx, row, actorUserId);
     return question(tx, siteId, row.id);
   });
 }

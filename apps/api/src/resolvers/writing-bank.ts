@@ -30,9 +30,9 @@ export const writingBankResolvers: Resolvers = {
     },
   },
   Mutation: {
-    generateWritingQuestions: async (_, { siteId, level, count, topic }, ctx) => {
+    generateWritingQuestions: async (_, { siteId, level, count, topic, auto }, ctx) => {
       const actor = authorize(await ctx.actor(), siteId, "writing.bank");
-      return bank.generateQuestions(ctx.db, actor.user.id, siteId, level, count, topic);
+      return bank.generateQuestions(ctx.db, actor.user.id, siteId, level, count, topic, auto);
     },
     updateWritingQuestion: async (_, { siteId, id, text, topic }, ctx) => {
       const actor = authorize(await ctx.actor(), siteId, "writing.bank");

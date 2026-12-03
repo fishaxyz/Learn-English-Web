@@ -284,8 +284,8 @@ flows:
       - { from: api, to: postgres, label: "queue writing.questions" }
       - { from: worker, to: api, label: "claim the job" }
       - { from: worker, to: llama, label: "write questions, avoiding the bank's latest" }
-      - { from: worker, to: api, label: "drafts (repeats skipped)" }
-      - { from: editor, to: dashboard, label: "approve; then make hints and sample answers" }
+      - { from: worker, to: api, label: "drafts (exact repeats skipped; rewordings flagged)" }
+      - { from: editor, to: dashboard, label: "approve; hints and samples made then (auto options), or on request" }
       - { from: worker, to: llama, label: "hints in one language, two sample answers" }
       - { from: learner, to: website, label: "Get a question, or browse the level" }
       - { from: website, to: api, label: "randomWritingQuestion (not one already seen)" }

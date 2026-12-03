@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, useTransition } from "react";
 import * as actions from "../app/(editor)/writing-bank/actions";
 import type { BankQuestion } from "../app/(editor)/writing-bank/actions";
-import { LANGUAGE_NAMES } from "./writing-bank";
+import { autoSummary, LANGUAGE_NAMES, LooksLike } from "./writing-bank";
 import { Working } from "./working";
 
 const pill =
@@ -102,6 +102,12 @@ export function WritingBankQuestionEditor({ siteId, initial }: { siteId: string;
             {STATUS_LABEL[q.status]}
           </span>
         </div>
+        {q.similarTo ? <LooksLike similar={q.similarTo} /> : null}
+        {q.auto ? (
+          <p className="text-xs text-muted">
+            {q.status === "APPROVED" ? "Made on approval" : "On approval"}: {autoSummary(q.auto)}
+          </p>
+        ) : null}
         <label className="flex flex-col gap-1 text-sm font-medium">
           Question
           <textarea

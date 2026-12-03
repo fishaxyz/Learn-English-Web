@@ -2,7 +2,7 @@
 
 import type { CefrLevel, WritingQuestionStatus } from "@english/graphql";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import * as actions from "../app/(editor)/writing-bank/actions";
 import type { BankOverview } from "../app/(editor)/writing-bank/actions";
 import { Working } from "./working";
@@ -21,6 +21,120 @@ const small = "rounded-full border border-line px-3 py-1 text-xs font-semibold h
 const primary =
   "rounded-full bg-accent px-5 py-2 font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-50";
 
+export type AutoOptionsValue = { hintLocales: string[]; samples: boolean; approve: boolean };
+const NO_AUTO: AutoOptionsValue = { hintLocales: [], samples: false, approve: false };
+const AUTO_KEY = "learn-english-web:writing-bank-auto";
+
+const autoListeners = new Set<() => void>();
+// The options this page has now: kept here too, so they work where the browser keeps nothing.
+let currentAuto = "";
+const readAuto = () => {
+  try {
+    return window.localStorage.getItem(AUTO_KEY) ?? currentAuto;
+  } catch {
+    return currentAuto;
+  }
+};
+const subscribeAuto = (listener: () => void) => {
+  autoListeners.add(listener);
+  return () => autoListeners.delete(listener);
+};
+
+function parseAuto(raw: string): AutoOptionsValue {
+  try {
+    const stored = JSON.parse(raw) as Partial<AutoOptionsValue> | null;
+    if (!stored || !Array.isArray(stored.hintLocales)) return NO_AUTO;
+    return {
+      hintLocales: stored.hintLocales.filter((l) => l in LANGUAGE_NAMES),
+      samples: Boolean(stored.samples),
+      approve: Boolean(stored.approve),
+    };
+  } catch {
+    return NO_AUTO;
+  }
+}
+
+/** The admin's last auto options, remembered in this browser only (a convenience; the API keeps nothing of it). */
+function useAutoOptions(): [AutoOptionsValue, (next: AutoOptionsValue) => void] {
+  const raw = useSyncExternalStore(subscribeAuto, readAuto, () => "");
+  const value = useMemo(() => parseAuto(raw), [raw]);
+  const save = (next: AutoOptionsValue) => {
+    currentAuto = JSON.stringify(next);
+    try {
+      window.localStorage.setItem(AUTO_KEY, currentAuto);
+    } catch {
+      // can't be remembered here
+    }
+    autoListeners.forEach((l) => l());
+  };
+  return [value, save];
+}
+
+export function autoSummary(auto: AutoOptionsValue): string {
+  const parts = [
+    ...(auto.hintLocales.length ? [`hints in ${auto.hintLocales.map((l) => LANGUAGE_NAMES[l] ?? l).join(", ")}`] : []),
+    ...(auto.samples ? ["sample answers"] : []),
+  ];
+  return `${parts.join(" and ")}${auto.approve ? ", approved automatically" : ", for you to check"}`;
+}
+
+/** What to make for each new question once it's approved: hint languages, sample answers, and approve them too. */
+function AutoOptions({ value, onChange }: { value: AutoOptionsValue; onChange: (v: AutoOptionsValue) => void }) {
+  const any = value.hintLocales.length > 0 || value.samples;
+  const toggle = (locale: string) =>
+    onChange({
+      ...value,
+      hintLocales: value.hintLocales.includes(locale)
+        ? value.hintLocales.filter((l) => l !== locale)
+        : [...value.hintLocales, locale],
+    });
+  return (
+    <fieldset className="flex basis-full flex-col gap-2 rounded-2xl border border-line p-3 text-sm">
+      <legend className="px-1 font-semibold">When I approve a question, also make</legend>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <span className="text-muted">Hints in</span>
+        {Object.entries(LANGUAGE_NAMES).map(([locale, name]) => (
+          <label key={locale} className="flex items-center gap-1.5">
+            <input type="checkbox" checked={value.hintLocales.includes(locale)} onChange={() => toggle(locale)} />
+            {name}
+          </label>
+        ))}
+        <label className="flex items-center gap-1.5">
+          <input
+            type="checkbox"
+            checked={value.samples}
+            onChange={(e) => onChange({ ...value, samples: e.target.checked })}
+          />
+          Sample answers
+        </label>
+      </div>
+      <label className={`flex items-center gap-1.5 ${any ? "" : "opacity-50"}`}>
+        <input
+          type="checkbox"
+          disabled={!any}
+          checked={any && value.approve}
+          onChange={(e) => onChange({ ...value, approve: e.target.checked })}
+        />
+        Approve them automatically (no check; you can still edit them later)
+      </label>
+      <p className="text-xs text-muted">
+        They&apos;re made only when you approve each question, so rejected ones cost no AI time. About a minute per
+        language and a minute for sample answers on this computer.
+      </p>
+    </fieldset>
+  );
+}
+
+/** The question already in the level that this one looks like, for the admin to judge. */
+export function LooksLike({ similar }: { similar: { id: string; text: string; status: string; similarity: number } }) {
+  const status = { DRAFT: "to check", APPROVED: "approved", ARCHIVED: "archived" }[similar.status] ?? similar.status;
+  return (
+    <span data-testid="looks-like" className="mt-1 block text-xs font-semibold text-pastel-butter-ink">
+      ⚠️ Looks like “{similar.text}” ({status}, {Math.round(similar.similarity * 100)}% similar)
+    </span>
+  );
+}
+
 /**
  * The Writing Bank's list (ADR 0027): ask the local AI for questions at a level, then check the drafts: approve,
  * edit or reject each. Approved questions open on their own page, for hints and sample answers.
@@ -32,6 +146,7 @@ export function WritingBankAdmin({ siteId, initial }: { siteId: string; initial:
   const [makeLevel, setMakeLevel] = useState<CefrLevel>("B1");
   const [howMany, setHowMany] = useState(5);
   const [topic, setTopic] = useState("");
+  const [auto, setAuto] = useAutoOptions();
   const [message, setMessage] = useState<{ tone: "good" | "bad"; text: string } | null>(null);
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   const [pending, start] = useTransition();
@@ -75,7 +190,7 @@ export function WritingBankAdmin({ siteId, initial }: { siteId: string; initial:
   function generate() {
     setMessage(null);
     start(async () => {
-      const r = await actions.generateQuestions(siteId, makeLevel, howMany, topic.trim());
+      const r = await actions.generateQuestions(siteId, makeLevel, howMany, topic.trim(), auto);
       if (!r.ok) setMessage({ tone: "bad", text: r.message });
       await refresh();
     });
@@ -144,6 +259,7 @@ export function WritingBankAdmin({ siteId, initial }: { siteId: string; initial:
             <button type="button" onClick={generate} disabled={pending} className={primary}>
               Make questions
             </button>
+            <AutoOptions value={auto} onChange={setAuto} />
           </div>
         )}
         {data.error ? <p className="text-sm text-bad">{data.error}</p> : null}
@@ -216,6 +332,10 @@ export function WritingBankAdmin({ siteId, initial }: { siteId: string; initial:
                     <span className="font-semibold">{q.text}</span>
                   )}
                   {q.topic ? <span className="ml-2 text-xs text-muted">{q.topic}</span> : null}
+                  {q.similarTo ? <LooksLike similar={q.similarTo} /> : null}
+                  {q.status === "DRAFT" && q.auto ? (
+                    <span className="block text-xs text-muted">On approval: {autoSummary(q.auto)}</span>
+                  ) : null}
                 </span>
               )}
               {q.status === "APPROVED" ? (

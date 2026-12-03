@@ -235,7 +235,8 @@ class BankQuestionsPayload(BaseModel):
     level: BankLevel
     count: int = Field(ge=1, le=10)
     topic: str | None = Field(default=None, max_length=60)
-    avoid: list[str] = Field(default_factory=list, max_length=50)
+    # Every question the level has (oldest first): the model is shown the latest, all are checked for repeats.
+    avoid: list[str] = Field(default_factory=list, max_length=2000)
 
 
 class BankHintsPayload(BaseModel):

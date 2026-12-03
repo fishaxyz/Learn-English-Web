@@ -23,7 +23,7 @@ def make_questions(
     avoid: Sequence[str],
     keep_alive: Callable[[], None] = lambda: None,
 ) -> list[str]:
-    """Up to `count` new questions, none the same as each other or as the bank's latest ones (`avoid`)."""
+    """Up to `count` new questions, none the same as each other or as one the bank has (`avoid`)."""
     seen = [*avoid]
     taken = {_same(q) for q in avoid}
     made: list[str] = []
@@ -34,6 +34,7 @@ def make_questions(
         if n:
             keep_alive()  # the model is slow on a CPU: keep the job claimed between questions
         question = corrector.question(level, topic, seen)
+        # An exact repeat: ask again. Rewordings are kept: the API flags them for the admin to judge (ADR 0027).
         if _same(question) in taken:
             continue
         taken.add(_same(question))

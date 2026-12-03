@@ -4,11 +4,20 @@ import { DASHBOARD, EDITOR, signIn, WEBSITE } from "./helpers";
 // The writing bank (ADR 0027). The e2e worker drafts with the fixed fake (TRANSLATION_PROVIDER=fake), so no language
 // model is called. A topic unique to this run makes the fake's questions new each time.
 
+/**
+ * A topic unique to this run, in two random words: the test database keeps earlier runs' questions, and a topic that
+ * differed by one word would make this run's questions look like rewordings of theirs.
+ */
+const uniqueTopic = () => {
+  const word = () => Math.random().toString(36).slice(2, 8);
+  return `${word()} ${word()}`;
+};
+
 test("an admin makes, approves and completes a bank question, and learners get it with its hints and samples", async ({
   page,
 }) => {
   test.setTimeout(180_000);
-  const topic = `e2e ${Date.now().toString(36)}`;
+  const topic = uniqueTopic();
   const kept = `What do you enjoy most about ${topic}?`;
   const rejected = `How has ${topic} changed in your life?`;
 
@@ -26,7 +35,8 @@ test("an admin makes, approves and completes a bank question, and learners get i
   await expect(page.getByText("New questions are ready to check.")).toBeVisible({ timeout: 60_000 });
 
   const list = page.getByRole("list", { name: "Questions" });
-  const row = (text: string) => list.getByRole("listitem").filter({ hasText: text });
+  // By the question's own text (a flag on another row may quote it).
+  const row = (text: string) => list.getByRole("listitem").filter({ has: page.getByText(text, { exact: true }) });
   await expect(row(kept)).toBeVisible();
   await expect(row(rejected)).toBeVisible();
 
@@ -93,4 +103,69 @@ test("an admin makes, approves and completes a bank question, and learners get i
 
   // The answer box is for this question.
   await expect(page.getByLabel("Your answer")).toHaveValue("");
+});
+
+test("hints and samples chosen with the questions are made and approved when a question is approved", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const topic = uniqueTopic();
+  const kept = `What do you enjoy most about ${topic}?`;
+  const other = `How has ${topic} changed in your life?`;
+
+  await signIn(page, EDITOR);
+  await page.goto(`${DASHBOARD}/writing-bank`);
+  const make = page.getByRole("region", { name: "Make questions" });
+  await make.getByRole("radio", { name: "B2" }).click();
+  await make.getByLabel("How many").fill("2");
+  await make.getByLabel("Topic (optional)").fill(topic);
+  const options = make.getByRole("group", { name: "When I approve a question, also make" });
+  await expect(options.getByLabel(/Approve them automatically/)).toBeDisabled(); // nothing to approve yet
+  await options.getByLabel("French").check();
+  await options.getByLabel("Sample answers").check();
+  await options.getByLabel(/Approve them automatically/).check();
+  await make.getByRole("button", { name: "Make questions" }).click();
+  await expect(page.getByText("New questions are ready to check.")).toBeVisible({ timeout: 60_000 });
+
+  const list = page.getByRole("list", { name: "Questions" });
+  // By the question's own text (a flag on another row may quote it).
+  const row = (text: string) => list.getByRole("listitem").filter({ has: page.getByText(text, { exact: true }) });
+  await expect(row(kept)).toContainText("On approval: hints in French and sample answers, approved automatically");
+
+  // Reword the other one so it looks like the first: it's flagged for the admin to judge.
+  await row(other).getByRole("button", { name: "Edit" }).click();
+  await list.getByLabel("Question").fill(`What do you like most about ${topic}?`);
+  await list.getByRole("button", { name: "Save" }).click();
+  await expect(row(`What do you like most about ${topic}?`).getByTestId("looks-like")).toContainText(
+    `Looks like “${kept}” (to check,`
+  );
+
+  // The options are remembered for next time.
+  await page.reload();
+  await expect(options.getByLabel("French")).toBeChecked();
+  await expect(options.getByLabel("Vietnamese")).not.toBeChecked();
+
+  // Approving starts them; they come back approved, with no check.
+  await row(kept).getByRole("button", { name: "Approve" }).click();
+  await page.getByRole("tab", { name: /^Approved/ }).click();
+  await row(kept).getByRole("link", { name: "Open" }).click();
+  await expect(page.getByText("Made on approval: hints in French and sample answers")).toBeVisible();
+  const hints = page.getByRole("region", { name: "Hints" });
+  await expect(hints.getByRole("tab", { name: "French ✓" })).toBeVisible({ timeout: 60_000 });
+  await expect(hints.getByRole("tab", { name: "Vietnamese" })).toBeVisible(); // not asked for
+  const samples = page.getByRole("region", { name: "Sample answers" });
+  await expect(samples.getByText("Approved", { exact: true })).toBeVisible({ timeout: 60_000 });
+
+  // A learner reading in French gets them straight away.
+  await page.addInitScript(() =>
+    window.localStorage.setItem("learn-english-web:reading-prefs", JSON.stringify({ language: "fr" }))
+  );
+  await page.goto(`${WEBSITE}/writing`);
+  await page.getByRole("radiogroup", { name: "Level" }).getByRole("radio", { name: "B2" }).click();
+  await page.getByRole("button", { name: "📚 Browse questions" }).click();
+  await page.getByRole("list", { name: "B2 questions" }).getByRole("button", { name: kept }).click();
+  const panel = page.getByRole("group").filter({ hasText: "Need ideas? Show hints" });
+  await panel.getByText("Need ideas? Show hints").click();
+  await expect(panel.getByText("[FR] I usually...")).toBeVisible();
+  await expect(page.getByText("See sample answers")).toBeVisible();
 });

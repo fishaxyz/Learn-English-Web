@@ -14,6 +14,7 @@ import {
   type CefrLevel,
   type WritingBankQuery,
   type WritingBankQuestionFieldsFragment,
+  type WritingBankAutoInput,
   type WritingHintsInput,
   type WritingQuestionStatus,
   type WritingSamplesInput,
@@ -47,12 +48,20 @@ export const generateQuestions = async (
   siteId: string,
   level: CefrLevel,
   count: number,
-  topic: string
+  topic: string,
+  auto: WritingBankAutoInput
 ): Promise<Result<boolean>> =>
   attempt(
     async () =>
-      (await editorMutation(GenerateWritingQuestionsDocument, { siteId, level, count, topic: topic || null }))
-        .generateWritingQuestions
+      (
+        await editorMutation(GenerateWritingQuestionsDocument, {
+          siteId,
+          level,
+          count,
+          topic: topic || null,
+          auto: auto.hintLocales.length || auto.samples ? auto : null,
+        })
+      ).generateWritingQuestions
   );
 
 export const updateQuestion = async (

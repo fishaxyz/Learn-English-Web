@@ -139,3 +139,10 @@ def test_the_worker_uses_the_local_model_and_fails_clearly_without_one() -> None
 
     api = run("writing.questions", {"level": "A1", "count": 1}, fake_translations=True)
     assert last(api)[1]["error"] == "invalid job payload"
+
+
+def test_rewordings_are_kept_for_the_api_to_flag() -> None:
+    model = Repeating(["Why do people enjoy travelling?"])
+    assert make_questions(model, "B1", 1, None, ["Why do people like travelling?"]) == [
+        "Why do people enjoy travelling?"
+    ]

@@ -1,5 +1,17 @@
 import { sql } from "drizzle-orm";
-import { check, foreignKey, index, jsonb, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import {
+  type AnyPgColumn,
+  check,
+  foreignKey,
+  index,
+  jsonb,
+  pgTable,
+  real,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { cefrLevel, createdAt, id, updatedAt } from "./common";
 import { sites, users } from "./identity";
 
@@ -14,6 +26,12 @@ export type WritingHintsJson = {
   structures: { pattern: string; example: string; translation: string }[];
   starter: { text: string; translation: string };
 };
+
+/**
+ * What to make for a question once it's approved, chosen when it was made (ADR 0027): hints in these languages,
+ * sample answers, and whether they go live without an admin's check.
+ */
+export type WritingAuto = { hintLocales: string[]; samples: boolean; approve: boolean };
 
 /**
  * The writing bank (ADR 0027): questions for the Writing check's "Answer a question" mode, one level each (A2–C1).
@@ -38,6 +56,14 @@ export const writingQuestions = pgTable(
     samples: jsonb().$type<WritingSamples>(),
     /** DRAFT or APPROVED once sample answers exist. */
     samplesStatus: text(),
+    /** Hints and samples to make automatically when it's approved; null when none were asked for. */
+    auto: jsonb().$type<WritingAuto>(),
+    /**
+     * The most similar question already in the level when this one was made or edited (a rewording, not an exact
+     * copy: those are refused), for the admin to judge; `similarity` is how close, 0 to 1.
+     */
+    similarToId: uuid().references((): AnyPgColumn => writingQuestions.id, { onDelete: "set null" }),
+    similarity: real(),
     createdBy: uuid().references(() => users.id, { onDelete: "set null" }),
     decidedBy: uuid().references(() => users.id, { onDelete: "set null" }),
     decidedAt: timestamp({ withTimezone: true }),

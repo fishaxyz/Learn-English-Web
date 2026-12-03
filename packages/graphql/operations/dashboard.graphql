@@ -752,6 +752,17 @@ fragment WritingBankItemFields on WritingBankItem {
   status
   hintLocales
   samplesStatus
+  auto {
+    hintLocales
+    samples
+    approve
+  }
+  similarTo {
+    id
+    text
+    status
+    similarity
+  }
   createdAt
 }
 
@@ -762,6 +773,17 @@ fragment WritingBankQuestionFields on WritingBankQuestion {
   topic
   status
   createdAt
+  auto {
+    hintLocales
+    samples
+    approve
+  }
+  similarTo {
+    id
+    text
+    status
+    similarity
+  }
   hints {
     locale
     state
@@ -818,8 +840,14 @@ query WritingBankQuestion($siteId: ID!, $id: ID!) {
   }
 }
 
-mutation GenerateWritingQuestions($siteId: ID!, $level: CefrLevel!, $count: Int!, $topic: String) {
-  generateWritingQuestions(siteId: $siteId, level: $level, count: $count, topic: $topic)
+mutation GenerateWritingQuestions(
+  $siteId: ID!
+  $level: CefrLevel!
+  $count: Int!
+  $topic: String
+  $auto: WritingBankAutoInput
+) {
+  generateWritingQuestions(siteId: $siteId, level: $level, count: $count, topic: $topic, auto: $auto)
 }
 
 mutation UpdateWritingQuestion($siteId: ID!, $id: ID!, $text: String!, $topic: String) {

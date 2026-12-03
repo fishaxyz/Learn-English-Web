@@ -34,6 +34,21 @@ and sample answers for each question.
   topic and a list to avoid, and there's a new `samples` (about 60–80 words at A2 up to 170–220 at C1). The browser
   tests use the fixed fake through `TRANSLATION_PROVIDER=fake`, so they never call the model.
 
+## Update: auto options and near-duplicates
+
+- **Auto options** (asked by the owner). The "Make questions" form can also ask for hints (any of vi, fr, de) and
+  sample answers, and whether to approve them automatically. They're stored on each draft (`auto`) and only acted on
+  **when the admin approves the question**, so rejected questions cost no AI time; approving again later doesn't make
+  them twice. Auto-approved hints still have to pass the same checks as an admin's edit (ideas and a starter), or they
+  stay drafts. Auto approvals are in the audit log. The form remembers the last options in that browser only.
+- **Near-duplicates are flagged, not dropped** (the owner's choice, and AGENTS.md §8). Exact repeats are still refused.
+  Every new or edited question is compared with every question in its level (any status) and with the rest of its
+  batch; one that looks like a rewording is saved with `similarTo` and `similarity`, shown as "⚠️ Looks like …" for the
+  admin to judge. The rule (letter trigrams at least 0.6 and content words at least 0.5) was calibrated on reviewed
+  pairs: it catches rewordings like "like / enjoy travelling" and "usually / normally eat", keeps "favourite season /
+  film" apart, but can't tell a synonym from a new topic ("enjoy most about cooking / travelling" is flagged too).
+  That's why it only flags. The worker now gets every question in the level, so it skips exact repeats and asks again.
+
 ## Consequences
 
 - Most learners never wait for the model to write a question or hints, and the Mac does that work once, when an
