@@ -276,7 +276,7 @@ flows:
     badge: B
     color: "#c2477f"
     status: built
-    summary: An admin asks the local AI for questions at a level; the worker drafts them, and the admin approves, edits or rejects each one. Inside an approved question the admin makes hints (vi, fr, de) and natural and academic sample answers, then approves them. Learners get a random approved question, or browse them, with the approved hints and samples at once. When a level has none, the website writes a question live as before (ADR 0027).
+    summary: An admin asks the local AI for questions at a level; the worker drafts them, and the admin approves, edits or rejects each one. Inside an approved question the admin makes hints (vi, fr, de) and natural and academic sample answers, then approves them. Learners pick from the level's approved questions, always listed, or get one at random, with the approved hints and samples at once. When a level has none, the website writes a question live as before (ADR 0027).
     paths: ["apps/dashboard/app/(editor)/writing-bank/page.tsx", apps/dashboard/components/writing-bank-question.tsx, apps/api/src/modules/writing/bank.ts, services/python-engine/src/content_engine/writing/bank.py]
     steps:
       - { from: editor, to: dashboard, label: "Writing Bank: level, how many, topic" }
@@ -287,7 +287,7 @@ flows:
       - { from: worker, to: api, label: "drafts (exact repeats skipped; rewordings flagged)" }
       - { from: editor, to: dashboard, label: "approve; hints and samples made then (auto options), or on request" }
       - { from: worker, to: llama, label: "hints in one language, two sample answers" }
-      - { from: learner, to: website, label: "Get a question, or browse the level" }
+      - { from: learner, to: website, label: "pick from the level's list, or Get a random question" }
       - { from: website, to: api, label: "randomWritingQuestion (not one already seen)" }
       - { from: api, to: website, label: "question with approved hints and samples, or none (then written live)" }
 

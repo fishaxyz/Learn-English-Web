@@ -24,9 +24,9 @@ import { useReadingPrefs } from "../lib/reading-prefs";
 
 /**
  * The Writing check (ADR 0026), in two modes:
- * - Answer a question: a random approved question for the level from the writing bank (ADR 0027), or one the AI
- *   writes when the bank has none; learners can also browse the bank. The check also says whether the answer
- *   answers it. Bank questions bring their approved hints and sample answers.
+ * - Answer a question: the level's bank questions (ADR 0027) are always listed to pick from, or "Get a random
+ *   question" picks one (the AI writes one when the bank has none). The check also says whether the answer answers
+ *   it. Bank questions bring their approved hints and sample answers.
  * - Free writing: one sentence of the learner's own.
  * The result marks each mistake on the learner's words, explains it, and offers a natural and an academic version.
  * Positions from the API count Unicode code points. Both modes stay mounted, so switching keeps each one's work.
@@ -148,7 +148,7 @@ const fromBank = (q: BankQuestion, language: string): Asked => ({
 
 /**
  * Answer a question. Each level is its own section: its question, hints, sample answers and the learner's answer.
- * Switching level shows that level's section (or "Get a question" if it has none yet) and closes the hints; switching
+ * Switching level shows that level's section (or just its question list if it has none yet) and closes the hints; switching
  * back finds the earlier level's question and answer as they were, with hints already written kept for reopening.
  */
 function QuestionMode() {
@@ -158,7 +158,6 @@ function QuestionMode() {
   const asked = byLevel[level] ?? null;
   const question = asked?.question ?? null;
   const [problem, setProblem] = useState<string | null>(null);
-  const [browsing, setBrowsing] = useState(false);
   const [asking, start] = useTransition();
   // Bank questions seen on this visit: a new one is picked from the others while there are any.
   const seen = useRef<string[]>([]);
@@ -176,7 +175,6 @@ function QuestionMode() {
     const forLevel = level;
     start(async () => {
       setProblem(null);
-      setBrowsing(false);
       const banked = await bankQuestion(forLevel, prefs.language, seen.current);
       if (banked.ok && banked.value) return show(forLevel, fromBank(banked.value, prefs.language));
       const outcome = await newQuestion(forLevel);
@@ -192,7 +190,6 @@ function QuestionMode() {
       const outcome = await bankQuestionById(id, prefs.language);
       if (outcome.ok && outcome.value) {
         show(forLevel, fromBank(outcome.value, prefs.language));
-        setBrowsing(false);
       } else setProblem(outcome.ok ? "That question isn't available any more." : outcome.message);
     });
   };
@@ -223,26 +220,17 @@ function QuestionMode() {
               </button>
             ))}
           </div>
-          <div className="ml-auto flex flex-wrap gap-2">
-            <button
-              type="button"
-              aria-expanded={browsing}
-              onClick={() => setBrowsing(!browsing)}
-              className="rounded-full border border-line px-4 py-2 text-sm font-bold transition hover:border-accent hover:text-accent"
-            >
-              📚 Browse questions
-            </button>
-            <button
-              type="button"
-              onClick={ask}
-              disabled={asking}
-              className="rounded-full border border-accent px-4 py-2 text-sm font-bold text-accent transition hover:bg-accent-soft disabled:opacity-50"
-            >
-              {asking ? "Finding a question…" : question ? "↻ New question" : "Get a question"}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={ask}
+            disabled={asking}
+            className="ml-auto rounded-full border border-accent px-4 py-2 text-sm font-bold text-accent transition hover:bg-accent-soft disabled:opacity-50"
+          >
+            {asking ? "Finding a question…" : "🎲 Get a random question"}
+          </button>
         </div>
-        {browsing ? <BrowseQuestions level={level} current={asked?.id ?? null} onPick={pick} busy={asking} /> : null}
+        {/* The level's questions are always listed: pick one, or let the button pick one at random. */}
+        <BrowseQuestions key={level} level={level} current={asked?.id ?? null} onPick={pick} busy={asking} />
         {question ? (
           <p className="flex items-start gap-3 text-xl font-semibold leading-snug">
             <span aria-hidden="true" className="text-2xl">
@@ -252,8 +240,8 @@ function QuestionMode() {
           </p>
         ) : (
           <p className="text-muted">
-            Choose your level and press <span className="font-semibold text-ink">Get a question</span>, or browse the
-            questions for your level. Then answer it in a few sentences.
+            Pick a question from the list, or press{" "}
+            <span className="font-semibold text-ink">Get a random question</span>. Then answer it in a few sentences.
           </p>
         )}
         {sections.map((s) => (
@@ -318,8 +306,8 @@ function BrowseQuestions({
         <p className="text-sm font-semibold text-bad">{ready.error}</p>
       ) : ready.items.length === 0 ? (
         <p className="text-sm text-muted">
-          There are no {level} questions to browse yet. Press{" "}
-          <span className="font-semibold text-ink">Get a question</span> and the AI will write one for you.
+          There are no {level} questions in the bank yet. Press{" "}
+          <span className="font-semibold text-ink">Get a random question</span> and the AI will write one for you.
         </p>
       ) : (
         <ul aria-label={`${level} questions`} className="flex max-h-72 flex-col gap-1 overflow-y-auto">

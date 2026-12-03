@@ -81,10 +81,14 @@ test("an admin makes, approves and completes a bank question, and learners get i
   );
   await page.goto(`${WEBSITE}/writing`);
   await page.getByRole("radiogroup", { name: "Level" }).getByRole("radio", { name: "C1" }).click();
-  await page.getByRole("button", { name: "📚 Browse questions" }).click();
+  // The level's questions are listed without asking.
   await page.getByRole("list", { name: "C1 questions" }).getByRole("button", { name: kept }).click();
   await expect(page.getByTestId("writing-question")).toHaveText(kept);
-  await expect(page.getByRole("list", { name: "C1 questions" })).toHaveCount(0);
+  // The list stays, with the chosen question marked.
+  await expect(page.getByRole("list", { name: "C1 questions" }).getByRole("button", { name: kept })).toHaveAttribute(
+    "aria-current",
+    "true"
+  );
 
   const panel = page.getByRole("group").filter({ hasText: "Need ideas? Show hints" });
   await panel.getByText("Need ideas? Show hints").click();
@@ -162,7 +166,7 @@ test("hints and samples chosen with the questions are made and approved when a q
   );
   await page.goto(`${WEBSITE}/writing`);
   await page.getByRole("radiogroup", { name: "Level" }).getByRole("radio", { name: "B2" }).click();
-  await page.getByRole("button", { name: "📚 Browse questions" }).click();
+  // The level's questions are listed without asking.
   await page.getByRole("list", { name: "B2 questions" }).getByRole("button", { name: kept }).click();
   const panel = page.getByRole("group").filter({ hasText: "Need ideas? Show hints" });
   await panel.getByText("Need ideas? Show hints").click();

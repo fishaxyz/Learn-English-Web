@@ -18,12 +18,14 @@ test("a learner answers a question in paragraphs, with translated hints, marks, 
   // Answer a question is the first mode: pick a level, get a question.
   await expect(page.getByRole("tab", { name: /Answer a question/ })).toHaveAttribute("aria-selected", "true");
   await page.getByRole("radiogroup", { name: "Level" }).getByRole("radio", { name: "A2" }).click();
-  await page.getByRole("button", { name: "Get a question" }).click();
+  // The level's bank questions are always listed; A2 has none here, so the AI (the fake) writes one.
+  await expect(page.getByText("There are no A2 questions in the bank yet.", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "🎲 Get a random question" }).click();
   const question = page.getByTestId("writing-question");
   // The fake takes turns between two questions a level; ask again until it's the breakfast one.
   await expect(question).toHaveText(/What do you usually eat for breakfast\?|What did you do last weekend\?/);
   if ((await question.textContent()) !== "What do you usually eat for breakfast?") {
-    await page.getByRole("button", { name: "↻ New question" }).click();
+    await page.getByRole("button", { name: "🎲 Get a random question" }).click();
   }
   await expect(question).toHaveText("What do you usually eat for breakfast?");
 
@@ -78,7 +80,7 @@ test("a learner answers a question in paragraphs, with translated hints, marks, 
   await expect(verdict).toContainText("Your answer is about something else.");
 
   // A new question starts a fresh answer, with its hints folded again.
-  await page.getByRole("button", { name: "↻ New question" }).click();
+  await page.getByRole("button", { name: "🎲 Get a random question" }).click();
   await expect(question).toHaveText("What did you do last weekend?");
   await expect(page.getByLabel("Your answer")).toHaveValue("");
   await expect(result).toHaveCount(0);
@@ -174,7 +176,7 @@ test("switching level closes the hints and shows that level's own question and a
 
   // A2: a question, its hints open, an answer started.
   await levels.getByRole("radio", { name: "A2" }).click();
-  await page.getByRole("button", { name: "Get a question" }).click();
+  await page.getByRole("button", { name: "🎲 Get a random question" }).click();
   await expect(question).toHaveText(/What do you usually eat for breakfast\?|What did you do last weekend\?/);
   const a2 = await question.textContent();
   await hints.getByText("Need ideas? Show hints").click();
@@ -184,10 +186,10 @@ test("switching level closes the hints and shows that level's own question and a
   // B1 has nothing yet: no question, no hints, no answer box until asked.
   await levels.getByRole("radio", { name: "B1" }).click();
   await expect(question).toHaveCount(0);
-  await expect(page.getByText(/Choose your level and press/)).toBeVisible();
+  await expect(page.getByText(/Pick a question from the list, or press/)).toBeVisible();
   await expect(page.getByText("Who is with you?")).toBeHidden();
   await expect(answer).toHaveCount(0);
-  await page.getByRole("button", { name: "Get a question" }).click();
+  await page.getByRole("button", { name: "🎲 Get a random question" }).click();
   await expect(question).toBeVisible();
   await expect(question).not.toHaveText(a2 ?? "");
   await expect(answer).toHaveValue("");
