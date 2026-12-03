@@ -6,7 +6,7 @@ import logging
 import threading
 import urllib.error
 import urllib.request
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from http.server import ThreadingHTTPServer
 
 import pytest
@@ -49,11 +49,14 @@ class Fixed:
         self.asked.append(("rewrite", question))
         return Rewrites(Rewrite("Natural one.", "n"), Rewrite("Academic one.", "a"))
 
-    def question(self, level: str) -> str:
+    def question(self, level: str, topic: str | None = None, avoid: Sequence[str] = ()) -> str:
         return f"A {level} question?"
 
     def hints(self, question: str, level: str, language: str) -> Hints:
         return Hints(["Idea?"], [Translated("word", f"{language} word")], [], Translated("I...", "..."))
+
+    def samples(self, question: str, level: str) -> Rewrites:
+        return Rewrites(Rewrite("Natural.", "n"), Rewrite("Academic.", "a"))
 
 
 def issues(text: str, corrected: str, notes: list[Note] | None = None) -> list[dict[str, object]]:
@@ -227,10 +230,13 @@ class Broken:
     def rewrite(self, text: str, question: str | None) -> Rewrites:
         raise CorrectorError("ConnectError")
 
-    def question(self, level: str) -> str:
+    def question(self, level: str, topic: str | None = None, avoid: Sequence[str] = ()) -> str:
         raise CorrectorError("ConnectError")
 
     def hints(self, question: str, level: str, language: str) -> Hints:
+        raise CorrectorError("ConnectError")
+
+    def samples(self, question: str, level: str) -> Rewrites:
         raise CorrectorError("ConnectError")
 
 

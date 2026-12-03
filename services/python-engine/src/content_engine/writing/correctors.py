@@ -3,10 +3,12 @@
 The work is split so long writing comes back a paragraph at a time: `correct` marks one paragraph's mistakes,
 `review` judges the whole text (does it answer the question? the teacher's comment), and `rewrite` writes the
 natural and academic versions of one paragraph only when the learner asks. `question` and `hints` help them start.
+The writing bank (ADR 0027) uses `question`, `hints` and `samples` ahead of time, through the worker.
 """
 
 import random
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 
@@ -96,9 +98,11 @@ class Corrector(Protocol):
 
     def rewrite(self, text: str, question: str | None) -> Rewrites: ...
 
-    def question(self, level: str) -> str: ...
+    def question(self, level: str, topic: str | None = None, avoid: Sequence[str] = ()) -> str: ...
 
     def hints(self, question: str, level: str, language: str) -> Hints: ...
+
+    def samples(self, question: str, level: str) -> Rewrites: ...
 
 
 TEACHER = (
@@ -266,6 +270,21 @@ fits; vary them): the "pattern" with "..." for the learner's words, an "example"
 question, and the example's "translation".
 "starter": the first few words of an answer ending with "..." (not a whole sentence), and its "translation"."""
 
+SAMPLES_SYSTEM = (
+    "You write model answers for English learners to learn from: clear, well organised and natural, with ideas "
+    "a real person would give."
+)
+SAMPLES_PROMPT = """Question for a CEFR {level} learner:
+{question}
+
+Write two model answers to it, each about {words} words, that answer the question fully with reasons and examples.
+"natural": how a confident native speaker would answer in everyday English: natural phrases and collocations, \
+contractions are fine. "natural_note": what makes it sound natural (one sentence).
+"academic": the same kind of ideas as a formal essay paragraph: precise vocabulary, varied structures, linking \
+words, no contractions or slang. "academic_note": what makes it academic (one sentence).
+Use words a {level} learner can follow, a little above their level so there is something to learn."""
+SAMPLE_WORDS = {"A2": (60, 80), "B1": (90, 120), "B2": (130, 170), "C1": (170, 220)}
+
 
 class LlmCorrector:
     """The local language model (llama.cpp, ADR 0007), asked for JSON that follows a schema."""
@@ -302,12 +321,16 @@ class LlmCorrector:
         data = self._json(TEACHER, prompt, REWRITE_SCHEMA, 300 + len(text.split()) * 8)
         return _rewrites_from(data, text)
 
-    def question(self, level: str) -> str:
-        topic, kind = self._pick.choice(TOPICS), self._pick.choice(KINDS)
+    def question(self, level: str, topic: str | None = None, avoid: Sequence[str] = ()) -> str:
+        kind = self._pick.choice(KINDS)
         prompt = (
             f"Write one question for a CEFR {level} English learner to answer in a short paragraph or two. "
-            f"Topic: {topic}. The question {kind}. Level: {LEVEL_HINTS.get(level, LEVEL_HINTS['B1'])}."
+            f"Topic: {topic or self._pick.choice(TOPICS)}. The question {kind}. "
+            f"Level: {LEVEL_HINTS.get(level, LEVEL_HINTS['B1'])}."
         )
+        if avoid:
+            # The bank's latest questions for the level: ask something different.
+            prompt += "\nIt must be different from these:\n" + "\n".join(f"- {q}" for q in list(avoid)[-30:])
         schema = {"type": "object", "properties": {"question": {"type": "string"}}, "required": ["question"]}
         question = _text(self._json(QUESTION_SYSTEM, prompt, schema, 120, temp=0.9).get("question"), 300)
         if not question:
@@ -317,6 +340,18 @@ class LlmCorrector:
     def hints(self, question: str, level: str, language: str) -> Hints:
         prompt = HINTS_PROMPT.format(question=question, level=level, language=LANGUAGES.get(language, "Vietnamese"))
         return _hints_from(self._json(HINTS_SYSTEM, prompt, HINTS_SCHEMA, 1100, temp=0.6))
+
+    def samples(self, question: str, level: str) -> Rewrites:
+        low, high = SAMPLE_WORDS.get(level, SAMPLE_WORDS["B1"])
+        prompt = SAMPLES_PROMPT.format(question=question, level=level, words=f"{low} to {high}")
+        data = self._json(SAMPLES_SYSTEM, prompt, REWRITE_SCHEMA, 300 + high * 5, temp=0.6)
+        natural, academic = _text(data.get("natural"), 3000), _text(data.get("academic"), 3000)
+        if not natural or not academic:
+            raise CorrectorError("no sample answers")
+        return Rewrites(
+            natural=Rewrite(natural, _text(data.get("natural_note"), 300)),
+            academic=Rewrite(academic, _text(data.get("academic_note"), 300)),
+        )
 
 
 def _text(value: object, limit: int = 4000) -> str:
@@ -427,8 +462,15 @@ class FakeCorrector:
             academic=Rewrite(f"{base}, as noted.", "Academic writing is formal and precise."),
         )
 
-    def question(self, level: str) -> str:
+    def question(self, level: str, topic: str | None = None, avoid: Sequence[str] = ()) -> str:
         options = FAKE_QUESTIONS.get(level, FAKE_QUESTIONS["B1"])
+        if topic:
+            options = [f"What do you enjoy most about {topic}?", f"How has {topic} changed in your life?", *options]
+        if avoid:
+            # Like the model, something the bank hasn't got (when the list allows).
+            fresh = [q for q in options if q not in avoid]
+            if fresh:
+                return fresh[0]
         self._asked += 1
         return options[(self._asked - 1) % len(options)]
 
@@ -442,4 +484,10 @@ class FakeCorrector:
                 Structure("Not only ... but also ...", "It is not only tasty but also healthy.", f"{mark} tasty"),
             ],
             starter=Translated("I usually...", f"{mark} I usually..."),
+        )
+
+    def samples(self, question: str, level: str) -> Rewrites:
+        return Rewrites(
+            natural=Rewrite(f"Honestly, I'd say it's great. ({level})", "Everyday words and a friendly tone."),
+            academic=Rewrite(f"It can be argued that it is beneficial. ({level})", "Formal words, no contractions."),
         )

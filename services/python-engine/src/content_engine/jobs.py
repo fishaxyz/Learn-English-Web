@@ -21,6 +21,8 @@ from .tts.alignment import Block, WordTiming, turn_timings, word_timings
 from .tts.providers import ProviderError, Speech, SpeechProvider, join_audio
 from .vocab.llm import LanguageModel
 from .vocab.suggest import suggest
+from .writing.bank import make_hints, make_questions, make_samples
+from .writing.correctors import Corrector, CorrectorError, FakeCorrector, LlmCorrector
 
 CLAIM = "mutation Claim($types: [String!]!) { claimJob(types: $types) { id type payload claimToken attempt } }"
 UPLOAD = """mutation Upload($job: ID!, $token: String!, $type: String!) {
@@ -43,6 +45,9 @@ JOB_TYPES = [
     "dictionary.translate",
     "dictionary.voice",
     "analysis.draft",
+    "writing.questions",
+    "writing.hints",
+    "writing.samples",
 ]
 
 
@@ -221,6 +226,31 @@ class DictionaryVoicePayload(BaseModel):
     items: list[DictionaryVoice] = Field(max_length=200)
 
 
+BankLevel = Literal["A2", "B1", "B2", "C1"]
+
+
+class BankQuestionsPayload(BaseModel):
+    """New questions for the writing bank (ADR 0027), and the bank's latest ones to avoid."""
+
+    level: BankLevel
+    count: int = Field(ge=1, le=10)
+    topic: str | None = Field(default=None, max_length=60)
+    avoid: list[str] = Field(default_factory=list, max_length=50)
+
+
+class BankHintsPayload(BaseModel):
+    questionId: str
+    question: str = Field(min_length=1, max_length=300)
+    level: BankLevel
+    locale: Literal["vi", "fr", "de"]
+
+
+class BankSamplesPayload(BaseModel):
+    questionId: str
+    question: str = Field(min_length=1, max_length=300)
+    level: BankLevel
+
+
 class Claimed(BaseModel):
     id: str
     type: str
@@ -241,6 +271,7 @@ class JobRunner:
         fake_translations: bool = False,
     ) -> None:
         self._fake_translations = fake_translations
+        self._fake_corrector: FakeCorrector | None = None
         self._client = client
         self._provider = provider
         self._model = language_model
@@ -277,6 +308,8 @@ class JobRunner:
                 self._dictionary_voice(job)
             elif job.type == "analysis.draft":
                 self._analysis(job)
+            elif job.type.startswith("writing."):
+                self._writing_bank(job)
             else:
                 raise ProviderError(f"unknown job type {job.type}", retryable=False)
             self._log.info("job done", extra=log)
@@ -287,6 +320,39 @@ class JobRunner:
         except (GraphQLTransportError, GraphQLResponseError, httpx.HTTPError) as error:
             self._fail(job, f"api: {type(error).__name__}", retryable=True)
         return True
+
+    def _corrector(self) -> Corrector:
+        """The writing bank's AI: the fixed fake for browser tests, otherwise the local language model."""
+        if self._fake_translations:
+            if self._fake_corrector is None:
+                self._fake_corrector = FakeCorrector()
+            return self._fake_corrector
+        if self._model is None:
+            raise ProviderError("the local language model isn't set up (LLM_BASE_URL)", retryable=False)
+        return LlmCorrector(self._model)
+
+    def _writing_bank(self, job: Claimed) -> None:
+        def renew() -> None:
+            self._client.execute(RENEW, {"job": job.id, "token": job.claimToken})
+
+        corrector = self._corrector()
+        result: dict[str, object]
+        try:
+            if job.type == "writing.questions":
+                q = BankQuestionsPayload.model_validate(job.payload)
+                made = make_questions(corrector, q.level, q.count, q.topic, q.avoid, keep_alive=renew)
+                result = {"ai": not self._fake_translations, "questions": made}
+            elif job.type == "writing.hints":
+                h = BankHintsPayload.model_validate(job.payload)
+                result = make_hints(corrector, h.question, h.level, h.locale)
+            elif job.type == "writing.samples":
+                s = BankSamplesPayload.model_validate(job.payload)
+                result = make_samples(corrector, s.question, s.level)
+            else:
+                raise ProviderError(f"unknown job type {job.type}", retryable=False)
+        except CorrectorError as error:
+            raise ProviderError(f"language model: {error}", retryable=True) from None
+        self._client.execute(COMPLETE, {"job": job.id, "token": job.claimToken, "result": result})
 
     def _fail(self, job: Claimed, error: str, retryable: bool) -> None:
         self._log.warning("job failed", extra={"job": job.id, "retryable": retryable, "reason": error})
