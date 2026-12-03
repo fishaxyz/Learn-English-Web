@@ -256,4 +256,12 @@ describe.skipIf(!testDatabaseUrl)("the writing bank", () => {
     expect((await bank({ level: "C1" })).questions.map((q) => q.text)).toEqual(["Should big cities ban cars?"]);
     expect((await h.gql(ONE, { siteId: site(), id: b.id }, owner())).data?.writingBankQuestion).toBeNull();
   });
+
+  it("is claimed by a worker asking for all its job types at once", async () => {
+    // The worker asks for every type it knows (13 with the bank); none may be cut off the end of the list.
+    const others = Array.from({ length: 12 }, (_, i) => `other.type${i}`);
+    await h.gql(GENERATE, { siteId: site(), level: "B2", count: 1 }, owner());
+    const claimed = await h.gql(CLAIM, { types: [...others, "writing.questions"] }, { worker: true });
+    expect((claimed.data?.claimJob as Job | null)?.payload).toMatchObject({ level: "B2" });
+  });
 });

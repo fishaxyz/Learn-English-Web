@@ -114,7 +114,7 @@ apiModules:
   sites: Sites and their settings.
   translations: Sentence translations (vi, fr, de), chunk translations (vi) and chunk links.
   tts: Voice catalogue from ElevenLabs, or the silent test voices.
-  writing: The Writing check (answers to questions and free writing) and new questions. Checks the input, rate-limits each visitor and passes the writing service's answer on. Nothing stored.
+  writing: The Writing check (answers to questions and free writing) and new questions. Checks the input, rate-limits each visitor and passes the writing service's answer on; learners' writing is never stored. Also the writing bank (ADR 0027), admins only, where AI-drafted questions, hints and sample answers are approved, and the random pick learners get.
 
 tableGroups:
   identity.ts: Sites, users, Auth.js accounts and sessions, site memberships and passwords.
@@ -128,6 +128,7 @@ tableGroups:
   jobs.ts: The job queue.
   audit.ts: The audit log.
   architecture.ts: This Control Center's latest snapshot, Docker stats and who may open it.
+  writing.ts: The writing bank, with questions per level (draft, approved, archived) and their sample answers, plus each question's hints per language.
 
 connections:
   - { from: learner, to: website, label: "pages", protocol: "HTTP :3400" }
@@ -141,7 +142,7 @@ connections:
   - { from: api, to: media, label: "audio files", protocol: "files" }
   - { from: api, to: elevenlabs, label: "voice list", protocol: "HTTPS" }
   - { from: worker, to: api, label: "claim jobs, send results, upload audio", protocol: "GraphQL + service token" }
-  - { from: worker, to: llama, label: "translations, questions, chunk links", protocol: "HTTP :8400 (OpenAI API)" }
+  - { from: worker, to: llama, label: "translations, questions, chunk links, writing bank drafts", protocol: "HTTP :8400 (OpenAI API)" }
   - { from: worker, to: elevenlabs, label: "speech", protocol: "HTTPS" }
   - { from: api, to: writing, label: "check writing, new questions", protocol: "HTTP :8500 (inside Docker)" }
   - { from: writing, to: llama, label: "questions, corrections, natural and academic versions", protocol: "HTTP :8400 (OpenAI API)" }
@@ -270,6 +271,25 @@ flows:
       - { from: website, to: api, label: "rewriteWriting on request: natural + academic" }
       - { from: writing, to: api, label: "mistakes (ERRANT), reasons, versions" }
       - { from: api, to: website, label: "marks, explanations, two versions" }
+  - id: writing-bank
+    name: Writing bank
+    badge: B
+    color: "#c2477f"
+    status: built
+    summary: An admin asks the local AI for questions at a level; the worker drafts them, and the admin approves, edits or rejects each one. Inside an approved question the admin makes hints (vi, fr, de) and natural and academic sample answers, then approves them. Learners get a random approved question, or browse them, with the approved hints and samples at once. When a level has none, the website writes a question live as before (ADR 0027).
+    paths: ["apps/dashboard/app/(editor)/writing-bank/page.tsx", apps/dashboard/components/writing-bank-question.tsx, apps/api/src/modules/writing/bank.ts, services/python-engine/src/content_engine/writing/bank.py]
+    steps:
+      - { from: editor, to: dashboard, label: "Writing Bank: level, how many, topic" }
+      - { from: dashboard, to: api, label: "generateWritingQuestions (owners and admins)" }
+      - { from: api, to: postgres, label: "queue writing.questions" }
+      - { from: worker, to: api, label: "claim the job" }
+      - { from: worker, to: llama, label: "write questions, avoiding the bank's latest" }
+      - { from: worker, to: api, label: "drafts (repeats skipped)" }
+      - { from: editor, to: dashboard, label: "approve; then make hints and sample answers" }
+      - { from: worker, to: llama, label: "hints in one language, two sample answers" }
+      - { from: learner, to: website, label: "Get a question, or browse the level" }
+      - { from: website, to: api, label: "randomWritingQuestion (not one already seen)" }
+      - { from: api, to: website, label: "question with approved hints and samples, or none (then written live)" }
 
 frontend:
   - id: reading-page
@@ -286,7 +306,7 @@ frontend:
     paths: [apps/website/components/audio-player.tsx]
   - id: writing-page
     name: Writing check page
-    description: Two modes, Answer a question (AI question by level, with a verdict and translated hints) and Free writing, both up to 300 words checked a paragraph at a time. Marks each mistake on the learner's words by colour (grammar, word choice, spelling, punctuation), explains it, and shows a natural and an academic version.
+    description: Two modes, Answer a question (a writing bank question by level, or one the AI writes when the bank has none; browse the bank; a verdict, translated hints and sample answers) and Free writing, both up to 300 words checked a paragraph at a time. Marks each mistake on the learner's words by colour (grammar, word choice, spelling, punctuation), explains it, and shows a natural and an academic version.
     paths: [apps/website/app/writing/page.tsx, apps/website/components/writing-check.tsx]
   - id: website-api
     name: Website's API client
@@ -300,6 +320,10 @@ frontend:
     name: Lesson editor (CMS)
     description: Four parts (script, voice-over, vocabulary, questions) plus translations and Analysis Mode, with server actions calling the API.
     paths: [apps/dashboard/components/lesson-parts.tsx, "apps/dashboard/app/(editor)/lessons/[id]/actions.ts"]
+  - id: cms-writing-bank
+    name: Writing Bank (CMS)
+    description: Owners and admins only. Make questions with the local AI, check drafts, and on each approved question edit and approve its hints per language and its sample answers.
+    paths: [apps/dashboard/components/writing-bank.tsx, apps/dashboard/components/writing-bank-question.tsx]
   - id: cms-auth
     name: CMS sign-in
     description: Auth.js v5 (email link, password, optional Google), invite only; sessions in PostgreSQL.
@@ -471,6 +495,8 @@ roadmap:
   - { name: Chunk-by-chunk translations fr / de, status: planned, adr: "0021" }
   - { name: Listening lessons, status: partial, note: lesson kind exists; no studio or page yet }
   - { name: "Writing check: answer a question, free writing (v1)", status: built, adr: "0026" }
+  - { name: "Writing bank: AI-drafted questions, hints and sample answers, approved by admins", status: built, adr: "0027" }
+  - { name: Writing bank, learner history so questions aren't repeated, status: planned, adr: "0027", note: needs learner accounts }
   - { name: Writing check, short passages (v2), status: planned, adr: "0026" }
   - { name: Writing check, IELTS-style practice score (v3), status: proposed, adr: "0026" }
   - { name: Question Bank, Blog, Media Library, status: planned, note: '"Soon" in the CMS' }

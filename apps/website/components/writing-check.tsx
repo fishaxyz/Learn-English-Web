@@ -3,23 +3,30 @@
 import type { CefrLevel } from "@english/graphql";
 import { useEffect, useRef, useState, useTransition } from "react";
 import {
+  bankQuestion,
+  bankQuestionById,
+  bankQuestions,
   checkWriting,
   newQuestion,
   reviewWriting,
   rewriteWriting,
   writingHints,
+  type BankItem,
+  type BankQuestion,
   type Correction,
   type Hints,
   type Review,
   type Rewrites,
+  type Samples,
 } from "../app/writing/actions";
 import { languageName } from "../lib/languages";
 import { useReadingPrefs } from "../lib/reading-prefs";
 
 /**
  * The Writing check (ADR 0026), in two modes:
- * - Answer a question: the AI writes a question for the chosen level; the learner answers in a few sentences, and
- *   the check also says whether the answer answers it.
+ * - Answer a question: a random approved question for the level from the writing bank (ADR 0027), or one the AI
+ *   writes when the bank has none; learners can also browse the bank. The check also says whether the answer
+ *   answers it. Bank questions bring their approved hints and sample answers.
  * - Free writing: one sentence of the learner's own.
  * The result marks each mistake on the learner's words, explains it, and offers a natural and an academic version.
  * Positions from the API count Unicode code points. Both modes stay mounted, so switching keeps each one's work.
@@ -120,19 +127,58 @@ export function WritingCheck({ initialMode = "question" }: { initialMode?: Writi
   );
 }
 
+/** The question being answered: from the bank (with its approved hints and samples) or written live. */
+type Asked = {
+  question: string;
+  /** The level it was written for: live hints are asked at that level, even if the picker moves on. */
+  level: CefrLevel;
+  id: string | null;
+  /** Approved hints from the bank, and the language they're in. */
+  hints: { language: string; value: Hints } | null;
+  samples: Samples | null;
+};
+
+const fromBank = (q: BankQuestion, language: string): Asked => ({
+  question: q.text,
+  level: q.level,
+  id: q.id,
+  hints: q.hints ? { language, value: q.hints } : null,
+  samples: q.samples ?? null,
+});
+
 function QuestionMode() {
+  const [prefs] = useReadingPrefs();
   const [level, setLevel] = useState<CefrLevel>("B1");
-  // The question and the level it was written for (hints are asked at that level, even if the picker moves on).
-  const [asked, setAsked] = useState<{ question: string; level: CefrLevel } | null>(null);
+  const [asked, setAsked] = useState<Asked | null>(null);
   const question = asked?.question ?? null;
   const [problem, setProblem] = useState<string | null>(null);
+  const [browsing, setBrowsing] = useState(false);
   const [asking, start] = useTransition();
+  // Bank questions seen on this visit: a new one is picked from the others while there are any.
+  const seen = useRef<string[]>([]);
+  const show = (next: Asked) => {
+    if (next.id && !seen.current.includes(next.id)) seen.current.push(next.id);
+    setAsked(next);
+  };
+  // A random approved question from the bank; when the level has none, the AI writes one.
   const ask = () =>
     start(async () => {
       setProblem(null);
+      setBrowsing(false);
+      const banked = await bankQuestion(level, prefs.language, seen.current);
+      if (banked.ok && banked.value) return show(fromBank(banked.value, prefs.language));
       const outcome = await newQuestion(level);
-      if (outcome.ok) setAsked({ question: outcome.value, level });
+      if (outcome.ok) show({ question: outcome.value, level, id: null, hints: null, samples: null });
       else setProblem(outcome.message);
+    });
+  const pick = (id: string) =>
+    start(async () => {
+      setProblem(null);
+      const outcome = await bankQuestionById(id, prefs.language);
+      if (outcome.ok && outcome.value) {
+        show(fromBank(outcome.value, prefs.language));
+        setBrowsing(false);
+      } else setProblem(outcome.ok ? "That question isn't available any more." : outcome.message);
     });
   return (
     <div className="flex flex-col gap-6">
@@ -156,15 +202,26 @@ function QuestionMode() {
               </button>
             ))}
           </div>
-          <button
-            type="button"
-            onClick={ask}
-            disabled={asking}
-            className="ml-auto rounded-full border border-accent px-4 py-2 text-sm font-bold text-accent transition hover:bg-accent-soft disabled:opacity-50"
-          >
-            {asking ? "Writing a question…" : question ? "↻ New question" : "Get a question"}
-          </button>
+          <div className="ml-auto flex flex-wrap gap-2">
+            <button
+              type="button"
+              aria-expanded={browsing}
+              onClick={() => setBrowsing(!browsing)}
+              className="rounded-full border border-line px-4 py-2 text-sm font-bold transition hover:border-accent hover:text-accent"
+            >
+              📚 Browse questions
+            </button>
+            <button
+              type="button"
+              onClick={ask}
+              disabled={asking}
+              className="rounded-full border border-accent px-4 py-2 text-sm font-bold text-accent transition hover:bg-accent-soft disabled:opacity-50"
+            >
+              {asking ? "Finding a question…" : question ? "↻ New question" : "Get a question"}
+            </button>
+          </div>
         </div>
+        {browsing ? <BrowseQuestions level={level} current={asked?.id ?? null} onPick={pick} busy={asking} /> : null}
         {question ? (
           <p className="flex items-start gap-3 text-xl font-semibold leading-snug">
             <span aria-hidden="true" className="text-2xl">
@@ -174,11 +231,19 @@ function QuestionMode() {
           </p>
         ) : (
           <p className="text-muted">
-            Choose your level and press <span className="font-semibold text-ink">Get a question</span>. Then answer it
-            in a few sentences.
+            Choose your level and press <span className="font-semibold text-ink">Get a question</span>, or browse the
+            questions for your level. Then answer it in a few sentences.
           </p>
         )}
-        {asked ? <HintsPanel key={asked.question} question={asked.question} level={asked.level} /> : null}
+        {asked ? (
+          <HintsPanel
+            key={asked.question}
+            question={asked.question}
+            level={asked.level}
+            ready={asked.hints?.language === prefs.language ? asked.hints.value : null}
+          />
+        ) : null}
+        {asked?.samples ? <SampleAnswers key={`samples:${asked.question}`} samples={asked.samples} /> : null}
         {problem ? (
           <p role="alert" className="rounded-2xl bg-bad-soft px-4 py-3 text-sm font-semibold text-bad">
             {problem}
@@ -190,16 +255,111 @@ function QuestionMode() {
   );
 }
 
+/** The level's approved questions from the bank, to choose one. */
+function BrowseQuestions({
+  level,
+  current,
+  onPick,
+  busy,
+}: {
+  level: CefrLevel;
+  current: string | null;
+  onPick: (id: string) => void;
+  busy: boolean;
+}) {
+  const [list, setList] = useState<{ level: CefrLevel; items: BankItem[] } | { level: CefrLevel; error: string }>();
+  useEffect(() => {
+    let live = true;
+    void bankQuestions(level).then((outcome) => {
+      if (live) setList(outcome.ok ? { level, items: outcome.value } : { level, error: outcome.message });
+    });
+    return () => {
+      live = false;
+    };
+  }, [level]);
+  const ready = list?.level === level ? list : undefined;
+  return (
+    <div className="rounded-2xl border border-line bg-paper/60 p-3">
+      {!ready ? (
+        <p role="status" className="text-sm text-muted">
+          Loading the {level} questions…
+        </p>
+      ) : "error" in ready ? (
+        <p className="text-sm font-semibold text-bad">{ready.error}</p>
+      ) : ready.items.length === 0 ? (
+        <p className="text-sm text-muted">
+          There are no {level} questions to browse yet. Press{" "}
+          <span className="font-semibold text-ink">Get a question</span> and the AI will write one for you.
+        </p>
+      ) : (
+        <ul aria-label={`${level} questions`} className="flex max-h-72 flex-col gap-1 overflow-y-auto">
+          {ready.items.map((q) => (
+            <li key={q.id}>
+              <button
+                type="button"
+                disabled={busy}
+                aria-current={q.id === current ? "true" : undefined}
+                onClick={() => onPick(q.id)}
+                className="w-full rounded-xl px-3 py-2 text-left text-sm transition hover:bg-accent-soft aria-[current]:bg-accent-soft aria-[current]:font-semibold disabled:opacity-60"
+              >
+                {q.text}
+                {q.topic ? <span className="ml-2 text-xs text-muted">{q.topic}</span> : null}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** A bank question's approved natural and academic sample answers, folded away so learners try their own first. */
+function SampleAnswers({ samples }: { samples: Samples }) {
+  return (
+    <details className="group rounded-2xl border border-pastel-sky-ink/25 bg-pastel-sky/50 px-4 py-3">
+      <summary className="flex cursor-pointer list-none items-center gap-2 font-bold text-pastel-sky-ink [&::-webkit-details-marker]:hidden">
+        <span aria-hidden="true">📝</span>
+        See sample answers
+        <span className="ml-1 text-xs font-semibold opacity-75">try your own first!</span>
+        <span aria-hidden="true" className="ml-auto transition group-open:rotate-180">
+          ▾
+        </span>
+      </summary>
+      <div className="grid gap-3 pt-3 md:grid-cols-2">
+        {(
+          [
+            ["Natural", "🗣️", samples.natural],
+            ["Academic", "🎓", samples.academic],
+          ] as const
+        ).map(([name, icon, sample]) => (
+          <article
+            key={name}
+            aria-label={`${name} sample answer`}
+            className="flex flex-col gap-2 rounded-xl bg-surface p-4"
+          >
+            <h3 className="text-sm font-extrabold">
+              <span aria-hidden="true">{icon}</span> {name}
+            </h3>
+            <p className="whitespace-pre-line leading-relaxed text-ink">{sample.text}</p>
+            {sample.note ? <p className="text-xs text-muted">{sample.note}</p> : null}
+          </article>
+        ))}
+      </div>
+    </details>
+  );
+}
+
 type HintsState = { status: "closed" | "loading" | "error"; message?: string } | { status: "ready"; hints: Hints };
 
 /**
  * Help for a learner with no ideas, folded away until they ask: ideas to think about, useful words and impressive
- * sentence structures with translations in their Reading language, and a way to start. Written the first time
- * it's opened (the model takes up to a minute), then kept for this question.
+ * sentence structures with translations in their Reading language, and a way to start. A bank question's approved
+ * hints show at once; otherwise they're written the first time it's opened (up to a minute), then kept.
  */
-function HintsPanel({ question, level }: { question: string; level: CefrLevel }) {
+function HintsPanel({ question, level, ready }: { question: string; level: CefrLevel; ready: Hints | null }) {
   const [prefs] = useReadingPrefs();
-  const [state, setState] = useState<HintsState>({ status: "closed" });
+  // A bank question's approved hints are there at once; otherwise they're written when first opened.
+  const [state, setState] = useState<HintsState>(ready ? { status: "ready", hints: ready } : { status: "closed" });
   const load = async () => {
     setState({ status: "loading" });
     const outcome = await writingHints(question, level, prefs.language);

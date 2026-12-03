@@ -3,22 +3,30 @@
 import {
   CheckWritingDocument,
   NewWritingQuestionDocument,
+  RandomWritingQuestionDocument,
   ReviewWritingDocument,
   RewriteWritingDocument,
   WritingHintsDocument,
+  WritingQuestionDocument,
+  WritingQuestionsDocument,
   type CefrLevel,
+  type PublicWritingQuestionFieldsFragment,
   type CheckWritingMutation,
   type ReviewWritingMutation,
   type RewriteWritingMutation,
   type WritingHintsMutation,
+  type WritingQuestionsQuery,
 } from "@english/graphql";
 import { headers } from "next/headers";
-import { ApiError, visitorMutation } from "../../lib/api";
+import { ApiError, visitorMutation, visitorQuery } from "../../lib/api";
 
 export type Correction = CheckWritingMutation["checkWriting"];
 export type Review = ReviewWritingMutation["reviewWriting"];
 export type Rewrites = RewriteWritingMutation["rewriteWriting"];
 export type Hints = WritingHintsMutation["writingHints"];
+export type BankQuestion = PublicWritingQuestionFieldsFragment;
+export type Samples = NonNullable<BankQuestion["samples"]>;
+export type BankItem = WritingQuestionsQuery["writingQuestions"][number];
 type Outcome<T> = { ok: true; value: T } | { ok: false; message: string };
 
 const MESSAGES: Record<string, string> = {
@@ -85,4 +93,39 @@ export async function writingHints(question: string, level: CefrLevel, language:
   return run(
     async (v) => (await visitorMutation(WritingHintsDocument, { question, level, language: lang }, v)).writingHints
   );
+}
+
+// --- The writing bank (ADR 0027): approved questions, with their hints and sample answers ready.
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const languageOf = (language: string) => (LANGUAGES.includes(language) ? language : "vi");
+
+/** A random approved question for the level, not one already seen when there are others; null when there's none. */
+export async function bankQuestion(
+  level: CefrLevel,
+  language: string,
+  seen: string[]
+): Promise<Outcome<BankQuestion | null>> {
+  if (!LEVELS.includes(level)) return { ok: false, message: "Choose a level." };
+  const exclude = seen.filter((id) => UUID.test(id)).slice(-100);
+  return run(
+    async (v) =>
+      (await visitorQuery(RandomWritingQuestionDocument, { level, language: languageOf(language), exclude }, v))
+        .randomWritingQuestion ?? null
+  );
+}
+
+/** A question the learner picked from the list. */
+export async function bankQuestionById(id: string, language: string): Promise<Outcome<BankQuestion | null>> {
+  if (!UUID.test(id)) return { ok: false, message: "That question isn't available." };
+  return run(
+    async (v) =>
+      (await visitorQuery(WritingQuestionDocument, { id, language: languageOf(language) }, v)).writingQuestion ?? null
+  );
+}
+
+/** The level's approved questions, to browse. */
+export async function bankQuestions(level: CefrLevel): Promise<Outcome<BankItem[]>> {
+  if (!LEVELS.includes(level)) return { ok: false, message: "Choose a level." };
+  return run(async (v) => (await visitorQuery(WritingQuestionsDocument, { level }, v)).writingQuestions);
 }

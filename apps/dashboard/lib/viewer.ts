@@ -29,4 +29,6 @@ export const can = {
   write: (r: Role | undefined) => r === "OWNER" || r === "ADMIN" || r === "EDITOR",
   review: (r: Role | undefined) => r === "OWNER" || r === "ADMIN" || r === "REVIEWER",
   archive: (r: Role | undefined) => r === "OWNER" || r === "ADMIN",
+  /** The Writing Bank (ADR 0027). */
+  bank: (r: Role | undefined) => r === "OWNER" || r === "ADMIN",
 };

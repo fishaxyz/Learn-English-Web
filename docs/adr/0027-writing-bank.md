@@ -1,0 +1,45 @@
+# ADR 0027: Writing bank
+
+- Status: accepted
+- Date: 2026-12-03
+
+## Context
+
+The Writing check (ADR 0026) asks the local language model for a new question, and for its hints, every time a
+learner wants one. On this Mac's CPU that's a few seconds for a question and up to a minute for hints, and it keeps
+the machine busy and hot. In production the same work would repeat for every learner, although a question and its
+hints don't depend on who asks. The owner also wanted questions to be checked by a person before learners see them,
+and sample answers for each question.
+
+## Decision
+
+- **A bank of questions per level** (A2, B1, B2, C1), in two new tables: `writing_questions` (text, topic, status
+  DRAFT / APPROVED / ARCHIVED, sample answers and their status) and `writing_question_hints` (one row per question
+  and language, vi / fr / de, DRAFT or APPROVED). The same question can't be saved twice for a level (compared in
+  lower case, without extra spaces or end punctuation).
+- **Owners and admins only** (`writing.bank` permission). The dashboard's "Writing Bank" page only appears for them,
+  and the API refuses everyone else.
+- **The AI drafts, an admin approves** (AGENTS.md §8). An admin picks a level, how many (1–10) and optionally a topic,
+  and the worker asks the local model in the background (`writing.questions` job), told the level's latest 30
+  questions so it doesn't repeat them. Drafts are approved, edited, rejected (deleted) or archived. Inside an
+  **approved** question the admin asks for hints in one language (`writing.hints`) and for natural and academic sample
+  answers (`writing.samples`), edits them and approves them. Results for a question whose text changed in the
+  meantime are dropped. Making hints or samples again replaces them as a draft until approved again.
+- **What learners get.** "Get a question" picks a random approved question for the level, avoiding those already
+  seen on this visit while there are others. Learners can also browse the level's approved questions. A bank question
+  comes with its approved hints in the learner's Reading language (shown at once) and its approved sample answers
+  (folded away: "try your own first!"). **When a level has no approved questions, the website writes one live** as
+  before, and hints without an approved version are also written live.
+- **Same model code.** The worker uses the Writing check's own model client (`LlmCorrector`): `question` gained a
+  topic and a list to avoid, and there's a new `samples` (about 60–80 words at A2 up to 170–220 at C1). The browser
+  tests use the fixed fake through `TRANSLATION_PROVIDER=fake`, so they never call the model.
+
+## Consequences
+
+- Most learners never wait for the model to write a question or hints, and the Mac does that work once, when an
+  admin asks for it. Correcting what a learner writes still uses the model live (it depends on their text).
+- Admins must keep each level stocked and check drafts. Until a level has approved questions it behaves as before.
+- Questions seen are only remembered for the visit. Remembering them across visits, so a learner never gets the same
+  question again, needs learner accounts (planned).
+- The worker now asks for 13 job types; the API reads up to 30 from a claim (it used to stop at 10, which would have
+  silently skipped the new types).

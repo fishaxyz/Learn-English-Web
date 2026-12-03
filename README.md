@@ -100,6 +100,10 @@ The Writing check (ADR 0026) is its own small service from the same code. Point 
 LLM_BASE_URL=http://localhost:8400/v1 uv run content-engine-writing
 ```
 
+The writing bank (ADR 0027) is made by the worker, not this service: owners and admins open **Writing Bank** in the
+dashboard, ask the local AI for questions, approve them, then add hints and sample answers. Learners get approved
+questions first; a level with none falls back to a live question from the Writing check service.
+
 ## Checks
 
 ```sh

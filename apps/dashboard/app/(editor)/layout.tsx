@@ -10,7 +10,7 @@ import { canOpen } from "../../lib/architecture/state";
 import { DictionaryOverviewDocument } from "@english/graphql";
 import { editorQuery } from "../../lib/api";
 import { serverEnv } from "../../lib/env";
-import { getViewer } from "../../lib/viewer";
+import { can, getViewer } from "../../lib/viewer";
 
 export const dynamic = "force-dynamic";
 
@@ -63,6 +63,10 @@ export default async function EditorLayout({ children }: { children: ReactNode }
               { label: "Listening Studio", icon: "headphones" },
               { href: "/dictionary", label: "Quick dictionary", icon: "book" },
               { label: "Question Bank", icon: "question" },
+              // Owners and admins only (ADR 0027).
+              ...(can.bank(membership?.role)
+                ? [{ href: "/writing-bank", label: "Writing Bank", icon: "article" as const }]
+                : []),
               { label: "Blog", icon: "article" },
               { label: "Media Library", icon: "image" },
             ]}

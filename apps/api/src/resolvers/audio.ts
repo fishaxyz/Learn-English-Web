@@ -12,6 +12,8 @@ import { completeTranslateJob, TRANSLATE_JOB } from "../modules/translations/ser
 import { CHUNK_JOB, completeChunkJob } from "../modules/translations/chunks";
 import { CHUNK_LINK_JOB, completeChunkLinkJob } from "../modules/translations/chunk-links";
 import * as bank from "../modules/writing/bank";
+
+const MAX_CLAIM_TYPES = 30;
 import { siteOfLocalization } from "../modules/resources/editorial";
 import * as dictionary from "../modules/dictionary/service";
 import type { RichTextDocument } from "../modules/rich-text";
@@ -72,7 +74,8 @@ export const audioResolvers: Resolvers = {
 
     claimJob: async (_, { types }, ctx) => {
       worker(ctx);
-      return claimJob(ctx.db, types.slice(0, 10));
+      // A bound on the list, comfortably above the worker's job types (13 with the writing bank, ADR 0027).
+      return claimJob(ctx.db, types.slice(0, MAX_CLAIM_TYPES));
     },
     createJobUpload: async (_, { jobId, claimToken, contentType }, ctx) => {
       worker(ctx);
