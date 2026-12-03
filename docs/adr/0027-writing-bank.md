@@ -26,7 +26,7 @@ and sample answers for each question.
   answers (`writing.samples`), edits them and approves them. Results for a question whose text changed in the
   meantime are dropped. Making hints or samples again replaces them as a draft until approved again.
 - **What learners get.** "Get a random question" picks a random approved question for the level, avoiding those already
-  seen on this visit while there are others. The level's approved questions are always listed to pick from. A bank question
+  seen on this visit while there are others. The level's approved questions are listed to pick from until one is chosen; then only the question shows, with "Browse the question list" to open the list again. A bank question
   comes with its approved hints in the learner's Reading language (shown at once) and its approved sample answers
   (folded away: "try your own first!"). **When a level has no approved questions, the website writes one live** as
   before, and hints without an approved version are also written live. Each level is its own section on the page:

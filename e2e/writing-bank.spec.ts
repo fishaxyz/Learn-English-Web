@@ -84,11 +84,13 @@ test("an admin makes, approves and completes a bank question, and learners get i
   // The level's questions are listed without asking.
   await page.getByRole("list", { name: "C1 questions" }).getByRole("button", { name: kept }).click();
   await expect(page.getByTestId("writing-question")).toHaveText(kept);
-  // The list stays, with the chosen question marked.
-  await expect(page.getByRole("list", { name: "C1 questions" }).getByRole("button", { name: kept })).toHaveAttribute(
-    "aria-current",
-    "true"
-  );
+  // The list folds away; browsing it again shows the chosen question marked.
+  const c1 = page.getByRole("list", { name: "C1 questions" });
+  await expect(c1).toHaveCount(0);
+  await page.getByRole("button", { name: "📚 Browse the question list" }).click();
+  await expect(c1.getByRole("button", { name: kept })).toHaveAttribute("aria-current", "true");
+  await page.getByRole("button", { name: "Hide the list" }).click();
+  await expect(c1).toHaveCount(0);
 
   const panel = page.getByRole("group").filter({ hasText: "Need ideas? Show hints" });
   await panel.getByText("Need ideas? Show hints").click();

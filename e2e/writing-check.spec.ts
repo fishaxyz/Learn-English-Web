@@ -18,10 +18,15 @@ test("a learner answers a question in paragraphs, with translated hints, marks, 
   // Answer a question is the first mode: pick a level, get a question.
   await expect(page.getByRole("tab", { name: /Answer a question/ })).toHaveAttribute("aria-selected", "true");
   await page.getByRole("radiogroup", { name: "Level" }).getByRole("radio", { name: "A2" }).click();
-  // The level's bank questions are always listed; A2 has none here, so the AI (the fake) writes one.
+  // The level's bank questions are listed until one is chosen; A2 has none here, so the AI (the fake) writes one.
   await expect(page.getByText("There are no A2 questions in the bank yet.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("button", { name: "📚 Browse the question list" })).toHaveCount(0);
   await page.getByRole("button", { name: "🎲 Get a random question" }).click();
   const question = page.getByTestId("writing-question");
+  // Only the question now: the list is folded away until browsed again.
+  await expect(question).toBeVisible();
+  await expect(page.getByText("There are no A2 questions in the bank yet.", { exact: false })).toBeHidden();
+  await expect(page.getByRole("button", { name: "📚 Browse the question list" })).toBeVisible();
   // The fake takes turns between two questions a level; ask again until it's the breakfast one.
   await expect(question).toHaveText(/What do you usually eat for breakfast\?|What did you do last weekend\?/);
   if ((await question.textContent()) !== "What do you usually eat for breakfast?") {

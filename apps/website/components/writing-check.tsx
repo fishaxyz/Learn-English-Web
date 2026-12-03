@@ -24,8 +24,8 @@ import { useReadingPrefs } from "../lib/reading-prefs";
 
 /**
  * The Writing check (ADR 0026), in two modes:
- * - Answer a question: the level's bank questions (ADR 0027) are always listed to pick from, or "Get a random
- *   question" picks one (the AI writes one when the bank has none). The check also says whether the answer answers
+ * - Answer a question: the level's bank questions (ADR 0027) are listed to pick from, or "Get a random question"
+ *   picks one (the AI writes one when the bank has none); once chosen, the list folds away until browsed again. The check also says whether the answer answers
  *   it. Bank questions bring their approved hints and sample answers.
  * - Free writing: one sentence of the learner's own.
  * The result marks each mistake on the learner's words, explains it, and offers a natural and an academic version.
@@ -158,6 +158,8 @@ function QuestionMode() {
   const asked = byLevel[level] ?? null;
   const question = asked?.question ?? null;
   const [problem, setProblem] = useState<string | null>(null);
+  // Once a level has a question, its list is folded away until the learner browses it again.
+  const [browsing, setBrowsing] = useState(false);
   const [asking, start] = useTransition();
   // Bank questions seen on this visit: a new one is picked from the others while there are any.
   const seen = useRef<string[]>([]);
@@ -165,10 +167,12 @@ function QuestionMode() {
   const show = (forLevel: CefrLevel, next: Asked) => {
     if (next.id && !seen.current.includes(next.id)) seen.current.push(next.id);
     setByLevel((old) => ({ ...old, [forLevel]: next }));
+    setBrowsing(false);
   };
   const switchTo = (next: CefrLevel) => {
     setLevel(next);
     setProblem(null);
+    setBrowsing(false);
   };
   // A random approved question from the bank; when the level has none, the AI writes one.
   const ask = () => {
@@ -220,17 +224,31 @@ function QuestionMode() {
               </button>
             ))}
           </div>
-          <button
-            type="button"
-            onClick={ask}
-            disabled={asking}
-            className="ml-auto rounded-full border border-accent px-4 py-2 text-sm font-bold text-accent transition hover:bg-accent-soft disabled:opacity-50"
-          >
-            {asking ? "Finding a question…" : "🎲 Get a random question"}
-          </button>
+          <div className="ml-auto flex flex-wrap gap-2">
+            {question ? (
+              <button
+                type="button"
+                aria-expanded={browsing}
+                onClick={() => setBrowsing(!browsing)}
+                className="rounded-full border border-line px-4 py-2 text-sm font-bold transition hover:border-accent hover:text-accent"
+              >
+                {browsing ? "Hide the list" : "📚 Browse the question list"}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={ask}
+              disabled={asking}
+              className="rounded-full border border-accent px-4 py-2 text-sm font-bold text-accent transition hover:bg-accent-soft disabled:opacity-50"
+            >
+              {asking ? "Finding a question…" : "🎲 Get a random question"}
+            </button>
+          </div>
         </div>
-        {/* The level's questions are always listed: pick one, or let the button pick one at random. */}
-        <BrowseQuestions key={level} level={level} current={asked?.id ?? null} onPick={pick} busy={asking} />
+        {/* The level's questions: shown until one is chosen, then on "Browse the question list". */}
+        {!question || browsing ? (
+          <BrowseQuestions key={level} level={level} current={asked?.id ?? null} onPick={pick} busy={asking} />
+        ) : null}
         {question ? (
           <p className="flex items-start gap-3 text-xl font-semibold leading-snug">
             <span aria-hidden="true" className="text-2xl">
