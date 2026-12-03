@@ -163,3 +163,42 @@ test("a learner checks free writing, and the mode is kept in the address", async
   await page.getByRole("tab", { name: /Free writing/ }).click();
   await expect(page.getByLabel("Your writing")).toHaveValue("Kept here.");
 });
+
+test("switching level closes the hints and shows that level's own question and answer", async ({ page }) => {
+  await page.goto(`${WEBSITE}/writing`);
+  const levels = page.getByRole("radiogroup", { name: "Level" });
+  const question = page.getByTestId("writing-question");
+  const hints = page.getByRole("group").filter({ hasText: "Need ideas? Show hints" });
+  // The level shown (other levels' answers are kept, hidden).
+  const answer = page.getByLabel("Your answer").filter({ visible: true });
+
+  // A2: a question, its hints open, an answer started.
+  await levels.getByRole("radio", { name: "A2" }).click();
+  await page.getByRole("button", { name: "Get a question" }).click();
+  await expect(question).toHaveText(/What do you usually eat for breakfast\?|What did you do last weekend\?/);
+  const a2 = await question.textContent();
+  await hints.getByText("Need ideas? Show hints").click();
+  await expect(hints.getByText("Who is with you?")).toBeVisible({ timeout: 30_000 });
+  await answer.fill("I eat toast.");
+
+  // B1 has nothing yet: no question, no hints, no answer box until asked.
+  await levels.getByRole("radio", { name: "B1" }).click();
+  await expect(question).toHaveCount(0);
+  await expect(page.getByText(/Choose your level and press/)).toBeVisible();
+  await expect(page.getByText("Who is with you?")).toBeHidden();
+  await expect(answer).toHaveCount(0);
+  await page.getByRole("button", { name: "Get a question" }).click();
+  await expect(question).toBeVisible();
+  await expect(question).not.toHaveText(a2 ?? "");
+  await expect(answer).toHaveValue("");
+  await expect(hints.getByText("Ideas to think about")).toBeHidden(); // its own hints, closed
+
+  // Back to A2: its question and answer as they were, hints closed but kept (they open at once).
+  await levels.getByRole("radio", { name: "A2" }).click();
+  await expect(question).toHaveText(a2 ?? "");
+  await expect(answer).toHaveValue("I eat toast.");
+  await expect(hints.getByText("Who is with you?")).toBeHidden();
+  await hints.getByText("Need ideas? Show hints").click();
+  await expect(hints.getByText("Who is with you?")).toBeVisible();
+  await expect(hints.getByText(/Thinking of ideas/)).toHaveCount(0);
+});

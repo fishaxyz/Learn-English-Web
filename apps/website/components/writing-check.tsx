@@ -1,7 +1,7 @@
 "use client";
 
 import type { CefrLevel } from "@english/graphql";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import {
   bankQuestion,
   bankQuestionById,
@@ -146,40 +146,61 @@ const fromBank = (q: BankQuestion, language: string): Asked => ({
   samples: q.samples ?? null,
 });
 
+/**
+ * Answer a question. Each level is its own section: its question, hints, sample answers and the learner's answer.
+ * Switching level shows that level's section (or "Get a question" if it has none yet) and closes the hints; switching
+ * back finds the earlier level's question and answer as they were, with hints already written kept for reopening.
+ */
 function QuestionMode() {
   const [prefs] = useReadingPrefs();
   const [level, setLevel] = useState<CefrLevel>("B1");
-  const [asked, setAsked] = useState<Asked | null>(null);
+  const [byLevel, setByLevel] = useState<Partial<Record<CefrLevel, Asked>>>({});
+  const asked = byLevel[level] ?? null;
   const question = asked?.question ?? null;
   const [problem, setProblem] = useState<string | null>(null);
   const [browsing, setBrowsing] = useState(false);
   const [asking, start] = useTransition();
   // Bank questions seen on this visit: a new one is picked from the others while there are any.
   const seen = useRef<string[]>([]);
-  const show = (next: Asked) => {
+  /** A question for the level it was asked at (the learner may have moved on meanwhile). */
+  const show = (forLevel: CefrLevel, next: Asked) => {
     if (next.id && !seen.current.includes(next.id)) seen.current.push(next.id);
-    setAsked(next);
+    setByLevel((old) => ({ ...old, [forLevel]: next }));
+  };
+  const switchTo = (next: CefrLevel) => {
+    setLevel(next);
+    setProblem(null);
   };
   // A random approved question from the bank; when the level has none, the AI writes one.
-  const ask = () =>
+  const ask = () => {
+    const forLevel = level;
     start(async () => {
       setProblem(null);
       setBrowsing(false);
-      const banked = await bankQuestion(level, prefs.language, seen.current);
-      if (banked.ok && banked.value) return show(fromBank(banked.value, prefs.language));
-      const outcome = await newQuestion(level);
-      if (outcome.ok) show({ question: outcome.value, level, id: null, hints: null, samples: null });
+      const banked = await bankQuestion(forLevel, prefs.language, seen.current);
+      if (banked.ok && banked.value) return show(forLevel, fromBank(banked.value, prefs.language));
+      const outcome = await newQuestion(forLevel);
+      if (outcome.ok)
+        show(forLevel, { question: outcome.value, level: forLevel, id: null, hints: null, samples: null });
       else setProblem(outcome.message);
     });
-  const pick = (id: string) =>
+  };
+  const pick = (id: string) => {
+    const forLevel = level;
     start(async () => {
       setProblem(null);
       const outcome = await bankQuestionById(id, prefs.language);
       if (outcome.ok && outcome.value) {
-        show(fromBank(outcome.value, prefs.language));
+        show(forLevel, fromBank(outcome.value, prefs.language));
         setBrowsing(false);
       } else setProblem(outcome.ok ? "That question isn't available any more." : outcome.message);
     });
+  };
+  // Every level asked so far stays mounted (hidden unless active), so its answer and written hints are kept.
+  const sections = LEVELS.flatMap(({ level: l }) => {
+    const a = byLevel[l];
+    return a ? [{ level: l, asked: a, active: l === level }] : [];
+  });
   return (
     <div className="flex flex-col gap-6">
       <section
@@ -195,7 +216,7 @@ function QuestionMode() {
                 role="radio"
                 aria-checked={level === l}
                 title={hint}
-                onClick={() => setLevel(l)}
+                onClick={() => switchTo(l)}
                 className={`rounded-full border px-3 py-1 text-sm font-bold transition ${level === l ? "border-accent bg-accent-soft text-accent" : "border-line hover:border-accent hover:text-accent"}`}
               >
                 {l}
@@ -235,22 +256,31 @@ function QuestionMode() {
             questions for your level. Then answer it in a few sentences.
           </p>
         )}
-        {asked ? (
-          <HintsPanel
-            key={asked.question}
-            question={asked.question}
-            level={asked.level}
-            ready={asked.hints?.language === prefs.language ? asked.hints.value : null}
-          />
-        ) : null}
-        {asked?.samples ? <SampleAnswers key={`samples:${asked.question}`} samples={asked.samples} /> : null}
+        {sections.map((s) => (
+          <div key={s.level} data-level={s.level} className={s.active ? "contents" : "hidden"}>
+            <HintsPanel
+              key={s.asked.question}
+              question={s.asked.question}
+              level={s.asked.level}
+              active={s.active}
+              ready={s.asked.hints?.language === prefs.language ? s.asked.hints.value : null}
+            />
+            {s.asked.samples ? (
+              <SampleAnswers key={`samples:${s.asked.question}`} samples={s.asked.samples} active={s.active} />
+            ) : null}
+          </div>
+        ))}
         {problem ? (
           <p role="alert" className="rounded-2xl bg-bad-soft px-4 py-3 text-sm font-semibold text-bad">
             {problem}
           </p>
         ) : null}
       </section>
-      {question ? <Checker key={question} maxWords={MAX_WORDS} question={question} label="Your answer" /> : null}
+      {sections.map((s) => (
+        <div key={s.level} className={s.active ? "contents" : "hidden"}>
+          <Checker key={s.asked.question} maxWords={MAX_WORDS} question={s.asked.question} label="Your answer" />
+        </div>
+      ))}
     </div>
   );
 }
@@ -314,9 +344,13 @@ function BrowseQuestions({
 }
 
 /** A bank question's approved natural and academic sample answers, folded away so learners try their own first. */
-function SampleAnswers({ samples }: { samples: Samples }) {
+function SampleAnswers({ samples, active = true }: { samples: Samples; active?: boolean }) {
+  const panel = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (!active && panel.current) panel.current.open = false;
+  }, [active]);
   return (
-    <details className="group rounded-2xl border border-pastel-sky-ink/25 bg-pastel-sky/50 px-4 py-3">
+    <details ref={panel} className="group rounded-2xl border border-pastel-sky-ink/25 bg-pastel-sky/50 px-4 py-3">
       <summary className="flex cursor-pointer list-none items-center gap-2 font-bold text-pastel-sky-ink [&::-webkit-details-marker]:hidden">
         <span aria-hidden="true">📝</span>
         See sample answers
@@ -356,8 +390,23 @@ type HintsState = { status: "closed" | "loading" | "error"; message?: string } |
  * sentence structures with translations in their Reading language, and a way to start. A bank question's approved
  * hints show at once; otherwise they're written the first time it's opened (up to a minute), then kept.
  */
-function HintsPanel({ question, level, ready }: { question: string; level: CefrLevel; ready: Hints | null }) {
+function HintsPanel({
+  question,
+  level,
+  ready,
+  active = true,
+}: {
+  question: string;
+  level: CefrLevel;
+  ready: Hints | null;
+  /** False when another level is shown: the panel closes (what's written is kept for reopening). */
+  active?: boolean;
+}) {
   const [prefs] = useReadingPrefs();
+  const panel = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (!active && panel.current) panel.current.open = false;
+  }, [active]);
   // A bank question's approved hints are there at once; otherwise they're written when first opened.
   const [state, setState] = useState<HintsState>(ready ? { status: "ready", hints: ready } : { status: "closed" });
   const load = async () => {
@@ -368,6 +417,7 @@ function HintsPanel({ question, level, ready }: { question: string; level: CefrL
   const lang = languageName(prefs.language);
   return (
     <details
+      ref={panel}
       className="group rounded-2xl border border-pastel-butter-ink/25 bg-pastel-butter/60 px-4 py-3"
       onToggle={(e) => {
         if (e.currentTarget.open && (state.status === "closed" || state.status === "error")) void load();
@@ -502,7 +552,8 @@ function Checker({
   examples?: string[];
   label: string;
 }) {
-  const id = question ? "answer" : "sentence";
+  // Unique per box: each level keeps its own answer box on the page.
+  const id = useId();
   const [text, setText] = useState("");
   const [run, setRun] = useState<Run | null>(null);
   const [problem, setProblem] = useState<string | null>(null);

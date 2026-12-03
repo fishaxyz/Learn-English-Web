@@ -29,7 +29,9 @@ and sample answers for each question.
   seen on this visit while there are others. Learners can also browse the level's approved questions. A bank question
   comes with its approved hints in the learner's Reading language (shown at once) and its approved sample answers
   (folded away: "try your own first!"). **When a level has no approved questions, the website writes one live** as
-  before, and hints without an approved version are also written live.
+  before, and hints without an approved version are also written live. Each level is its own section on the page:
+  switching level closes the open hints and shows that level's question, hints, samples and answer (or "Get a
+  question"); switching back finds them as they were.
 - **Same model code.** The worker uses the Writing check's own model client (`LlmCorrector`): `question` gained a
   topic and a list to avoid, and there's a new `samples` (about 60–80 words at A2 up to 170–220 at C1). The browser
   tests use the fixed fake through `TRANSLATION_PROVIDER=fake`, so they never call the model.
