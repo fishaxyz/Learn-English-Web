@@ -529,9 +529,19 @@ function Result({ run, question, busy }: { run: Run; question: string | null; bu
 
       <div className="flex flex-col gap-4 rounded-3xl border border-line bg-surface p-5 shadow-soft sm:p-6">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="mr-auto text-xl font-extrabold">
-            {!allDone ? (busy ? `${things} so far…` : things) : count ? things : "✅ No mistakes found"}
-          </h2>
+          <div className="mr-auto flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h2 className="text-xl font-extrabold">
+              {!allDone ? (busy ? `${things} so far…` : things) : count ? things : "✅ No mistakes found"}
+            </h2>
+            {count ? (
+              <p
+                data-testid="hover-notice"
+                className="rounded-full bg-accent/10 px-3 py-1 text-xs font-semibold text-accent"
+              >
+                💡 Hover over (or tap) a highlighted mistake to see why
+              </p>
+            ) : null}
+          </div>
           {(Object.keys(CATEGORY) as Category[])
             .filter((c) => counts[c])
             .map((c) => (

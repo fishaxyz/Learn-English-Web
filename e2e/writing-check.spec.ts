@@ -116,6 +116,8 @@ test("a learner checks free writing, and the mode is kept in the address", async
   // Each mistake is marked on the learner's own words; there are no cards under the box.
   await expect(result.getByRole("button", { name: /^Grammar: / })).toHaveCount(3);
   await expect(result.getByRole("list", { name: "Mistakes" })).toHaveCount(0);
+  // A notice next to the title says how to see the explanations.
+  await expect(result.getByText("💡 Hover over (or tap) a highlighted mistake to see why")).toBeVisible();
 
   // Hovering over a mistake pops up its explanation; a tap (focus) does too.
   const tip = result.getByRole("tooltip").filter({ hasText: "Use the past tense for finished actions." });
@@ -151,6 +153,7 @@ test("a learner checks free writing, and the mode is kept in the address", async
   await box.fill("She is a teacher.");
   await panel.getByRole("button", { name: "Check", exact: true }).click();
   await expect(result.getByRole("heading", { name: "✅ No mistakes found" })).toBeVisible({ timeout: 30_000 });
+  await expect(result.getByTestId("hover-notice")).toHaveCount(0); // nothing to hover over
 
   // The mode is remembered by the address, and switching keeps each mode's work.
   await page.reload();
