@@ -1,5 +1,5 @@
 import { schema, type Database } from "@english/database";
-import { and, count, desc, eq, inArray, isNull, like, notInArray, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull, like, notInArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { conflict, invalid, notFound, translateDbErrors } from "../../errors";
 import { audit } from "../audit";
@@ -137,12 +137,12 @@ async function levelPool(db: Database | Tx, siteId: string, level: BankLevel, ex
 
 // --- What admins see
 
-/** The list's filters: a level, a status, and questions with no hints (in any language) or no sample answers yet. */
+/** The list's filters: a level, a status, and questions with no hints in some languages, or no sample answers yet. */
 export type BankFilter = {
   level?: string | null;
   status?: QuestionStatus | null;
-  /** None made at all, drafted or approved, in any language. */
-  noHints?: boolean | null;
+  /** Questions missing hints (none made, drafted or approved) in any of these languages. */
+  noHintsIn?: readonly string[] | null;
   /** No sample answers made at all. */
   noSamples?: boolean | null;
 };
@@ -163,7 +163,8 @@ async function busyQuestions(db: Database | Tx, siteId: string) {
 }
 
 export async function overview(db: Database, siteId: string, filter: BankFilter = {}) {
-  const { level, status, noHints, noSamples } = filter;
+  const { level, status, noHintsIn, noSamples } = filter;
+  const missingIn = (noHintsIn ?? []).map(checkLocale);
   const job = await latestJob(db, siteId, "writing-questions:");
   const state = stateOf(job);
   const counts = await db
@@ -179,8 +180,13 @@ export async function overview(db: Database, siteId: string, filter: BankFilter 
         eq(questions.siteId, siteId),
         level ? eq(questions.level, checkLevel(level)) : undefined,
         status ? eq(questions.status, status) : undefined,
-        noHints
-          ? sql`not exists (select 1 from ${hintRows} where ${hintRows.questionId} = ${questions.id})`
+        missingIn.length
+          ? or(
+              ...missingIn.map(
+                (l) =>
+                  sql`not exists (select 1 from ${hintRows} where ${hintRows.questionId} = ${questions.id} and ${hintRows.locale} = ${l})`
+              )
+            )
           : undefined,
         noSamples ? isNull(questions.samples) : undefined
       )

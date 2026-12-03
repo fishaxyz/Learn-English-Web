@@ -443,8 +443,8 @@ describe.skipIf(!testDatabaseUrl)("the writing bank", () => {
   it("filters what approved questions still need, and acts on many at once", async () => {
     const BATCH = `mutation($siteId: ID!, $ids: [ID!]!, $action: WritingBatchAction!, $locales: [String!]) {
       batchWritingQuestions(siteId: $siteId, ids: $ids, action: $action, locales: $locales) { changed skipped } }`;
-    const NEEDS = `query($siteId: ID!, $noHints: Boolean, $noSamples: Boolean) {
-      writingBank(siteId: $siteId, level: B1, status: APPROVED, noHints: $noHints, noSamples: $noSamples) {
+    const NEEDS = `query($siteId: ID!, $noHintsIn: [String!], $noSamples: Boolean) {
+      writingBank(siteId: $siteId, level: B1, status: APPROVED, noHintsIn: $noHintsIn, noSamples: $noSamples) {
         questions { id text hintLocales draftHintLocales working samplesStatus } } }`;
     type Need = {
       id: string;
@@ -479,12 +479,13 @@ describe.skipIf(!testDatabaseUrl)("the writing bank", () => {
       codeOf(await h.gql(BATCH, { siteId: site(), ids, action: "APPROVE" }, { token: h.people.editorA.token }))
     ).toBe("FORBIDDEN");
     const mine = (list: Need[]) => list.filter((q) => texts.includes(q.text));
-    expect(mine(await needs({ noHints: true }))).toHaveLength(3);
+    expect(mine(await needs({ noHintsIn: ["vi", "fr", "de"] }))).toHaveLength(3);
+    expect(codeOf(await h.gql(NEEDS, { siteId: site(), noHintsIn: ["es"] }, owner()))).toBe("VALIDATION_ERROR");
     expect(mine(await needs({ noSamples: true }))).toHaveLength(3);
 
     // Hints in French for two, a job each; the list shows they're being made.
     expect(await run(ids.slice(0, 2), "MAKE_HINTS", ["fr"])).toEqual({ changed: 2, skipped: 0 });
-    const noneYet = mine(await needs({ noHints: true }));
+    const noneYet = mine(await needs({ noHintsIn: ["fr"] }));
     expect(noneYet).toHaveLength(3); // still none made: they're only being made
     expect(
       noneYet
@@ -499,7 +500,9 @@ describe.skipIf(!testDatabaseUrl)("the writing bank", () => {
       const bad = job.payload.questionId === ids[2];
       await complete(job, bad ? { ...HINTS_RESULT, starter: { text: "", translation: "" } } : HINTS_RESULT);
     }
-    expect(mine(await needs({ noHints: true }))).toEqual([]); // all three have hints now
+    expect(mine(await needs({ noHintsIn: ["fr"] }))).toEqual([]); // all three have French hints now (one a draft)
+    // Any ticked language missing counts: none has German.
+    expect(mine(await needs({ noHintsIn: ["fr", "de"] }))).toHaveLength(3);
     const byId = new Map(mine(await needs({})).map((q) => [q.id, q]));
     expect(ids.map((id) => [byId.get(id)?.hintLocales, byId.get(id)?.draftHintLocales, byId.get(id)?.working])).toEqual(
       [
@@ -525,7 +528,7 @@ describe.skipIf(!testDatabaseUrl)("the writing bank", () => {
         .sort()
     ).toEqual([ids[1], ids[2]].sort());
     expect(byIdOf(mine(await needs({})), ids[0]!)?.samplesStatus).toBe("APPROVED");
-    expect(mine(await needs({ noHints: true, noSamples: true }))).toEqual([]);
+    expect(mine(await needs({ noHintsIn: ["fr"], noSamples: true }))).toEqual([]);
     expect(await run(ids, "APPROVE_SAMPLES")).toEqual({ changed: 0, skipped: 3 }); // nothing drafted
     expect(await run([ids[0]!], "MAKE_SAMPLES")).toEqual({ changed: 0, skipped: 1 });
 

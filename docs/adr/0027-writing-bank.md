@@ -69,15 +69,15 @@ prompt and on the admin's check.
 
 ## Update: filters and batch actions
 
-- **Filters.** Besides level and status, approved questions can be shown with **No hints** (none made at all, in any
-  language; drafted ones count as made) and **No samples** (no sample answers made at all), as on/off toggles. Each
+- **Filters.** Besides level and status, approved questions can be shown with **No hints in** Vietnamese, French
+  and/or German (missing hints, drafted or approved, in any ticked language) and **No samples** (none made yet). Each
   row shows hints approved and to check per language, sample answers' state, and "Being made…" while a job runs.
-- **Batch actions.** Tick questions (or "Select all shown") and act on up to 200 at once, in one transaction:
-  approve or reject drafts; for approved ones make hints in chosen languages, make sample answers, approve drafted
-  hints or samples, archive, or return to drafts; restore or delete archived ones. Questions an action doesn't apply
-  to are skipped and counted, never an error. "Make" only fills gaps: not where hints or samples exist or are being
-  made (redo one on its own page). Hints and samples made in a batch are approved automatically as they arrive (the owner's choice), if they pass the same checks as an admin's approval; any that fail stay drafts. Approving in a batch runs the same checks as an admin's edit. Approved questions
-  can't be deleted in a batch: archive them first.
+- **Batch actions.** Tick questions (or "Select all shown") and act on up to 200 at once, in one transaction. On
+  the Approved tab there are just two: **Make hints** (in the languages ticked under "No hints in") and **Make
+  samples**. They only fill gaps (not where hints or samples exist or are being made; redo one on its own page), and
+  what they make is approved automatically as it arrives if it passes the same checks as an admin's approval (any
+  that fail stay drafts). The To check tab approves or rejects drafts; the Archived tab restores or deletes. Skipped
+  questions are counted, never an error. The API also keeps approve-drafts, archive and back-to-drafts batch actions.
 
 ## Consequences
 

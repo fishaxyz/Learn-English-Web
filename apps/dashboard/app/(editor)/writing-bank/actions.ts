@@ -41,7 +41,7 @@ export const writingBank = async (
   filter: {
     level: CefrLevel | null;
     status: WritingQuestionStatus | null;
-    noHints: boolean;
+    noHintsIn: string[];
     noSamples: boolean;
   }
 ): Promise<Result<BankOverview>> =>

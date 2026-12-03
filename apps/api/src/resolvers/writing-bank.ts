@@ -5,9 +5,9 @@ import * as bank from "../modules/writing/bank";
 /** The writing bank (ADR 0027): admins make and approve questions; learners get approved ones. */
 export const writingBankResolvers: Resolvers = {
   Query: {
-    writingBank: async (_, { siteId, level, status, noHints, noSamples }, ctx) => {
+    writingBank: async (_, { siteId, level, status, noHintsIn, noSamples }, ctx) => {
       authorize(await ctx.actor(), siteId, "writing.bank");
-      return bank.overview(ctx.db, siteId, { level, status, noHints, noSamples });
+      return bank.overview(ctx.db, siteId, { level, status, noHintsIn, noSamples });
     },
     writingBankQuestion: async (_, { siteId, id }, ctx) => {
       authorize(await ctx.actor(), siteId, "writing.bank");

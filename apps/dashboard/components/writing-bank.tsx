@@ -142,8 +142,11 @@ export function LooksLike({ similar }: { similar: { id: string; text: string; st
 type View = {
   level: CefrLevel | null;
   status: WritingQuestionStatus;
-  /** Approved questions only: those with no hints at all yet, or no sample answers yet. */
-  noHints: boolean;
+  /**
+   * Approved questions only. The ticked languages: show questions without hints in any of them, and "Make hints"
+   * makes hints in them. And whether to show only questions with no sample answers.
+   */
+  hintLocales: string[];
   noSamples: boolean;
 };
 
@@ -155,17 +158,10 @@ const BATCH: Record<WritingQuestionStatus, { action: BatchAction; label: string;
     { action: "APPROVE", label: "Approve", done: "approved" },
     { action: "DELETE", label: "Reject", done: "rejected", danger: true },
   ],
+  // Approved questions: just fill in what's missing (made in a batch, they're approved automatically).
   APPROVED: [
     { action: "MAKE_HINTS", label: "✨ Make hints", done: "getting hints (approved automatically)" },
-    {
-      action: "MAKE_SAMPLES",
-      label: "✨ Make sample answers",
-      done: "getting sample answers (approved automatically)",
-    },
-    { action: "APPROVE_HINTS", label: "Approve drafted hints", done: "with hints approved" },
-    { action: "APPROVE_SAMPLES", label: "Approve drafted samples", done: "with sample answers approved" },
-    { action: "ARCHIVE", label: "Archive", done: "archived" },
-    { action: "DRAFT", label: "Back to drafts", done: "back in the drafts" },
+    { action: "MAKE_SAMPLES", label: "✨ Make samples", done: "getting sample answers (approved automatically)" },
   ],
   ARCHIVED: [
     { action: "APPROVE", label: "Restore", done: "restored" },
@@ -176,18 +172,16 @@ const BATCH: Record<WritingQuestionStatus, { action: BatchAction; label: string;
 const SKIPPED: Partial<Record<BatchAction, string>> = {
   MAKE_HINTS: "they already have those hints, or are getting some",
   MAKE_SAMPLES: "they already have sample answers, or are getting some",
-  APPROVE_HINTS: "nothing drafted, or it needs fixing on the question's page",
-  APPROVE_SAMPLES: "nothing drafted, or it needs fixing on the question's page",
 };
 
 /**
  * The Writing Bank's list (ADR 0027): ask the local AI for questions at a level, then check the drafts: approve,
- * edit or reject each, or tick several and act on them at once. Approved questions can be filtered by what they still
- * need (hints in a language, sample answers), and their hints and samples made and approved in a batch.
+ * edit or reject each, or tick several and act on them at once. Approved questions can be filtered by what they're
+ * missing (hints in the ticked languages, sample answers), and those made for many at once.
  */
 export function WritingBankAdmin({ siteId, initial }: { siteId: string; initial: BankOverview }) {
   const [data, setData] = useState(initial);
-  const [view, setView] = useState<View>({ level: null, status: "DRAFT", noHints: false, noSamples: false });
+  const [view, setView] = useState<View>({ level: null, status: "DRAFT", hintLocales: [], noSamples: false });
   const [makeLevel, setMakeLevel] = useState<CefrLevel>("B1");
   const [howMany, setHowMany] = useState(5);
   const [topic, setTopic] = useState("");
@@ -195,7 +189,6 @@ export function WritingBankAdmin({ siteId, initial }: { siteId: string; initial:
   const [message, setMessage] = useState<{ tone: "good" | "bad"; text: string } | null>(null);
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [batchLocales, setBatchLocales] = useState<string[]>(["vi"]);
   const [pending, start] = useTransition();
   const wasWorking = useRef(initial.state === "WORKING");
 
@@ -204,7 +197,7 @@ export function WritingBankAdmin({ siteId, initial }: { siteId: string; initial:
       const r = await actions.writingBank(siteId, {
         level: v.level,
         status: v.status,
-        noHints: v.status === "APPROVED" && v.noHints,
+        noHintsIn: v.status === "APPROVED" ? v.hintLocales : [],
         noSamples: v.status === "APPROVED" && v.noSamples,
       });
       if (r.ok) {
@@ -276,7 +269,12 @@ export function WritingBankAdmin({ siteId, initial }: { siteId: string; initial:
     if (b.action === "DELETE" && !window.confirm(`${b.label} ${ids.length} question(s) for good?`)) return;
     setMessage(null);
     start(async () => {
-      const r = await actions.batchQuestions(siteId, ids, b.action, b.action.endsWith("HINTS") ? batchLocales : null);
+      const r = await actions.batchQuestions(
+        siteId,
+        ids,
+        b.action,
+        b.action.endsWith("HINTS") ? view.hintLocales : null
+      );
       if (!r.ok) {
         setMessage({ tone: "bad", text: r.message });
         return;
@@ -406,25 +404,30 @@ export function WritingBankAdmin({ siteId, initial }: { siteId: string; initial:
           ))}
         </div>
         {view.status === "APPROVED" ? (
-          <div role="group" aria-label="Show only" className="flex flex-wrap items-center gap-1.5 text-sm">
-            <span className="mr-1 text-muted">Show only:</span>
-            {/* Toggles: filled while on; both on shows questions with neither. */}
-            <button
-              type="button"
-              aria-pressed={view.noHints}
-              onClick={() => show({ noHints: !view.noHints })}
-              className={pill}
-            >
-              No hints
-            </button>
-            <button
-              type="button"
-              aria-pressed={view.noSamples}
-              onClick={() => show({ noSamples: !view.noSamples })}
-              className={pill}
-            >
+          <div role="group" aria-label="Show only" className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+            <span role="group" aria-label="No hints in" className="flex flex-wrap items-center gap-3">
+              <span className="font-semibold">No hints in:</span>
+              {Object.entries(LANGUAGE_NAMES).map(([locale, name]) => (
+                <label key={locale} className="flex items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={view.hintLocales.includes(locale)}
+                    onChange={() =>
+                      show({
+                        hintLocales: view.hintLocales.includes(locale)
+                          ? view.hintLocales.filter((l) => l !== locale)
+                          : [...view.hintLocales, locale],
+                      })
+                    }
+                  />
+                  {name}
+                </label>
+              ))}
+            </span>
+            <label className="flex items-center gap-1.5 font-semibold">
+              <input type="checkbox" checked={view.noSamples} onChange={(e) => show({ noSamples: e.target.checked })} />
               No samples
-            </button>
+            </label>
           </div>
         ) : null}
       </div>
@@ -450,31 +453,19 @@ export function WritingBankAdmin({ siteId, initial }: { siteId: string; initial:
             Select all shown
           </label>
           <span className="text-sm text-muted">{selected.size} chosen</span>
-          {view.status === "APPROVED" ? (
-            <span role="group" aria-label="Hint languages for the batch" className="flex items-center gap-2 text-sm">
-              <span className="text-muted">· Hints in</span>
-              {Object.entries(LANGUAGE_NAMES).map(([locale, name]) => (
-                <label key={locale} className="flex items-center gap-1">
-                  <input
-                    type="checkbox"
-                    checked={batchLocales.includes(locale)}
-                    onChange={() =>
-                      setBatchLocales((old) =>
-                        old.includes(locale) ? old.filter((l) => l !== locale) : [...old, locale]
-                      )
-                    }
-                  />
-                  {name}
-                </label>
-              ))}
-            </span>
-          ) : null}
           <span className="flex basis-full flex-wrap gap-1.5 lg:ml-auto lg:basis-auto">
             {BATCH[view.status].map((b) => (
               <button
                 key={b.action}
                 type="button"
-                disabled={pending || !selected.size || (b.action === "MAKE_HINTS" && !batchLocales.length)}
+                disabled={pending || !selected.size || (b.action === "MAKE_HINTS" && !view.hintLocales.length)}
+                title={
+                  b.action === "MAKE_HINTS"
+                    ? view.hintLocales.length
+                      ? `In ${view.hintLocales.map((l) => LANGUAGE_NAMES[l]).join(", ")}`
+                      : "Tick the languages under “No hints in” first"
+                    : undefined
+                }
                 onClick={() => runBatch(b)}
                 className={`${small} ${b.danger ? "hover:border-bad hover:text-bad" : ""}`}
               >
@@ -490,7 +481,7 @@ export function WritingBankAdmin({ siteId, initial }: { siteId: string; initial:
           {view.status === "DRAFT"
             ? "Nothing to check. Make some questions above."
             : view.status === "APPROVED"
-              ? view.noHints || view.noSamples
+              ? view.hintLocales.length || view.noSamples
                 ? "Nothing here: every approved question shown has them."
                 : "No approved questions yet."
               : "Nothing archived."}
