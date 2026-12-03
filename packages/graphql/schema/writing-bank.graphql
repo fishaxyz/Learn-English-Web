@@ -136,9 +136,9 @@ enum WritingBatchAction {
   DRAFT
   "Drafts and archived questions only (archive an approved one first)."
   DELETE
-  "Hints in the languages given, for approved questions that have none in them."
+  "Hints in the languages given, for approved questions that have none in them; approved as they arrive."
   MAKE_HINTS
-  "Sample answers, for approved questions that have none."
+  "Sample answers, for approved questions that have none; approved as they arrive."
   MAKE_SAMPLES
   "Drafted hints (in the languages given, or all) that pass the checks."
   APPROVE_HINTS

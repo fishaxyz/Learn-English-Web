@@ -156,8 +156,12 @@ const BATCH: Record<WritingQuestionStatus, { action: BatchAction; label: string;
     { action: "DELETE", label: "Reject", done: "rejected", danger: true },
   ],
   APPROVED: [
-    { action: "MAKE_HINTS", label: "✨ Make hints", done: "getting hints" },
-    { action: "MAKE_SAMPLES", label: "✨ Make sample answers", done: "getting sample answers" },
+    { action: "MAKE_HINTS", label: "✨ Make hints", done: "getting hints (approved automatically)" },
+    {
+      action: "MAKE_SAMPLES",
+      label: "✨ Make sample answers",
+      done: "getting sample answers (approved automatically)",
+    },
     { action: "APPROVE_HINTS", label: "Approve drafted hints", done: "with hints approved" },
     { action: "APPROVE_SAMPLES", label: "Approve drafted samples", done: "with sample answers approved" },
     { action: "ARCHIVE", label: "Archive", done: "archived" },

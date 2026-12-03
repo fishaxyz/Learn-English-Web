@@ -446,7 +446,15 @@ describe.skipIf(!testDatabaseUrl)("the writing bank", () => {
     const NEEDS = `query($siteId: ID!, $noHints: Boolean, $noSamples: Boolean) {
       writingBank(siteId: $siteId, level: B1, status: APPROVED, noHints: $noHints, noSamples: $noSamples) {
         questions { id text hintLocales draftHintLocales working samplesStatus } } }`;
-    type Need = { id: string; text: string; hintLocales: string[]; draftHintLocales: string[]; working: boolean };
+    type Need = {
+      id: string;
+      text: string;
+      hintLocales: string[];
+      draftHintLocales: string[];
+      working: boolean;
+      samplesStatus: string | null;
+    };
+    const byIdOf = (list: Need[], id: string) => list.find((q) => q.id === id);
     const needs = async (vars: Record<string, unknown>) =>
       ((await h.gql(NEEDS, { siteId: site(), ...vars }, owner())).data?.writingBank as { questions: Need[] }).questions;
     const run = async (ids: string[], action: string, locales?: string[]) =>
@@ -485,30 +493,40 @@ describe.skipIf(!testDatabaseUrl)("the writing bank", () => {
         .sort()
     ).toEqual(ids.slice(0, 2).sort());
     expect(await run(ids, "MAKE_HINTS", ["fr"])).toEqual({ changed: 1, skipped: 2 }); // two already being made
-    for (let i = 0; i < 3; i++) await complete((await claim("writing.hints"))!, HINTS_RESULT);
-    // Drafted hints count: none of the three is "no hints" now.
-    expect(mine(await needs({ noHints: true }))).toEqual([]);
-    const all = mine(await needs({}));
-    expect(all.map((q) => [q.draftHintLocales, q.working])).toEqual(Array(3).fill([["fr"], false]));
+    // Batch-made hints are approved as they arrive, unless they fail the checks (here the third's has no starter).
+    for (let i = 0; i < 3; i++) {
+      const job = (await claim("writing.hints"))!;
+      const bad = job.payload.questionId === ids[2];
+      await complete(job, bad ? { ...HINTS_RESULT, starter: { text: "", translation: "" } } : HINTS_RESULT);
+    }
+    expect(mine(await needs({ noHints: true }))).toEqual([]); // all three have hints now
+    const byId = new Map(mine(await needs({})).map((q) => [q.id, q]));
+    expect(ids.map((id) => [byId.get(id)?.hintLocales, byId.get(id)?.draftHintLocales, byId.get(id)?.working])).toEqual(
+      [
+        [["fr"], [], false],
+        [["fr"], [], false],
+        [[], ["fr"], false],
+      ]
+    );
+    // The draft that failed still fails: nothing to approve in a batch.
+    expect(await run(ids, "APPROVE_HINTS")).toEqual({ changed: 0, skipped: 3 });
 
-    // Approve the drafted hints of two; the third stays a draft.
-    expect(await run(ids.slice(0, 2), "APPROVE_HINTS")).toEqual({ changed: 2, skipped: 0 });
-    expect(mine(await needs({})).filter((q) => q.hintLocales.includes("fr"))).toHaveLength(2);
-
-    // Samples, then approve them; a question already with samples is skipped.
+    // Batch-made sample answers are approved as they arrive too.
     expect(await run([ids[0]!], "MAKE_SAMPLES")).toEqual({ changed: 1, skipped: 0 });
-    await complete((await claim("writing.samples"))!, {
+    const samplesJob = (await claim("writing.samples"))!;
+    expect(samplesJob.payload).toMatchObject({ questionId: ids[0], approve: true });
+    await complete(samplesJob, {
       natural: { text: "I use maps.", note: "n" },
       academic: { text: "I utilise maps.", note: "a" },
     });
-    // Drafted samples count too: only the other two have none.
     expect(
       mine(await needs({ noSamples: true }))
         .map((q) => q.id)
         .sort()
     ).toEqual([ids[1], ids[2]].sort());
+    expect(byIdOf(mine(await needs({})), ids[0]!)?.samplesStatus).toBe("APPROVED");
     expect(mine(await needs({ noHints: true, noSamples: true }))).toEqual([]);
-    expect(await run(ids, "APPROVE_SAMPLES")).toEqual({ changed: 1, skipped: 2 });
+    expect(await run(ids, "APPROVE_SAMPLES")).toEqual({ changed: 0, skipped: 3 }); // nothing drafted
     expect(await run([ids[0]!], "MAKE_SAMPLES")).toEqual({ changed: 0, skipped: 1 });
 
     // Approved questions can't be deleted in a batch: archive them first.

@@ -2211,9 +2211,9 @@ export type WritingBatchAction =
   | 'DELETE'
   /** Back to the drafts. */
   | 'DRAFT'
-  /** Hints in the languages given, for approved questions that have none in them. */
+  /** Hints in the languages given, for approved questions that have none in them; approved as they arrive. */
   | 'MAKE_HINTS'
-  /** Sample answers, for approved questions that have none. */
+  /** Sample answers, for approved questions that have none; approved as they arrive. */
   | 'MAKE_SAMPLES';
 
 export type WritingBatchResult = {

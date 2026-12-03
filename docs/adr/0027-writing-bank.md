@@ -76,7 +76,7 @@ prompt and on the admin's check.
   approve or reject drafts; for approved ones make hints in chosen languages, make sample answers, approve drafted
   hints or samples, archive, or return to drafts; restore or delete archived ones. Questions an action doesn't apply
   to are skipped and counted, never an error. "Make" only fills gaps: not where hints or samples exist or are being
-  made (redo one on its own page). Approving in a batch runs the same checks as an admin's edit. Approved questions
+  made (redo one on its own page). Hints and samples made in a batch are approved automatically as they arrive (the owner's choice), if they pass the same checks as an admin's approval; any that fail stay drafts. Approving in a batch runs the same checks as an admin's edit. Approved questions
   can't be deleted in a batch: archive them first.
 
 ## Consequences

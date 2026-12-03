@@ -747,8 +747,8 @@ export const MAX_BATCH_QUESTIONS = 200;
 /**
  * One action on many questions, in one transaction. Questions it doesn't apply to are skipped and counted, never an
  * error: only drafts and archived ones can be deleted (archive an approved one first); hints and samples are made and
- * approved for approved questions only, and "make" only fills gaps (not where they exist or are being made); drafted
- * hints and samples that fail an admin's checks stay drafts.
+ * approved for approved questions only, and "make" only fills gaps (not where they exist or are being made). Hints and
+ * samples made in a batch are approved automatically when they arrive; any that fail an admin's checks stay drafts.
  */
 export async function batch(
   db: Database,
@@ -802,10 +802,11 @@ export async function batch(
         // Not while hints or samples are already being made for it; only the languages it has none in.
         const missing = langs.filter((l) => !its.some((h) => h.locale === l));
         if (!approved || busy.has(row.id) || !missing.length) continue;
-        for (const l of missing) await queueHints(tx, row, l, actorUserId);
+        // Batch-made hints and samples are approved as they arrive (if they pass the checks), the owner's choice.
+        for (const l of missing) await queueHints(tx, row, l, actorUserId, true);
       } else if (action === "MAKE_SAMPLES") {
         if (!approved || row.samples || busy.has(row.id)) continue;
-        await queueSamples(tx, row, actorUserId);
+        await queueSamples(tx, row, actorUserId, true);
       } else if (action === "APPROVE_HINTS") {
         const drafts = its.filter(
           (h) => h.status === "DRAFT" && (!langs.length || langs.includes(h.locale as HintLanguage))
