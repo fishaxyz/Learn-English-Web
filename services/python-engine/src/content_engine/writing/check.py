@@ -86,11 +86,16 @@ class Issue:
     category: str
     label: str
     explanation: str
+    # Where the fix sits in the corrected text (start == end when words were taken out); None for a word to check.
+    fix_start: int | None = None
+    fix_end: int | None = None
 
     def as_result(self) -> dict[str, object]:
         return {
             "start": self.start,
             "end": self.end,
+            "fixStart": self.fix_start,
+            "fixEnd": self.fix_end,
             "original": self.original,
             "suggestion": self.suggestion,
             "category": self.category,
@@ -170,10 +175,12 @@ def _issues(sentence: str, corrected: str, correction: Correction) -> list[Issue
     orig = annotator.parse(sentence, tokenise=True)
     issues: list[Issue] = []
     if corrected != sentence:
-        for edit in annotator.annotate(orig, annotator.parse(corrected, tokenise=True)):
+        fixed = annotator.parse(corrected, tokenise=True)
+        for edit in annotator.annotate(orig, fixed):
             if edit.type == "noop":
                 continue
             start, end = _span(orig, edit.o_start, edit.o_end, len(sentence))
+            fix_start, fix_end = _span(fixed, edit.c_start, edit.c_end, len(corrected))
             issues.append(
                 Issue(
                     start=start,
@@ -183,6 +190,8 @@ def _issues(sentence: str, corrected: str, correction: Correction) -> list[Issue
                     category=_category(edit.type),
                     label=_label(edit.type, edit.o_toks if edit.o_toks else edit.c_toks),
                     explanation=_reason(edit.type, edit.o_str, edit.c_str, correction.notes),
+                    fix_start=fix_start,
+                    fix_end=fix_end,
                 )
             )
     covered = [(i.start, i.end) for i in issues]

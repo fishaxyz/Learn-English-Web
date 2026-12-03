@@ -61,6 +61,10 @@ The owner asked for a second mode next to free writing, and chose:
   why); a click on a mark picks its card. A ruled-paper, red-pen version with margin notes and a teacher's comment
   was tried and taken back at the owner's request; `reviewWriting` still returns a comment the page doesn't show,
   and is only called for answers (for the verdict).
+- **Fixes highlighted, explanations on hover.** Each issue also says where its fix sits in the corrected text
+  (`fixStart`/`fixEnd`, from ERRANT's side of the edit), so the corrected text highlights every fix in green.
+  Hovering over (or focusing) a mistake or a fix pops up a small card with its type, the change and the reason;
+  the cards below stay for phones and for reading them all at once.
 
 ## Update: longer writing and richer hints
 

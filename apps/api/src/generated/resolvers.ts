@@ -1990,6 +1990,9 @@ export type WritingIssue = {
   category: WritingCategory;
   end: Scalars['Int']['output'];
   explanation: Scalars['String']['output'];
+  fixEnd?: Maybe<Scalars['Int']['output']>;
+  /** Where the fix sits in the corrected text (code points; start == end when words were taken out). Null for a word to check. */
+  fixStart?: Maybe<Scalars['Int']['output']>;
   /** The kind of mistake in a learner's words, e.g. "Verb tense" or "Missing article". */
   label: Scalars['String']['output'];
   /** The learner's words (empty for a missing word). */
@@ -3392,6 +3395,8 @@ export type WritingIssueResolvers<ContextType = GraphQLContext, ParentType exten
   category?: Resolver<ResolversTypes['WritingCategory'], ParentType, ContextType>;
   end?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   explanation?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  fixEnd?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  fixStart?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   label?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   original?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   start?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;

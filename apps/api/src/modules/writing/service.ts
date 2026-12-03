@@ -21,6 +21,8 @@ const issue = z.object({
   category: z.enum(["GRAMMAR", "WORD_CHOICE", "SPELLING", "PUNCTUATION"]),
   label: z.string(),
   explanation: z.string(),
+  fixStart: z.number().int().min(0).nullable().default(null),
+  fixEnd: z.number().int().min(0).nullable().default(null),
 });
 const correction = z.object({
   original: z.string(),

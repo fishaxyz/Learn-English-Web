@@ -109,7 +109,11 @@ test("a learner checks free writing, and the mode is kept in the address", async
   await expect(result.getByRole("heading", { name: "3 things to fix", exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(result.getByLabel("Does it answer the question?")).toHaveCount(0); // no question, no verdict
   await expect(result.getByText("Grammar · 3")).toBeVisible();
-  await expect(result.getByText("Yesterday I went to the shop and bought an apple.", { exact: true })).toBeVisible();
+  // (Visible text only: each fix carries its hidden pop-up.)
+  await expect(result.getByText("Corrected:").locator("..").locator("p")).toHaveText(
+    "Yesterday I went to the shop and bought an apple.",
+    { useInnerText: true }
+  );
 
   // Each mistake is marked on the learner's own words and explained in a card; a mark picks its card.
   const mistakes = panel.getByRole("list", { name: "Mistakes" });
@@ -119,6 +123,20 @@ test("a learner checks free writing, and the mode is kept in the address", async
   await expect(result.getByTestId("teacher-comment")).toHaveCount(0);
   await result.getByRole("button", { name: "Grammar: Article or determiner (“a”)" }).click();
   await expect(mistakes.getByRole("button", { pressed: true })).toContainText("Use 'an' before a vowel sound.");
+
+  // Hovering over a mistake pops up its explanation.
+  const tip = result.getByRole("tooltip").filter({ hasText: "Use the past tense for finished actions." });
+  await expect(tip.first()).toBeHidden();
+  await result.getByRole("button", { name: "Grammar: Verb tense (“go”)" }).hover();
+  await expect(tip.first()).toBeVisible();
+
+  // The corrected text highlights each fix, and hovering one explains it too.
+  const fixes = result.locator("[data-fix]");
+  await expect(fixes).toHaveText(["went", "bought", "an"]);
+  await fixes.nth(1).hover();
+  await expect(
+    result.getByRole("tooltip").filter({ hasText: "'Buy' is irregular: its past tense is 'bought'." }).last()
+  ).toBeVisible();
 
   // One paragraph: one button for its better versions.
   await result.getByRole("button", { name: "✨ Show natural & academic versions", exact: true }).click();

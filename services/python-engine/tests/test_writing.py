@@ -71,6 +71,17 @@ def test_each_change_sits_on_the_learners_words_with_its_type() -> None:
     assert {i["category"] for i in found} == {"GRAMMAR"}
 
 
+def test_each_fix_is_found_in_the_corrected_text() -> None:
+    corrected = "Yesterday I went to the shop and bought an apple."
+    found = check_writing("Yesterday I go to the shop and buyed a apple.", Fixed(corrected))["issues"]
+    assert [corrected[i["fixStart"] : i["fixEnd"]] for i in found] == ["went", "bought", "an"]  # type: ignore[index, misc]
+    taken = issues("It help me for find a job.", "It helps me find a job.")
+    out = next(i for i in taken if i["original"] == "for")
+    assert out["fixStart"] == out["fixEnd"]  # nothing to show where words were taken out
+    unsure = issues("The shopkeper was nice.", "The shopkeper was nice.")
+    assert (unsure[0]["fixStart"], unsure[0]["fixEnd"]) == (None, None)
+
+
 def test_words_added_or_taken_away_are_named_by_what_they_are() -> None:
     found = issues(
         "She is good teacher and it help me for find job.", "She is a good teacher and it helps me find a job."

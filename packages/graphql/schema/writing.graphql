@@ -21,6 +21,9 @@ type WritingIssue {
   "The kind of mistake in a learner's words, e.g. \"Verb tense\" or \"Missing article\"."
   label: String!
   explanation: String!
+  "Where the fix sits in the corrected text (code points; start == end when words were taken out). Null for a word to check."
+  fixStart: Int
+  fixEnd: Int
 }
 
 "A better way to say it, and what makes it so."

@@ -553,9 +553,7 @@ function Result({ run, question, busy }: { run: Run; question: string | null; bu
           <div className="flex flex-col gap-1 text-sm">
             <span className="font-bold text-good">Corrected:</span>
             {run.paragraphs.map((p, i) => (
-              <p key={i} className="font-serif text-base">
-                {p.result?.corrected ?? p.text}
-              </p>
+              <Fixed key={i} para={p} offset={offsets[i] ?? 0} selected={selected} onPick={pick} />
             ))}
           </div>
         ) : null}
@@ -645,15 +643,18 @@ function Marked({
     const words = chars.slice(issue.start, issue.end).join("");
     const style = CATEGORY[issue.category];
     parts.push(
-      <button
-        key={i}
-        type="button"
-        onClick={() => onPick(i)}
-        aria-label={`${style.name}: ${issue.label}${words ? ` (“${words}”)` : ""}`}
-        className={`rounded-md px-0.5 underline decoration-2 underline-offset-4 transition ${style.mark} ${selected === i ? "ring-2 ring-accent" : ""}`}
-      >
-        {words || <span aria-hidden="true">‸</span>}
-      </button>
+      <span key={i} className="group relative inline-block">
+        <button
+          type="button"
+          onClick={() => onPick(i)}
+          aria-label={`${style.name}: ${issue.label}${words ? ` (“${words}”)` : ""}`}
+          aria-describedby={`explain-${i}`}
+          className={`rounded-md px-0.5 underline decoration-2 underline-offset-4 transition ${style.mark} ${selected === i ? "ring-2 ring-accent" : ""}`}
+        >
+          {words || <span aria-hidden="true">‸</span>}
+        </button>
+        <Explain id={`explain-${i}`} issue={issue} />
+      </span>
     );
     at = issue.end;
   });
@@ -701,6 +702,72 @@ function BetterVersions({ text, question, label }: { text: string; question: str
       {state.status === "loading" ? <span className="text-sm text-muted">This takes up to a minute.</span> : null}
       {state.status === "error" ? <span className="text-sm font-semibold text-bad">{state.message}</span> : null}
     </div>
+  );
+}
+
+/** The corrected paragraph, each fix highlighted; hovering one explains it, a click picks its card. */
+function Fixed({
+  para,
+  offset,
+  selected,
+  onPick,
+}: {
+  para: Para;
+  offset: number;
+  selected: number | null;
+  onPick: (i: number) => void;
+}) {
+  if (!para.result) return <p className="font-serif text-lg leading-relaxed">{para.text}</p>;
+  const chars = Array.from(para.result.corrected); // code points, as the API counts
+  const fixes = para.result.issues
+    .map((issue, k) => ({ issue, i: offset + k }))
+    .filter(({ issue }) => issue.fixStart != null && issue.fixEnd != null && issue.fixEnd > issue.fixStart)
+    .sort((a, b) => (a.issue.fixStart ?? 0) - (b.issue.fixStart ?? 0));
+  const parts: React.ReactNode[] = [];
+  let at = 0;
+  for (const { issue, i } of fixes) {
+    const start = issue.fixStart ?? 0;
+    const end = issue.fixEnd ?? 0;
+    if (start < at) continue;
+    if (start > at) parts.push(chars.slice(at, start).join(""));
+    const words = chars.slice(start, end).join("");
+    parts.push(
+      <span key={i} className="group relative inline-block">
+        <button
+          type="button"
+          data-fix=""
+          onClick={() => onPick(i)}
+          aria-label={`Fixed: ${words}`}
+          aria-describedby={`explain-fix-${i}`}
+          className={`rounded-md bg-good-soft px-0.5 font-semibold text-good transition ${selected === i ? "ring-2 ring-accent" : ""}`}
+        >
+          {words}
+        </button>
+        <Explain id={`explain-fix-${i}`} issue={issue} />
+      </span>
+    );
+    at = end;
+  }
+  if (at < chars.length) parts.push(chars.slice(at).join(""));
+  return <p className="font-serif text-lg leading-relaxed">{parts}</p>;
+}
+
+/** The pop-up card over a mark or a fix: what kind of mistake, the change, and why. */
+function Explain({ id, issue }: { id: string; issue: Issue }) {
+  const style = CATEGORY[issue.category];
+  return (
+    <span
+      role="tooltip"
+      id={id}
+      className="pointer-events-none invisible absolute top-full left-1/2 z-30 mt-2 flex w-max max-w-[min(20rem,80vw)] -translate-x-1/2 flex-col gap-1.5 rounded-2xl border border-line bg-surface p-3 text-left font-sans text-sm leading-snug text-ink opacity-0 shadow-lift transition group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100"
+    >
+      <span className="flex flex-wrap items-center gap-2">
+        <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${style.chip}`}>{style.name}</span>
+        <span className="font-semibold text-muted">{issue.label}</span>
+      </span>
+      <Change issue={issue} />
+      <span>{issue.explanation}</span>
+    </span>
   );
 }
 

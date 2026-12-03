@@ -25,6 +25,8 @@ const MARKED: WritingCorrectionResult = {
       category: "GRAMMAR",
       label: "Subject-verb agreement",
       explanation: "With he, she or it, add -s.",
+      fixStart: 3,
+      fixEnd: 7,
     },
   ],
 };
@@ -36,7 +38,7 @@ const HINTS: WritingHintsResult = {
 };
 
 const CHECK = `mutation($text: String!) { checkWriting(text: $text) {
-  original corrected isCorrect issues { start end original suggestion category label explanation } } }`;
+  original corrected isCorrect issues { start end original suggestion category label explanation fixStart fixEnd } } }`;
 const REVIEW = `mutation($text: String!, $question: String) { reviewWriting(text: $text, question: $question) {
   comment relevance { verdict feedback } } }`;
 const REWRITE = `mutation($text: String!, $question: String) { rewriteWriting(text: $text, question: $question) {

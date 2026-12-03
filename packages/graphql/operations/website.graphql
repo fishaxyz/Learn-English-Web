@@ -226,6 +226,8 @@ mutation CheckWriting($text: String!) {
       category
       label
       explanation
+      fixStart
+      fixEnd
     }
   }
 }
