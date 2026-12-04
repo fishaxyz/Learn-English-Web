@@ -8,7 +8,8 @@ import type { JSONContent } from "@tiptap/core";
  */
 export type ScriptFile = { title: string | null; summary: string | null; paragraphs: string[] };
 
-const LETTER = /^[A-Z](?:[.)]\s*|\s{2,}|\t\s*)(?=\S)/;
+// "A  For most…", "A. For…", "A) For…" or a bold "**A** For…" (Word documents often make the letter bold).
+const LETTER = /^(?:\*\*([A-Z])\*\*\s+|[A-Z](?:[.)]\s*|\s{2,}|\t\s*))(?=\S)/;
 const SMALL = new Set(["a", "an", "the", "of", "and", "or", "in", "on", "at", "to", "for", "by", "with", "from"]);
 
 const tidy = (s: string) =>
@@ -31,6 +32,9 @@ function titleCase(s: string) {
 
 /** A heading line: short, not a paragraph (no IELTS letter, no full stop at the end). */
 const isHeading = (line: string) => line.length <= 150 && !LETTER.test(line) && !/[.!?:]$/.test(line);
+/** A summary line under the title: a heading, or a short question ("Do animals mourn their dead…?"). */
+const isSummary = (line: string) =>
+  line.length <= 200 && !LETTER.test(line) && (isHeading(line) || /\?\**$/.test(line));
 
 export function parseScriptFile(text: string): ScriptFile {
   const lines = text
@@ -42,7 +46,7 @@ export function parseScriptFile(text: string): ScriptFile {
   // A title (and a summary) only when the text has paragraphs after them.
   if (lines.length > 1 && isHeading(lines[0] ?? "")) {
     title = titleCase(plain(lines.shift() ?? ""));
-    if (lines.length > 1 && isHeading(lines[0] ?? "")) summary = plain(lines.shift() ?? "");
+    if (lines.length > 1 && isSummary(lines[0] ?? "")) summary = plain(lines.shift() ?? "");
   }
   const paragraphs = lines.map((l) => tidy(l.replace(LETTER, ""))).filter(Boolean);
   return { title, summary, paragraphs };

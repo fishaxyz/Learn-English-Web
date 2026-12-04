@@ -125,6 +125,68 @@ describe("the vocabulary sheet", () => {
     });
   });
 
+  it("reads a sheet without numbers: items start at lines with a part of speech, a pronunciation or ↔", () => {
+    const sheet = [
+      "Grief Beyond Our Species",
+      "Vocabulary – IELTS 7.0",
+      "A. Vocabulary (Từ vựng)",
+      "ambiguous (adj) /æmˈbɪɡjuəs/ – mơ hồ",
+      "having more than one possible meaning, so it is unclear",
+      "Usage: ambiguous evidence/results/wording",
+      "Example: Behaviour that appears to express sorrow is inherently ambiguous.",
+      "→ Hành vi có vẻ thể hiện nỗi buồn vốn dĩ đã mơ hồ.",
+      "Synonyms:",
+      "unclear – neutral, everyday (trung tính)",
+      "Note: ❌ ambigious → ✅ ambiguous (chính tả)",
+      "ambiguity (n) – the state of being unclear (sự mơ hồ)",
+      "B. Phrases & collocations (Cụm từ & collocation)",
+      "by no means (phr) – hoàn toàn không",
+      "not at all; used to make a negative statement stronger",
+      "Usage: be by no means + adj/noun",
+      "Synonyms:",
+      "far from – more formal, written (trang trọng hơn)",
+      "C. Idioms (Thành ngữ)",
+      "the jury is still out (idiom) – vẫn chưa có kết luận",
+      "people have not yet decided whether something is true",
+      "Synonyms:",
+      "it remains unclear – neutral, academic (trung tính)",
+      "D. Useful structures (Cấu trúc câu đáng học)",
+      "however + adj, … – dù … đến đâu",
+      "Use: to admit a quality but show it does not change the main point",
+      "Example: …however compelling, cannot substitute for rigorous observation.",
+      "E. Paraphrase pairs (Cặp paraphrase)",
+      "by no means rare ↔ fairly common – khá phổ biến (Q1)",
+    ].join("\n");
+    const read = parseSheet(sheet);
+    expect(read.map((i) => [i.text, i.kind, i.partOfSpeech, i.language.meaning])).toEqual([
+      ["ambiguous", "KEYWORD", "adj", "mơ hồ"],
+      ["by no means", "COLLOCATION", "phr", "hoàn toàn không"],
+      ["the jury is still out", "IDIOM", "idiom", "vẫn chưa có kết luận"],
+      ["however + adj, …", "STRUCTURE", null, "dù … đến đâu"],
+      ["by no means rare", "PARAPHRASE", null, "khá phổ biến"],
+    ]);
+    const [word, phrase, , structure, pair] = read;
+    expect(word?.pronunciation).toBe("/æmˈbɪɡjuəs/");
+    expect(word?.definition).toBe("having more than one possible meaning, so it is unclear");
+    expect(word?.usage).toBe("ambiguous evidence/results/wording");
+    expect(word?.examples).toEqual([
+      {
+        text: "Behaviour that appears to express sorrow is inherently ambiguous.",
+        translation: "Hành vi có vẻ thể hiện nỗi buồn vốn dĩ đã mơ hồ.",
+      },
+    ]);
+    expect(word?.synonyms).toEqual([{ text: "unclear", note: "neutral, everyday", translation: "trung tính" }]);
+    // A related word under a note stays part of the note: it isn't an item of its own.
+    expect(word?.language.notes.map((n) => n.text)).toEqual([
+      "❌ ambigious → ✅ ambiguous (chính tả)",
+      "ambiguity (n) – the state of being unclear (sự mơ hồ)",
+    ]);
+    expect(phrase?.synonyms.map((s) => s.text)).toEqual(["far from"]);
+    expect(structure?.definition).toBe("to admit a quality but show it does not change the main point");
+    expect(pair?.pairedWith).toBe("fairly common");
+    expect(pair?.question).toBe("Q1");
+  });
+
   it("reads a plain list (nothing numbered) as one item per line, a meaning after a spaced dash", () => {
     const plainList = parseSheet("rely on\na grain of truth — một chút sự thật\n\nOnly recently have + S + V3");
     expect(plainList.map((i) => [i.text, i.kind, i.language.meaning])).toEqual([

@@ -179,10 +179,43 @@ function synonym(line: string) {
 
 type Context = "start" | "definition" | "usage" | "example" | "synonyms" | "note";
 
+/**
+ * In a sheet without numbers, whether a line starts an item: words before a spaced dash that carry an item's marks —
+ * a part of speech in brackets "(adj)", a pronunciation "/kənˈtenʃəs/" or a paraphrase's "↔". In a structures
+ * section a structure has no such marks, so any dash line there starts one (except in a list of synonyms).
+ */
+function startsItem(line: string, section: LexicalItemKind | null, context: Context, ahead: string[] = []) {
+  if (LABEL.test(line) || ARROW.test(line)) return false;
+  const [head = "", ...rest] = line.split(DASH);
+  if (PAIR.test(head)) return true;
+  if (!rest.length) return false;
+  if (PRONUNCIATION.test(head) && head.split(/\s+/).length <= 8) return true;
+  const pos = [...head.matchAll(/\(([^()]{1,15})\)/g)].some(([, inner = ""]) =>
+    PARTS_OF_SPEECH.has(inner.toLowerCase().replace(/\./g, "").trim())
+  );
+  // After a note, "ambiguity (n) – …" is more of the note (a related word), unless usage or examples follow it.
+  if (pos) return context !== "note" || ahead.some((l) => /^(usage|how to use|use|examples?)\s*:/i.test(l));
+  return section === "STRUCTURE" && context !== "synonyms" && head.split(/\s+/).length <= 15;
+}
+
+/** The two lines with text after `index` (up to the next item or section), to see what follows a line. */
+function nextLines(lines: string[], index: number) {
+  const ahead: string[] = [];
+  for (const line of lines.slice(index + 1)) {
+    if (!line) continue;
+    // Stop at the next item or section: what follows a line is its own definition and usage.
+    if (ahead.length === 2 || (!LABEL.test(line) && (DASH.test(line) || SECTION.test(line)))) break;
+    ahead.push(line);
+  }
+  return ahead;
+}
+
 /** Reads the sheet's items in order. Items repeated (same words, any case) count once: the first is kept. */
 export function parseSheet(sheet: string): SheetItem[] {
   const lines = sheet.split(/\r?\n/).map((l) => l.replace(/^\s*[-*•·]\s+/, "").trim());
   const numbered = lines.some((l) => NUMBERED.test(l));
+  // Without numbers: items start at lines that look like an item's first line; a plain list when none does.
+  const marked = !numbered && lines.some((l) => startsItem(l, null, "start"));
   const items: SheetItem[] = [];
   let section: LexicalItemKind | null = null;
   let item: SheetItem | null = null;
@@ -203,7 +236,7 @@ export function parseSheet(sheet: string): SheetItem[] {
       : null;
   };
 
-  for (const line of lines) {
+  for (const [index, line] of lines.entries()) {
     if (!line) {
       blankBefore = true;
       continue;
@@ -216,10 +249,11 @@ export function parseSheet(sheet: string): SheetItem[] {
       section = sectionKind(sectionLine?.[1] ?? line);
       item = null;
       translate = null;
+      context = "start";
       continue;
     }
     const n = NUMBERED.exec(line);
-    if (n || !numbered) {
+    if (n || (!numbered && (marked ? startsItem(line, section, context, nextLines(lines, index)) : true))) {
       begin(n?.[1] ?? line);
       continue;
     }

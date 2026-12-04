@@ -25,6 +25,25 @@ describe("a script file", () => {
     expect(read.paragraphs[6]).toMatch(/^Public attitudes/);
   });
 
+  it("reads a question under the title as the summary, and drops bold paragraph letters", () => {
+    const read = parseScriptFile(
+      [
+        "Grief Beyond Our Species",
+        "Do animals mourn their dead, or do we simply see ourselves in their behaviour?",
+        "**A**   In the spring of 2011, marine biologists observed a female dolphin.",
+        "**B** Part of the difficulty is that much of the evidence is **anecdotal**.",
+      ].join("\n")
+    );
+    expect(read).toEqual({
+      title: "Grief Beyond Our Species",
+      summary: "Do animals mourn their dead, or do we simply see ourselves in their behaviour?",
+      paragraphs: [
+        "In the spring of 2011, marine biologists observed a female dolphin.",
+        "Part of the difficulty is that much of the evidence is **anecdotal**.",
+      ],
+    });
+  });
+
   it("keeps plain paragraphs as they are, and a single line is a paragraph, not a title", () => {
     expect(parseScriptFile("A dog barked.\nB. The end came.\n")).toEqual({
       title: null,
