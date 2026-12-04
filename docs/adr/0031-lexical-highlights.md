@@ -12,8 +12,11 @@ owner wants the file's items highlighted in the script and the article, and the 
 
 ## Decision
 
-- **Step 2 has two cards and nothing else.** "Upload Vocabulary File" (the sheet, read as written; the lesson's
-  vocabulary list) and "Suggested Lexical by AI". The old "Words linked in the text" (AI links to the word bank)
+- **Step 2 is one of two ways, chosen first.** "Upload Vocabulary File" (the sheet, read as written) or "Suggest
+  with AI". Choosing one hides the other; a lesson that already has items opens on the way they came (the file when
+  any item is the sheet's). "↺ Start over" (after a confirm) removes every item of the draft and offers the choice
+  again; it waits while the AI is working. Published lessons keep their items. The chosen card lists the lesson's
+  vocabulary ("In the lesson" under the AI's drafts). The old "Words linked in the text" (AI links to the word bank)
   is no longer shown in the step; links already in a script still work.
 - **Highlights are found, not stored.** One matcher (`@english/graphql/lexical-match`) finds each item in the text
   every time it's shown, so editing the script never leaves a highlight behind. An item is read as the sheet writes

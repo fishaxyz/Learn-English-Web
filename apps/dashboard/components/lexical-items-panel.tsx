@@ -25,6 +25,8 @@ const LANGUAGES = [
 const languageName = (code: string) => LANGUAGES.find((l) => l.code === code)?.name ?? code;
 
 type Item = LexicalItemFieldsFragment;
+/** How the lesson's vocabulary is added: not chosen yet, the editor's file, or the AI's suggestions. */
+type Way = "choose" | "sheet" | "ai";
 
 /** Counts for the Lexical vocabulary header. */
 export function lexicalCounts(items: Item[]) {
@@ -442,6 +444,47 @@ export function LexicalItemsPanel({
       )
     ) : null;
 
+  // One way at a time (ADR 0031): the file or the AI. A lesson that has items already opens on the way they came.
+  const [picked, setPicked] = useState<Way | null>(null);
+  const inferred: Way = items.some((i) => i.source === "SHEET")
+    ? "sheet"
+    : items.some((i) => i.source === "AI") || suggestions.state !== "IDLE"
+      ? "ai"
+      : "choose";
+  const way = picked ?? inferred;
+
+  /** "Start over": every item of the draft goes (after a confirm), then the choice is offered again. */
+  function startOver() {
+    if (items.length && !window.confirm(`Start over? This removes all ${plural(items.length)} from this draft.`)) {
+      return;
+    }
+    start(async () => {
+      if (items.length) {
+        const r = await actions.deleteLexicalItems(
+          localizationId,
+          items.map((i) => i.id)
+        );
+        if (!r.ok) return setMessage({ card: way === "ai" ? "ai" : "sheet", tone: "bad", text: r.message });
+      }
+      setSheet("");
+      setKinds({});
+      setMessage(null);
+      setPicked("choose");
+      await refresh();
+    });
+  }
+  const startOverButton = editable ? (
+    <button
+      type="button"
+      onClick={startOver}
+      disabled={!canAct || suggestions.state === "WORKING"}
+      title={suggestions.state === "WORKING" ? "Wait for the AI to finish" : undefined}
+      className={secondary}
+    >
+      ↺ Start over
+    </button>
+  ) : null;
+
   const aiStatus =
     suggestions.state === "IDLE"
       ? hasScript
@@ -455,115 +498,173 @@ export function LexicalItemsPanel({
             ? `${plural(aiDrafts.length)} to check. Approved ones join the lesson's vocabulary and are highlighted in the script.`
             : "Nothing waiting: every suggestion has been approved or removed.";
 
+  if (way === "choose") {
+    const option =
+      "flex cursor-pointer flex-col gap-1 rounded-2xl border border-line bg-surface p-4 hover:border-accent has-[:checked]:border-accent has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent";
+    return (
+      <fieldset className={card} disabled={!editable}>
+        <legend className="sr-only">How to add the vocabulary</legend>
+        <p className="text-lg font-bold" aria-hidden="true">
+          How do you want to add the vocabulary?
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className={option}>
+            <span className="flex items-center gap-2 font-semibold">
+              <input
+                type="radio"
+                name={`${sheetId}-way`}
+                onChange={() => setPicked("sheet")}
+                className="accent-accent"
+              />
+              Upload Vocabulary File
+            </span>
+            <span className="text-sm text-muted">Your own vocabulary sheet (.txt or .docx), read as you wrote it.</span>
+          </label>
+          <label className={option}>
+            <span className="flex items-center gap-2 font-semibold">
+              <input type="radio" name={`${sheetId}-way`} onChange={() => setPicked("ai")} className="accent-accent" />
+              Suggest with AI
+            </span>
+            <span className="text-sm text-muted">
+              The local AI reads the script and suggests words, collocations, idioms and phrasal verbs, explained.
+            </span>
+          </label>
+        </div>
+        <p className="text-sm text-muted">
+          Choose one. You can start over later to use the other way (that removes the items added).
+        </p>
+      </fieldset>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-4">
-      <section aria-labelledby={`${sheetId}-title`} className={card}>
-        <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h3 id={`${sheetId}-title`} className="text-lg font-bold">
-            Upload Vocabulary File
-          </h3>
-          {lessonItems.length ? (
-            <span className="ml-auto text-sm text-muted" aria-live="polite">
-              {approved} approved · {toCheck} to check
+      {way === "sheet" ? (
+        <section aria-labelledby={`${sheetId}-title`} className={card}>
+          <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h3 id={`${sheetId}-title`} className="text-lg font-bold">
+              Upload Vocabulary File
+            </h3>
+            <span className="ml-auto flex flex-wrap items-center gap-3">
+              {lessonItems.length ? (
+                <span className="text-sm text-muted" aria-live="polite">
+                  {approved} approved · {toCheck} to check
+                </span>
+              ) : null}
+              {startOverButton}
             </span>
-          ) : null}
-        </header>
-        <p className="text-sm text-muted">
-          Your vocabulary sheet: keywords, collocations, idioms, structures and paraphrase pairs with your own
-          explanations, read as you wrote them. Approved items are highlighted in the script and the learner&apos;s
-          article, and learners study them in the Lexical Vocabulary tab, in their own language.
-        </p>
-        {editable ? (
-          <div className="flex flex-col gap-2 rounded-2xl border border-line bg-surface p-4">
-            <label htmlFor={sheetId} className="text-sm font-semibold">
-              Vocabulary sheet <span className="font-normal text-muted">(choose a file, or paste it here)</span>
-            </label>
-            <textarea
-              id={sheetId}
-              value={sheet}
-              onChange={(e) => setSheet(e.target.value)}
-              placeholder={
-                "A. Vocabulary\n1. disrupt (v) /dɪsˈrʌpt/ – làm gián đoạn\nto stop something from continuing…"
-              }
-              rows={5}
-              className={`${input} font-mono`}
-            />
-            <div className="flex flex-wrap items-center gap-2">
-              <label htmlFor={fileId} className={`${secondary} cursor-pointer`}>
-                Choose a file (.txt or .docx)
-              </label>
-              <input
-                id={fileId}
-                type="file"
-                accept=".txt,.docx,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                className="sr-only"
-                onChange={(e) => {
-                  void pick(e.target.files?.[0]);
-                  e.target.value = "";
-                }}
-              />
-              <button
-                type="button"
-                onClick={() => download("vocabulary-sheet-template.txt", TEMPLATE)}
-                className={secondary}
-              >
-                Download a blank template
-              </button>
-              <span className="ml-auto flex items-center gap-2">
-                {languagePicker(languageId, "Meanings and translations in")}
-              </span>
-              <button type="button" onClick={add} disabled={!sheet.trim() || !canAct} className={primary}>
-                {pending ? "Working…" : "Add the sheet"}
-              </button>
-            </div>
-          </div>
-        ) : null}
-        {approveAll(
-          lessonItems.filter((i) => i.status === "DRAFT"),
-          "sheet"
-        )}
-        {note("sheet")}
-        {lessonItems.length ? (
-          list(lessonItems, "sheet")
-        ) : (
-          <p className="text-sm text-muted">No vocabulary yet: add the lesson&apos;s sheet above.</p>
-        )}
-      </section>
-
-      <section aria-labelledby={`${aiLanguageId}-title`} className={card}>
-        <header className="flex flex-wrap items-center gap-2">
-          <h3 id={`${aiLanguageId}-title`} className="text-lg font-bold">
-            Suggested Lexical by AI
-          </h3>
-          {editable && suggestions.state !== "WORKING" ? (
-            <span className="ml-auto flex flex-wrap items-center gap-2">
-              {languagePicker(aiLanguageId, "Meanings in")}
-              <button
-                type="button"
-                onClick={suggest}
-                disabled={!canAct || !hasScript}
-                title={hasScript ? undefined : "Write the script first"}
-                className={suggestions.state === "IDLE" ? primary : secondary}
-              >
-                {pending ? "Starting…" : suggestions.state === "IDLE" ? "Suggest with AI" : "Suggest again"}
-              </button>
-            </span>
-          ) : null}
-        </header>
-        {suggestions.state === "WORKING" ? (
-          <Working
-            label="The local AI is reading the script for vocabulary…"
-            note="It chooses words, collocations, idioms and phrasal verbs and explains each one: a few minutes. You can keep working; they appear here to check."
-          />
-        ) : (
-          <p className="text-sm text-muted" aria-live="polite">
-            {aiStatus}
+          </header>
+          <p className="text-sm text-muted">
+            Your vocabulary sheet: keywords, collocations, idioms, structures and paraphrase pairs with your own
+            explanations, read as you wrote them. Approved items are highlighted in the script and the learner&apos;s
+            article, and learners study them in the Lexical Vocabulary tab, in their own language.
           </p>
-        )}
-        {approveAll(aiDrafts, "ai")}
-        {note("ai")}
-        {aiDrafts.length ? list(aiDrafts, "ai") : null}
-      </section>
+          {editable ? (
+            <div className="flex flex-col gap-2 rounded-2xl border border-line bg-surface p-4">
+              <label htmlFor={sheetId} className="text-sm font-semibold">
+                Vocabulary sheet <span className="font-normal text-muted">(choose a file, or paste it here)</span>
+              </label>
+              <textarea
+                id={sheetId}
+                value={sheet}
+                onChange={(e) => setSheet(e.target.value)}
+                placeholder={
+                  "A. Vocabulary\n1. disrupt (v) /dɪsˈrʌpt/ – làm gián đoạn\nto stop something from continuing…"
+                }
+                rows={5}
+                className={`${input} font-mono`}
+              />
+              <div className="flex flex-wrap items-center gap-2">
+                <label htmlFor={fileId} className={`${secondary} cursor-pointer`}>
+                  Choose a file (.txt or .docx)
+                </label>
+                <input
+                  id={fileId}
+                  type="file"
+                  accept=".txt,.docx,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                  className="sr-only"
+                  onChange={(e) => {
+                    void pick(e.target.files?.[0]);
+                    e.target.value = "";
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => download("vocabulary-sheet-template.txt", TEMPLATE)}
+                  className={secondary}
+                >
+                  Download a blank template
+                </button>
+                <span className="ml-auto flex items-center gap-2">
+                  {languagePicker(languageId, "Meanings and translations in")}
+                </span>
+                <button type="button" onClick={add} disabled={!sheet.trim() || !canAct} className={primary}>
+                  {pending ? "Working…" : "Add the sheet"}
+                </button>
+              </div>
+            </div>
+          ) : null}
+          {approveAll(
+            lessonItems.filter((i) => i.status === "DRAFT"),
+            "sheet"
+          )}
+          {note("sheet")}
+          {lessonItems.length ? (
+            list(lessonItems, "sheet")
+          ) : (
+            <p className="text-sm text-muted">No vocabulary yet: add the lesson&apos;s sheet above.</p>
+          )}
+        </section>
+      ) : (
+        <section aria-labelledby={`${aiLanguageId}-title`} className={card}>
+          <header className="flex flex-wrap items-center gap-2">
+            <h3 id={`${aiLanguageId}-title`} className="text-lg font-bold">
+              Suggested Lexical by AI
+            </h3>
+            <span className="ml-auto flex flex-wrap items-center gap-2">
+              {editable && suggestions.state !== "WORKING" ? (
+                <>
+                  {languagePicker(aiLanguageId, "Meanings in")}
+                  <button
+                    type="button"
+                    onClick={suggest}
+                    disabled={!canAct || !hasScript}
+                    title={hasScript ? undefined : "Write the script first"}
+                    className={suggestions.state === "IDLE" ? primary : secondary}
+                  >
+                    {pending ? "Starting…" : suggestions.state === "IDLE" ? "Suggest with AI" : "Suggest again"}
+                  </button>
+                </>
+              ) : null}
+              {startOverButton}
+            </span>
+          </header>
+          {suggestions.state === "WORKING" ? (
+            <Working
+              label="The local AI is reading the script for vocabulary…"
+              note="It chooses words, collocations, idioms and phrasal verbs and explains each one: a few minutes. You can keep working; they appear here to check."
+            />
+          ) : (
+            <p className="text-sm text-muted" aria-live="polite">
+              {aiStatus}
+            </p>
+          )}
+          {approveAll(aiDrafts, "ai")}
+          {note("ai")}
+          {aiDrafts.length ? list(aiDrafts, "ai") : null}
+          {lessonItems.length ? (
+            <div className="flex flex-col gap-2 border-t border-line pt-4">
+              <h4 className="flex flex-wrap items-baseline gap-2 font-semibold">
+                In the lesson
+                <span className="text-sm font-normal text-muted" aria-live="polite">
+                  {approved} approved
+                </span>
+              </h4>
+              {list(lessonItems, "ai")}
+            </div>
+          ) : null}
+        </section>
+      )}
     </div>
   );
 }

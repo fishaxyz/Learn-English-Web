@@ -85,6 +85,7 @@ test("an editor adds vocabulary sheets in two languages and learners study them 
 
   // A Vietnamese sheet from a .docx (read in the browser), in the Vocabulary step.
   await goToStep(page, "Vocabulary");
+  await page.locator("#vocabulary").getByRole("radio", { name: "Upload Vocabulary File" }).click();
   const section = page.locator("#vocabulary");
   await section.getByLabel("Choose a file (.txt or .docx)").setInputFiles({
     name: "lexis.docx",

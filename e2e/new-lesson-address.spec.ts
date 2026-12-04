@@ -26,5 +26,7 @@ test("a taken web address is caught before saving, and Save and continue opens t
   await save.click();
   await expect(page.getByRole("heading", { level: 1, name: "A Morning Commute" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "Step 2 · Vocabulary" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Add the sheet" })).toBeVisible();
+  // Step 2 starts with the choice: the vocabulary file or the AI.
+  await expect(page.getByRole("radio", { name: "Upload Vocabulary File" })).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Suggest with AI" })).toBeVisible();
 });

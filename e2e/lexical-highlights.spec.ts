@@ -44,9 +44,10 @@ async function placeOf(page: Page, word: string) {
   return place!;
 }
 
-// Step 2 (ADR 0031): the vocabulary file's items, and the AI's suggestions once approved, are highlighted in the
-// script; learners see approved items highlighted in the article, and a tap opens the item's card. This stack's AI
-// is the fixed fake (TRANSLATION_PROVIDER=fake): it suggests the passage's two longest new words.
+// Step 2 (ADR 0031): the vocabulary comes from the file or the AI, one at a time ("Start over" switches). Its items
+// are highlighted in the script once approved (drafts dashed); learners see approved items highlighted in the
+// article, and a tap opens the item's card. This stack's AI is the fixed fake (TRANSLATION_PROVIDER=fake): it
+// suggests the passage's two longest new words.
 test("vocabulary from the file and the AI is highlighted in the script and in the learner's article", async ({
   page,
 }) => {
@@ -63,13 +64,12 @@ test("vocabulary from the file and the AI is highlighted in the script and in th
   await saveAndEdit(page, title);
   await goToStep(page, "Vocabulary");
 
-  // Only two cards: the file, and the AI.
+  // Step 2 is a choice: the file or the AI. Choosing one hides the other.
   const step = page.locator("#vocabulary");
-  await expect(step.getByRole("heading", { level: 3 })).toHaveText([
-    "Upload Vocabulary File",
-    "Suggested Lexical by AI",
-  ]);
+  await step.getByRole("radio", { name: "Upload Vocabulary File" }).click();
   const file = step.getByRole("region", { name: "Upload Vocabulary File" });
+  await expect(file).toBeVisible();
+  await expect(step.getByRole("region", { name: "Suggested Lexical by AI" })).toBeHidden();
   await file.getByLabel("Choose a file (.txt or .docx)").setInputFiles({
     name: "vocabulary.txt",
     mimeType: "text/plain",
@@ -81,26 +81,34 @@ test("vocabulary from the file and the AI is highlighted in the script and in th
   await file.getByRole("button", { name: "Approve “disrupt”" }).click();
   await expect(file.getByText("1 approved · 1 to check")).toBeVisible();
 
-  // The AI suggests more; approved ones join the lesson's vocabulary, removed ones go.
+  // In the script: approved items solid, the one still to check dashed.
+  await goToStep(page, "Script");
+  const script = page.getByLabel("Lesson text");
+  await expect(script.locator(".lexical-highlight:not(.lexical-highlight-draft)")).toHaveText(["disrupted"]);
+  await expect(script.locator(".lexical-highlight-draft")).toHaveText(["the tip of the iceberg"]);
+
+  // Start over: the file's items go, and the choice comes back. This time, the AI.
+  await goToStep(page, "Vocabulary");
+  page.once("dialog", (d) => {
+    expect(d.message()).toBe("Start over? This removes all 2 items from this draft.");
+    void d.accept();
+  });
+  await file.getByRole("button", { name: "↺ Start over" }).click();
+  await step.getByRole("radio", { name: "Suggest with AI" }).click();
   const ai = step.getByRole("region", { name: "Suggested Lexical by AI" });
+  await expect(step.getByRole("region", { name: "Upload Vocabulary File" })).toBeHidden();
   await ai.getByRole("button", { name: "Suggest with AI" }).click();
   await expect(ai.getByText("conservation", { exact: true })).toBeVisible({ timeout: 90_000 });
   await expect(ai.getByText("2 items to check.", { exact: false })).toBeVisible();
   await ai.getByText("conservation", { exact: true }).click();
   await ai.getByRole("button", { name: "Approve “conservation”" }).click();
-  await expect(file.getByText("2 approved · 1 to check")).toBeVisible();
+  await expect(ai.getByRole("heading", { name: /In the lesson/ })).toContainText("1 approved");
   await ai.getByText("artificial", { exact: true }).click();
   await ai.getByRole("button", { name: "Remove “artificial”" }).click();
   await expect(ai.getByText("Nothing waiting", { exact: false })).toBeVisible();
 
-  // In the script: approved items solid, the one still to check dashed.
   await goToStep(page, "Script");
-  const script = page.getByLabel("Lesson text");
-  await expect(script.locator(".lexical-highlight:not(.lexical-highlight-draft)")).toHaveText([
-    "disrupted",
-    "conservation",
-  ]);
-  await expect(script.locator(".lexical-highlight-draft")).toHaveText(["the tip of the iceberg"]);
+  await expect(script.locator(".lexical-highlight")).toHaveText(["conservation"]);
 
   // Publish (a voice-over and a question are needed too).
   await makeTestVoiceover(page);
@@ -112,12 +120,12 @@ test("vocabulary from the file and the AI is highlighted in the script and in th
   await expect
     .poll(() => page.evaluate(() => [...CSS.highlights.keys()].filter((k) => k.startsWith("lexical-")).sort()))
     .toEqual(["lexical-keyword"]);
-  const { x, y } = await placeOf(page, "disrupted");
+  const { x, y } = await placeOf(page, "conservation");
   await page.mouse.click(x, y);
-  const card = page.getByRole("dialog", { name: "disrupt: Keyword" });
+  const card = page.getByRole("dialog", { name: "conservation: Keyword" });
   await expect(card).toBeVisible();
-  await expect(card.getByText("làm gián đoạn")).toBeVisible();
-  await expect(card.getByText("to stop something from continuing in its normal way")).toBeVisible();
+  await expect(card.getByText("(vi) conservation")).toBeVisible();
+  await expect(card.getByText("A word from the text: conservation.")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(card).toBeHidden();
 });

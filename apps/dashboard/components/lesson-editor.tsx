@@ -321,8 +321,8 @@ export function LessonEditor({
           state={parts.vocabulary.state}
           intro={
             canApprove
-              ? "Upload the vocabulary file, and let the AI suggest more. Check each item and approve it: approved items are highlighted in the script."
-              : "Upload the vocabulary file, and let the AI suggest more. An owner or admin checks and approves them: approved items are highlighted in the script."
+              ? "Add the vocabulary from your file or from the AI. Check each item and approve it: approved items are highlighted in the script."
+              : "Add the vocabulary from your file or from the AI. An owner or admin checks and approves them: approved items are highlighted in the script."
           }
           nav={<StepNav current={step} onStep={go} top />}
         >

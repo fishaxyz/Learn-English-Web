@@ -54,6 +54,7 @@ test("an editor makes a lesson from its script, questions and vocabulary files",
 
   // The vocabulary sheet.
   await goToStep(page, "Vocabulary");
+  await page.locator("#vocabulary").getByRole("radio", { name: "Upload Vocabulary File" }).click();
   const section = page.locator("#vocabulary");
   await section.getByLabel("Choose a file (.txt or .docx)").setInputFiles(fixture("vanishing-dark-vocabulary.txt"));
   await section.getByRole("button", { name: "Add the sheet" }).click();

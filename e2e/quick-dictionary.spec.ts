@@ -46,6 +46,7 @@ test("a published lesson's words get Quick dictionary cards, and editors can cor
   await page.getByRole("button", { name: "Save exercises" }).click();
   await expect(page.getByRole("button", { name: "Exercises saved" })).toBeVisible();
   await goToStep(page, "Vocabulary");
+  await page.locator("#vocabulary").getByRole("radio", { name: "Upload Vocabulary File" }).click();
   const section = page.locator("#vocabulary");
   await section.getByLabel("Choose a file (.txt or .docx)").setInputFiles(fixture("vanishing-dark-vocabulary.txt"));
   await section.getByRole("button", { name: "Add the sheet" }).click();
