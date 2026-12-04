@@ -53,7 +53,7 @@ export function sentencesOfDoc(doc: RichTextDocument): Sentence[] {
 const at = (s: { blockId: string; start: number }) => `${s.blockId}:${s.start}`;
 
 /** Asks the worker to translate the sentences that have no translation yet (with their paragraphs, for context). */
-async function queueTranslation(
+export async function queueTranslation(
   tx: Tx,
   revision: Pick<RevisionModel, "id" | "siteId" | "richText">,
   locale: TranslationLocale,

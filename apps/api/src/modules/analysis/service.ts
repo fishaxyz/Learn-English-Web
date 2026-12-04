@@ -31,7 +31,7 @@ const prefix = (revisionId: string) => `analysis:${revisionId}:`;
 const at = (s: { blockId: string; start: number }) => `${s.blockId}:${s.start}`;
 
 /** Asks the worker to analyse the sentences that have no analysis yet. */
-async function queueAnalysis(
+export async function queueAnalysis(
   tx: Tx,
   revision: Pick<RevisionModel, "id" | "siteId" | "richText">,
   actorUserId: string | null,

@@ -1,0 +1,26 @@
+# --- Auto Create Lesson (ADR 0029): the local language model writes a reading lesson's passage; the lesson's usual
+# helpers then suggest its questions, vocabulary, Vietnamese translations and Analysis Mode, as drafts to check.
+
+input AutoLessonInput {
+  siteId: ID!
+  "Optional: what the lesson is about. Without one, the model chooses."
+  topic: String
+  "A2, B1, B2 or C1."
+  level: CefrLevel!
+  "About 400, 600 or 800 words."
+  words: Int!
+  "Academic exam-style: formal register, paragraphs fit for matching questions. No exam names."
+  examStyle: Boolean!
+}
+
+extend type Mutation {
+  "Owners and admins: makes a draft reading lesson now and writes it in the background. Returns the lesson's id."
+  autoCreateLesson(input: AutoLessonInput!): ID!
+  "Owners and admins: writes an Auto Create lesson again after the writing failed (its script must still be empty)."
+  autoWriteLessonAgain(localizationId: ID!): Boolean!
+}
+
+extend type Revision {
+  "Where the AI writing of this draft stands: IDLE for lessons written by hand."
+  autoWrite: VocabularySuggestionsState!
+}

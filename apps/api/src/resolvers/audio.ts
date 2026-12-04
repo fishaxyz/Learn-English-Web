@@ -12,6 +12,7 @@ import { completeTranslateJob, TRANSLATE_JOB } from "../modules/translations/ser
 import { CHUNK_JOB, completeChunkJob } from "../modules/translations/chunks";
 import { CHUNK_LINK_JOB, completeChunkLinkJob } from "../modules/translations/chunk-links";
 import * as bank from "../modules/writing/bank";
+import { completeWriteJob, WRITE_JOB } from "../modules/lessons/auto";
 
 const MAX_CLAIM_TYPES = 30;
 import { siteOfLocalization } from "../modules/resources/editorial";
@@ -128,6 +129,9 @@ export const audioResolvers: Resolvers = {
         return ctx.db.transaction(async (tx) =>
           dictionary.completeVoiceJob(tx, await heldJob(tx, jobId, claimToken), result)
         );
+      }
+      if (type === WRITE_JOB) {
+        return ctx.db.transaction(async (tx) => completeWriteJob(tx, await heldJob(tx, jobId, claimToken), result));
       }
       const bankJob = {
         [bank.QUESTIONS_JOB]: bank.completeQuestionsJob,

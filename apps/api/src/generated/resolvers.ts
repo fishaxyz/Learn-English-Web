@@ -110,6 +110,18 @@ export type AudioTrackStatus =
   | 'GENERATING'
   | 'READY';
 
+export type AutoLessonInput = {
+  /** Academic exam-style: formal register, paragraphs fit for matching questions. No exam names. */
+  examStyle: Scalars['Boolean']['input'];
+  /** A2, B1, B2 or C1. */
+  level: CefrLevel;
+  siteId: Scalars['ID']['input'];
+  /** Optional: what the lesson is about. Without one, the model chooses. */
+  topic?: InputMaybe<Scalars['String']['input']>;
+  /** About 400, 600 or 800 words. */
+  words: Scalars['Int']['input'];
+};
+
 /** CEFR levels. An editorial estimate of a lesson's difficulty, not a guarantee of a learner's level. */
 export type CefrLevel =
   | 'A1'
@@ -836,6 +848,10 @@ export type Mutation = {
   approveWritingSamples: WritingBankQuestion;
   /** Admins: take the resource off the site. Its revisions are kept. */
   archiveResource: EditorialResource;
+  /** Owners and admins: makes a draft reading lesson now and writes it in the background. Returns the lesson's id. */
+  autoCreateLesson: Scalars['ID']['output'];
+  /** Owners and admins: writes an Auto Create lesson again after the writing failed (its script must still be empty). */
+  autoWriteLessonAgain: Scalars['Boolean']['output'];
   /** Admins: one action on up to 200 chosen questions; those it doesn't apply to are skipped. */
   batchWritingQuestions: WritingBatchResult;
   /**
@@ -1000,6 +1016,16 @@ export type MutationApproveWritingSamplesArgs = {
 
 export type MutationArchiveResourceArgs = {
   resourceId: Scalars['ID']['input'];
+};
+
+
+export type MutationAutoCreateLessonArgs = {
+  input: AutoLessonInput;
+};
+
+
+export type MutationAutoWriteLessonAgainArgs = {
+  localizationId: Scalars['ID']['input'];
 };
 
 
@@ -1730,6 +1756,8 @@ export type Revision = {
   analysis: DraftAnalysis;
   /** Every voice-over of this revision, in any state. */
   audioTracks: Array<AudioTrack>;
+  /** Where the AI writing of this draft stands: IDLE for lessons written by hand. */
+  autoWrite: VocabularySuggestionsState;
   body: Scalars['RichText']['output'];
   cefrLevel?: Maybe<CefrLevel>;
   /** Editorial: which parts are finished. */
@@ -2517,6 +2545,7 @@ export type ResolversTypes = {
   ArticleResource: ResolverTypeWrapper<PublishedResourceModel>;
   AudioTrack: ResolverTypeWrapper<AudioTrackModel>;
   AudioTrackStatus: AudioTrackStatus;
+  AutoLessonInput: AutoLessonInput;
   Boolean: ResolverTypeWrapper<Scalars['Boolean']['output']>;
   CefrLevel: CefrLevel;
   ChoiceAnswer: ResolverTypeWrapper<ChoiceAnswer>;
@@ -2707,6 +2736,7 @@ export type ResolversParentTypes = {
   AnalysisSentence: AnalysisSentence;
   ArticleResource: PublishedResourceModel;
   AudioTrack: AudioTrackModel;
+  AutoLessonInput: AutoLessonInput;
   Boolean: Scalars['Boolean']['output'];
   ChoiceAnswer: ChoiceAnswer;
   ChoicesAnswer: ChoicesAnswer;
@@ -3345,6 +3375,8 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   approveWritingHints?: Resolver<ResolversTypes['WritingBankQuestion'], ParentType, ContextType, RequireFields<MutationApproveWritingHintsArgs, 'hints' | 'id' | 'locale' | 'siteId'>>;
   approveWritingSamples?: Resolver<ResolversTypes['WritingBankQuestion'], ParentType, ContextType, RequireFields<MutationApproveWritingSamplesArgs, 'id' | 'samples' | 'siteId'>>;
   archiveResource?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationArchiveResourceArgs, 'resourceId'>>;
+  autoCreateLesson?: Resolver<ResolversTypes['ID'], ParentType, ContextType, RequireFields<MutationAutoCreateLessonArgs, 'input'>>;
+  autoWriteLessonAgain?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationAutoWriteLessonAgainArgs, 'localizationId'>>;
   batchWritingQuestions?: Resolver<ResolversTypes['WritingBatchResult'], ParentType, ContextType, RequireFields<MutationBatchWritingQuestionsArgs, 'action' | 'ids' | 'siteId'>>;
   checkWriting?: Resolver<ResolversTypes['WritingCorrection'], ParentType, ContextType, RequireFields<MutationCheckWritingArgs, 'text'>>;
   claimJob?: Resolver<Maybe<ResolversTypes['ClaimedJob']>, ParentType, ContextType, RequireFields<MutationClaimJobArgs, 'types'>>;
@@ -3573,6 +3605,7 @@ export type ResourceConnectionResolvers<ContextType = GraphQLContext, ParentType
 export type RevisionResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['Revision'] = ResolversParentTypes['Revision']> = {
   analysis?: Resolver<ResolversTypes['DraftAnalysis'], ParentType, ContextType>;
   audioTracks?: Resolver<Array<ResolversTypes['AudioTrack']>, ParentType, ContextType>;
+  autoWrite?: Resolver<ResolversTypes['VocabularySuggestionsState'], ParentType, ContextType>;
   body?: Resolver<ResolversTypes['RichText'], ParentType, ContextType>;
   cefrLevel?: Resolver<Maybe<ResolversTypes['CefrLevel']>, ParentType, ContextType>;
   checklist?: Resolver<ResolversTypes['LessonChecklist'], ParentType, ContextType>;

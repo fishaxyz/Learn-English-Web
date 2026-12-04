@@ -8,6 +8,7 @@ import { audioResolvers } from "./audio";
 import { dictionaryResolvers } from "./dictionary";
 import { writingResolvers } from "./writing";
 import { writingBankResolvers } from "./writing-bank";
+import { lessonsAutoResolvers } from "./lessons-auto";
 import { DateTime, ExercisePayload, JobPayload, RichText } from "./scalars";
 
 /** Merges each domain's resolvers (AGENTS.md §16: one module per domain). */
@@ -31,7 +32,8 @@ export const resolvers: Resolvers = {
     audioResolvers,
     dictionaryResolvers,
     writingResolvers,
-    writingBankResolvers
+    writingBankResolvers,
+    lessonsAutoResolvers
   ),
   DateTime,
   RichText,
