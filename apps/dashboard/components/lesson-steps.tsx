@@ -6,7 +6,10 @@ import { StateChip, type SectionState } from "./editor-section";
 
 export { isStep, STEPS, stepTitle, type StepId } from "../lib/lesson-steps";
 
-/** The row of steps above the lesson: each says where it stands; the current one is marked. */
+/**
+ * The row of steps above the lesson: each says where it stands; the current one is marked. It stays at the top of
+ * the window while the step below scrolls (one scrolling row on a phone).
+ */
 export function LessonStepper({
   current,
   states,
@@ -20,19 +23,22 @@ export function LessonStepper({
   locked?: boolean;
 }) {
   return (
-    <nav aria-label="Lesson steps">
-      <ol className="grid gap-2 sm:grid-cols-5">
+    <nav
+      aria-label="Lesson steps"
+      className="sticky top-2 z-20 -mx-1 rounded-3xl border border-line/70 bg-surface/95 p-2 shadow-soft backdrop-blur"
+    >
+      <ol className="flex gap-2 overflow-x-auto sm:grid sm:grid-cols-5 sm:overflow-visible">
         {STEPS.map((step, i) => {
           const active = step.id === current;
           return (
-            <li key={step.id}>
+            <li key={step.id} className="min-w-36 shrink-0 sm:min-w-0">
               <button
                 type="button"
                 aria-current={active ? "step" : undefined}
                 disabled={locked && !active}
                 title={locked && !active ? "Save the script first" : undefined}
                 onClick={() => onStep(step.id)}
-                className={`flex w-full flex-col items-start gap-1.5 rounded-2xl border p-3 text-left transition-colors ${
+                className={`flex w-full flex-col items-start gap-1.5 rounded-2xl border px-3 py-2 text-left transition-colors ${
                   active
                     ? "border-accent bg-surface shadow-sm"
                     : "border-line bg-paper hover:border-accent disabled:opacity-60 disabled:hover:border-line"
@@ -103,6 +109,7 @@ export function StepNav({
   nextLabel,
   nextDisabled = false,
   onNext,
+  top = false,
 }: {
   current: StepId;
   onStep: (id: StepId) => void;
@@ -111,13 +118,15 @@ export function StepNav({
   nextDisabled?: boolean;
   /** Work to do before moving on (save the script); moves only when it returns true. */
   onNext?: () => Promise<boolean>;
+  /** Placed above the step's content (Script), so it gets a line under it instead of over it. */
+  top?: boolean;
 }) {
   const index = STEPS.findIndex((s) => s.id === current);
   const before = STEPS[index - 1];
   const after = STEPS[index + 1];
   const button = "rounded-full px-5 py-2 font-semibold disabled:opacity-50";
   return (
-    <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
+    <div className={`flex flex-wrap items-center gap-3 border-line ${top ? "border-b pb-4" : "border-t pt-4"}`}>
       {before ? (
         <button
           type="button"

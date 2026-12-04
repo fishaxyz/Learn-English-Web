@@ -262,11 +262,23 @@ export function LessonEditor({
   return (
     <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)]">
       <div className="flex min-w-0 flex-col gap-4">
-        <div id="lesson-steps" className="scroll-mt-4">
-          <LessonStepper current={step} states={stepStates} onStep={go} />
-        </div>
+        {/* Where a new step scrolls back to: just above the step bar, which itself stays at the top of the window. */}
+        <div id="lesson-steps" aria-hidden="true" className="-mb-4 scroll-mt-4" />
+        <LessonStepper current={step} states={stepStates} onStep={go} />
 
         <StepPanel id="script" current={step} summary={parts.script.summary} state={parts.script.state}>
+          {editable && textDirty ? (
+            <StepNav
+              current={step}
+              onStep={go}
+              nextLabel="Save and continue"
+              nextDisabled={pending || !script.title.trim()}
+              onNext={saveScript}
+              top
+            />
+          ) : (
+            <StepNav current={step} onStep={go} top />
+          )}
           <ScriptFields
             values={script}
             onChange={(next) => {
@@ -298,17 +310,6 @@ export function LessonEditor({
               ) : null
             }
           />
-          {editable && textDirty ? (
-            <StepNav
-              current={step}
-              onStep={go}
-              nextLabel="Save and continue"
-              nextDisabled={pending || !script.title.trim()}
-              onNext={saveScript}
-            />
-          ) : (
-            <StepNav current={step} onStep={go} />
-          )}
         </StepPanel>
 
         <StepPanel

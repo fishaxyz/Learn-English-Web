@@ -111,6 +111,20 @@ export function NewLessonForm({
           }}
         />
         <StepPanel id="script" current="script" summary={summary} state={words ? "working" : "todo"}>
+          <div className="flex flex-wrap items-center gap-3 border-b border-line pb-4">
+            <p className={`text-sm ${error ? "text-bad" : "text-muted"}`} role={error ? "alert" : undefined}>
+              {error ?? problem ?? "Saved as a draft: nothing goes on the site until it's published."}
+            </p>
+            <button
+              type="button"
+              onClick={create}
+              disabled={pending || !!problem}
+              title={problem ?? undefined}
+              className="ml-auto rounded-full bg-accent px-5 py-2 font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-50"
+            >
+              {pending ? "Saving…" : "Save and continue: Vocabulary →"}
+            </button>
+          </div>
           <ScriptFields
             values={script}
             onChange={(next) => {
@@ -168,20 +182,6 @@ export function NewLessonForm({
               </div>
             }
           />
-          <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
-            <p className={`text-sm ${error ? "text-bad" : "text-muted"}`} role={error ? "alert" : undefined}>
-              {error ?? problem ?? "Saved as a draft: nothing goes on the site until it's published."}
-            </p>
-            <button
-              type="button"
-              onClick={create}
-              disabled={pending || !!problem}
-              title={problem ?? undefined}
-              className="ml-auto rounded-full bg-accent px-5 py-2 font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-50"
-            >
-              {pending ? "Saving…" : "Save and continue: Vocabulary →"}
-            </button>
-          </div>
         </StepPanel>
       </div>
     </div>
