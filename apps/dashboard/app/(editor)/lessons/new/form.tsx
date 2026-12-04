@@ -110,13 +110,7 @@ export function NewLessonForm({
             publish: "todo",
           }}
         />
-        <StepPanel
-          id="script"
-          current="script"
-          summary={summary}
-          state={words ? "working" : "todo"}
-          intro="Choose the script file (.docx or .txt): the title, the summary and the paragraphs are filled in from it. Check them, pick the level and topics, then save and continue to the vocabulary."
-        >
+        <StepPanel id="script" current="script" summary={summary} state={words ? "working" : "todo"}>
           <ScriptFields
             values={script}
             onChange={(next) => {

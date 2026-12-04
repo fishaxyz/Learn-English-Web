@@ -2,7 +2,7 @@
 
 import type { CefrLevel, SenseCardFragment } from "@english/graphql";
 import type { JSONContent } from "@tiptap/core";
-import { useId, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { searchSenses } from "../app/(editor)/lessons/[id]/actions";
 import type { EditorSet } from "../lib/exercises";
 import { ListFileError, readListFile } from "../lib/list-file";
@@ -237,19 +237,25 @@ export function ScriptFields({
   // A script file replaces the text: the editor starts again with it.
   const [body, setBody] = useState<{ doc: unknown; version: number }>({ doc: initialBody, version: 0 });
   const [fileMessage, setFileMessage] = useState<{ tone: "good" | "bad"; text: string } | null>(null);
+  const [dragging, setDragging] = useState(false);
+  // Whether the editor has text now (to ask before a file replaces it).
+  const hasText = useRef(countWords(initialBody as JSONContent | undefined) > 0);
   const fileId = useId();
+  const changeBody = (doc: JSONContent) => {
+    hasText.current = countWords(doc) > 0;
+    onBody(doc);
+  };
 
   async function pickScript(file: File | undefined) {
     if (!file) return;
     try {
       const read = parseScriptFile(await readListFile(file, { bold: true }));
       if (!read.paragraphs.length) return setFileMessage({ tone: "bad", text: `“${file.name}” has no paragraphs.` });
-      if (!window.confirm(`Replace the lesson text with the ${read.paragraphs.length} paragraphs of “${file.name}”?`)) {
-        return;
-      }
+      const ask = `Replace the lesson text with the ${read.paragraphs.length} paragraphs of “${file.name}”?`;
+      if (hasText.current && !window.confirm(ask)) return;
       const doc = scriptDocument(read.paragraphs);
       setBody((now) => ({ doc, version: now.version + 1 }));
-      onBody(doc);
+      changeBody(doc);
       // Title and summary from the file only fill empty fields: what's written stays.
       const filled = {
         ...(read.title && !values.title.trim() ? { title: read.title } : {}),
@@ -273,110 +279,140 @@ export function ScriptFields({
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <label htmlFor="title" className="flex flex-col gap-1.5 font-medium">
-        Title
-        <input
-          id="title"
-          required
-          className={field}
-          value={values.title}
-          disabled={!editable}
-          maxLength={200}
-          onChange={(e) => set({ title: e.target.value })}
-        />
-      </label>
-      {addressField}
-      <label htmlFor="summary" className="flex flex-col gap-1.5 font-medium">
-        Summary{" "}
-        <span className="text-sm font-normal text-muted">One or two sentences, shown in lists and search results.</span>
-        <textarea
-          id="summary"
-          className={field}
-          rows={2}
-          value={values.summary}
-          disabled={!editable}
-          maxLength={1000}
-          onChange={(e) => set({ summary: e.target.value })}
-        />
-      </label>
-      <div className="flex flex-wrap items-end gap-6">
-        <label htmlFor="level" className="flex flex-col gap-1.5 font-medium">
-          Level
-          <select
-            id="level"
-            className={field}
-            value={values.level}
-            disabled={!editable}
-            onChange={(e) => set({ level: e.target.value as CefrLevel | "" })}
+    <div className="flex flex-col gap-5">
+      {editable ? (
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragging(false);
+            void pickScript(e.dataTransfer.files[0]);
+          }}
+          className={`flex flex-col items-center gap-3 rounded-2xl border-2 border-dashed p-6 text-center transition-colors ${
+            dragging ? "border-accent bg-accent-soft" : "border-line bg-paper"
+          }`}
+        >
+          <p className="text-lg font-semibold">
+            <span aria-hidden="true">📄 </span>Upload the script file
+          </p>
+          <p className="max-w-prose text-sm text-muted">
+            A Word document (.docx) or text file (.txt): the title on the first line, a short summary under it, then the
+            paragraphs. They fill in the lesson content below. Drop the file here, or choose it.
+          </p>
+          <label
+            htmlFor={fileId}
+            className="cursor-pointer rounded-full bg-accent px-5 py-2 font-semibold text-on-accent hover:bg-accent-strong"
           >
-            <option value="">Not set</option>
-            {LEVELS.map((l) => (
-              <option key={l} value={l}>
-                {l}
-              </option>
-            ))}
-          </select>
-        </label>
-        <fieldset disabled={!editable} className="flex flex-wrap gap-2">
-          <legend className="mb-1.5 font-medium">Topics</legend>
-          {topics.map((t) => (
-            <label
-              key={t.slug}
-              className="flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-sm has-[:checked]:border-accent has-[:checked]:bg-accent-soft"
-            >
-              <input
-                type="checkbox"
-                checked={values.topicSlugs.includes(t.slug)}
-                onChange={(e) =>
-                  set({
-                    topicSlugs: e.target.checked
-                      ? [...values.topicSlugs, t.slug]
-                      : values.topicSlugs.filter((x) => x !== t.slug),
-                  })
-                }
-              />
-              {t.name}
-            </label>
-          ))}
-        </fieldset>
-      </div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <p className="text-sm text-muted">For a podcast, start each line with HOST1: or HOST2:.</p>
-        {editable ? (
-          <>
-            <label
-              htmlFor={fileId}
-              className="ml-auto cursor-pointer rounded-full border border-line bg-surface px-3 py-1 text-sm font-semibold hover:border-accent"
-            >
-              Choose a script file (.txt or .docx)
-            </label>
-            <input
-              id={fileId}
-              type="file"
-              accept=".txt,.docx,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-              className="sr-only"
-              onChange={(e) => {
-                void pickScript(e.target.files?.[0]);
-                e.target.value = "";
-              }}
-            />
-          </>
-        ) : null}
-      </div>
-      {fileMessage ? (
-        <p role="status" className={`text-sm ${fileMessage.tone === "bad" ? "text-bad" : "text-good"}`}>
-          {fileMessage.text}
-        </p>
+            Choose a script file (.txt or .docx)
+          </label>
+          <input
+            id={fileId}
+            type="file"
+            accept=".txt,.docx,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            className="sr-only"
+            onChange={(e) => {
+              void pickScript(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
+          {fileMessage ? (
+            <p role="status" className={`text-sm ${fileMessage.tone === "bad" ? "text-bad" : "text-good"}`}>
+              {fileMessage.text}
+            </p>
+          ) : null}
+        </div>
       ) : null}
-      <RichTextEditor
-        key={body.version}
-        initial={body.doc}
-        editable={editable}
-        onChange={onBody}
-        searchSenses={(q) => searchSenses(site.domain, q)}
-        onSenseChosen={onSenseChosen}
-      />
+
+      <section aria-labelledby={`${fileId}-content`} className="flex flex-col gap-4">
+        <h3 id={`${fileId}-content`} className="border-t border-line pt-4 font-semibold">
+          Lesson content{" "}
+          <span className="text-sm font-normal text-muted">
+            {editable ? "(filled in from the file: check it, or type it yourself)" : ""}
+          </span>
+        </h3>
+        <label htmlFor="title" className="flex flex-col gap-1.5 font-medium">
+          Title
+          <input
+            id="title"
+            required
+            className={field}
+            value={values.title}
+            disabled={!editable}
+            maxLength={200}
+            onChange={(e) => set({ title: e.target.value })}
+          />
+        </label>
+        {addressField}
+        <label htmlFor="summary" className="flex flex-col gap-1.5 font-medium">
+          Summary{" "}
+          <span className="text-sm font-normal text-muted">
+            One or two sentences, shown in lists and search results.
+          </span>
+          <textarea
+            id="summary"
+            className={field}
+            rows={2}
+            value={values.summary}
+            disabled={!editable}
+            maxLength={1000}
+            onChange={(e) => set({ summary: e.target.value })}
+          />
+        </label>
+        <div className="flex flex-wrap items-end gap-6">
+          <label htmlFor="level" className="flex flex-col gap-1.5 font-medium">
+            Level
+            <select
+              id="level"
+              className={field}
+              value={values.level}
+              disabled={!editable}
+              onChange={(e) => set({ level: e.target.value as CefrLevel | "" })}
+            >
+              <option value="">Not set</option>
+              {LEVELS.map((l) => (
+                <option key={l} value={l}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          </label>
+          <fieldset disabled={!editable} className="flex flex-wrap gap-2">
+            <legend className="mb-1.5 font-medium">Topics</legend>
+            {topics.map((t) => (
+              <label
+                key={t.slug}
+                className="flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-sm has-[:checked]:border-accent has-[:checked]:bg-accent-soft"
+              >
+                <input
+                  type="checkbox"
+                  checked={values.topicSlugs.includes(t.slug)}
+                  onChange={(e) =>
+                    set({
+                      topicSlugs: e.target.checked
+                        ? [...values.topicSlugs, t.slug]
+                        : values.topicSlugs.filter((x) => x !== t.slug),
+                    })
+                  }
+                />
+                {t.name}
+              </label>
+            ))}
+          </fieldset>
+        </div>
+        <p className="text-sm text-muted">For a podcast, start each line with HOST1: or HOST2:.</p>
+        <RichTextEditor
+          key={body.version}
+          initial={body.doc}
+          editable={editable}
+          onChange={changeBody}
+          searchSenses={(q) => searchSenses(site.domain, q)}
+          onSenseChosen={onSenseChosen}
+        />
+      </section>
       {footer}
     </div>
   );

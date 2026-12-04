@@ -35,7 +35,7 @@ test("a published lesson's words get Quick dictionary cards, and editors can cor
   await page.getByLabel("Title").fill(title);
   await page.getByLabel("Web address").fill(slug);
   await saveAndEdit(page, title);
-  page.once("dialog", (d) => void d.accept());
+  // The text is still empty, so the file fills it without asking.
   await page.getByLabel("Choose a script file (.txt or .docx)").setInputFiles(fixture("vanishing-dark-reading.txt"));
   await page.getByRole("button", { name: "Save script" }).click();
   await expect(page.getByRole("button", { name: "Script saved" })).toBeVisible();

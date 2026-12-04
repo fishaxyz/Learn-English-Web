@@ -265,13 +265,7 @@ export function LessonEditor({
           <LessonStepper current={step} states={stepStates} onStep={go} />
         </div>
 
-        <StepPanel
-          id="script"
-          current={step}
-          summary={parts.script.summary}
-          state={parts.script.state}
-          intro="Choose the script file (.docx or .txt): the title, the summary and the paragraphs are filled in from it. Check them, pick the level and topics, then save."
-        >
+        <StepPanel id="script" current={step} summary={parts.script.summary} state={parts.script.state}>
           <ScriptFields
             values={script}
             onChange={(next) => {

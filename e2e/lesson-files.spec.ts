@@ -22,7 +22,7 @@ test("an editor makes a lesson from its script, questions and vocabulary files",
   await saveAndEdit(page, title);
 
   // The script: paragraphs without letters or bold marks; the empty summary is filled, the title kept.
-  page.once("dialog", (d) => void d.accept());
+  // The text is still empty, so the file fills it without asking.
   await page.getByLabel("Choose a script file (.txt or .docx)").setInputFiles(fixture("vanishing-dark-reading.txt"));
   await expect(
     page.getByText(
