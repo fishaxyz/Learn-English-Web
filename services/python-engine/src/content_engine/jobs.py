@@ -16,6 +16,7 @@ from .analysis.sentences import analyse_sentences
 from .dictionary.translate import fake_word_translations, translate_words
 from .dictionary.words import lesson_phrases, lesson_words
 from .graphql_client import GraphQLResponseError, GraphQLTransportError
+from .lessons.write import WritingError, fake_lesson, result_of, write_lesson
 from .questions.draft import draft_questions
 from .translations.chunk_links import fake_chunk_links, link_chunks
 from .translations.chunks import fake_chunks, translate_chunks
@@ -52,6 +53,7 @@ JOB_TYPES = [
     "writing.questions",
     "writing.hints",
     "writing.samples",
+    "lessons.write",
 ]
 
 
@@ -67,6 +69,7 @@ AI_TYPES = frozenset(
         "writing.questions",
         "writing.hints",
         "writing.samples",
+        "lessons.write",
     }
 )
 # While resting, it says so again this often, in case the API restarted and forgot.
@@ -274,6 +277,17 @@ class BankSamplesPayload(BaseModel):
     level: BankLevel
 
 
+class LessonWritePayload(BaseModel):
+    """A reading lesson to write (ADR 0029): what about, for whom, how long, and titles to avoid."""
+
+    revisionId: str
+    topic: str | None = Field(default=None, max_length=80)
+    level: Literal["A2", "B1", "B2", "C1"]
+    words: Literal[400, 600, 800]
+    examStyle: bool = False
+    avoid: list[str] = Field(default_factory=list, max_length=60)
+
+
 class Claimed(BaseModel):
     id: str
     type: str
@@ -380,6 +394,8 @@ class JobRunner:
                 self._analysis(job)
             elif job.type.startswith("writing."):
                 self._writing_bank(job)
+            elif job.type == "lessons.write":
+                self._lesson(job)
             else:
                 raise ProviderError(f"unknown job type {job.type}", retryable=False)
             self._log.info("job done", extra=log)
@@ -424,6 +440,35 @@ class JobRunner:
         except CorrectorError as error:
             raise ProviderError(f"language model: {error}", retryable=True) from None
         self._client.execute(COMPLETE, {"job": job.id, "token": job.claimToken, "result": result})
+
+    def _lesson(self, job: Claimed) -> None:
+        payload = LessonWritePayload.model_validate(job.payload)
+        if self._fake_translations:
+            written = fake_lesson(payload.topic, payload.level, payload.words)
+            self._client.execute(
+                COMPLETE, {"job": job.id, "token": job.claimToken, "result": result_of(written, ai=False)}
+            )
+            return
+        if self._model is None:
+            raise ProviderError("the local language model isn't set up (LLM_BASE_URL)", retryable=False)
+
+        def renew() -> None:
+            self._client.execute(RENEW, {"job": job.id, "token": job.claimToken})
+
+        try:
+            written = write_lesson(
+                self._model,
+                payload.topic,
+                payload.level,
+                payload.words,
+                payload.examStyle,
+                payload.avoid,
+                self._log,
+                keep_alive=renew,
+            )
+        except WritingError as error:
+            raise ProviderError(f"language model: {error}", retryable=True) from None
+        self._client.execute(COMPLETE, {"job": job.id, "token": job.claimToken, "result": result_of(written, ai=True)})
 
     def _fail(self, job: Claimed, error: str, retryable: bool) -> None:
         self._log.warning("job failed", extra={"job": job.id, "retryable": retryable, "reason": error})
