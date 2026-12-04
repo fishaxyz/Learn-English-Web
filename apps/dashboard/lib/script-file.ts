@@ -2,11 +2,25 @@ import type { JSONContent } from "@tiptap/core";
 
 /**
  * Reads a lesson's script file (ADR 0012): the first line is the title, a short second line the summary, then one
- * paragraph per line. IELTS paragraph letters at the start of a paragraph ("A  For most…") are dropped (the reading
+ * paragraph per line. A file with labels ("Title:", "Topic:", "Summary:", "Passage:"; ADR 0030) is read by its labels. IELTS paragraph letters at the start of a paragraph ("A  For most…") are dropped (the reading
  * page and matching questions letter paragraphs themselves). **Bold** words (the lesson's keywords) stay bold: in a
  * .txt they're marked **like this**, and a .docx's own bold is read the same way.
  */
-export type ScriptFile = { title: string | null; summary: string | null; paragraphs: string[] };
+export type ScriptFile = {
+  title: string | null;
+  summary: string | null;
+  paragraphs: string[];
+  /** "Topic: Animal Behaviour" (several may be separated by commas); matched to the site's topics by the page. */
+  topics: string[];
+  /** "Level: B2", when the file says one. */
+  level: string | null;
+};
+
+/**
+ * A labelled line: "Title: …", "Summary: …", "Topic: …", "Level: …", or "Passage:" / "Content:" / "Text:" before the
+ * paragraphs. Word often makes the label bold, so "**Title:** …" counts too.
+ */
+const LABELLED = /^(?:\*\*)?\s*(title|summary|topics?|level|passage|content|text)\s*:\s*(?:\*\*)?\s*(.*)$/i;
 
 // "A  For most…", "A. For…", "A) For…" or a bold "**A** For…" (Word documents often make the letter bold).
 const LETTER = /^(?:\*\*([A-Z])\*\*\s+|[A-Z](?:[.)]\s*|\s{2,}|\t\s*))(?=\S)/;
@@ -41,6 +55,10 @@ export function parseScriptFile(text: string): ScriptFile {
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
+  // Labels near the top ("Title:", "Topic:", "Summary:"…): read by its labels.
+  if (lines.slice(0, 6).some((l) => /^(title|summary|topics?|level)$/i.test(LABELLED.exec(l)?.[1] ?? ""))) {
+    return labelled(lines);
+  }
   let title: string | null = null;
   let summary: string | null = null;
   // A title (and a summary) only when the text has paragraphs after them.
@@ -49,7 +67,49 @@ export function parseScriptFile(text: string): ScriptFile {
     if (lines.length > 1 && isSummary(lines[0] ?? "")) summary = plain(lines.shift() ?? "");
   }
   const paragraphs = lines.map((l) => tidy(l.replace(LETTER, ""))).filter(Boolean);
-  return { title, summary, paragraphs };
+  return { title, summary, paragraphs, topics: [], level: null };
+}
+
+/**
+ * A file with labels: the labelled lines fill their fields; every other line is a paragraph of the passage, except an
+ * unlabelled title or summary line before the passage starts.
+ */
+function labelled(lines: string[]): ScriptFile {
+  const read: ScriptFile = { title: null, summary: null, paragraphs: [], topics: [], level: null };
+  let inPassage = false;
+  for (const line of lines) {
+    const m = LABELLED.exec(line);
+    const label = m?.[1]?.toLowerCase();
+    // Inside the passage only the passage's own labels are labels: a paragraph may start "Text: …".
+    if (m && label && (!inPassage || ["title", "summary", "topic", "topics", "level"].includes(label))) {
+      const value = plain(m[2] ?? "");
+      if (label === "title") read.title = value ? titleCase(value) : null;
+      else if (label === "summary") read.summary = value || null;
+      else if (label === "topic" || label === "topics") {
+        read.topics.push(...value.split(/\s*[,;/]\s*/).filter(Boolean));
+      } else if (label === "level") read.level = /\b(A1|A2|B1|B2|C1|C2)\b/i.exec(value)?.[1]?.toUpperCase() ?? null;
+      else {
+        inPassage = true;
+        const rest = tidy(value.replace(LETTER, ""));
+        if (rest) read.paragraphs.push(rest);
+      }
+      continue;
+    }
+    // Before the passage, unlabelled lines may still be the title and the summary (a file that labels only some).
+    if (!inPassage && !read.paragraphs.length && !LETTER.test(line)) {
+      if (!read.title && isHeading(line)) {
+        read.title = titleCase(plain(line));
+        continue;
+      }
+      if (!read.summary && isSummary(line)) {
+        read.summary = plain(line);
+        continue;
+      }
+    }
+    const paragraph = tidy(line.replace(LETTER, ""));
+    if (paragraph) read.paragraphs.push(paragraph);
+  }
+  return read;
 }
 
 /** A paragraph's text runs: **bold** parts get the bold mark; a stray ** is dropped. */

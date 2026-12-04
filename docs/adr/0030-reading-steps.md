@@ -28,6 +28,10 @@ their entries aren't numbered and their paragraph letters are bold.
   speech in brackets, a pronunciation or a paraphrase pair (in a structures section, any line with a spaced dash); a
   related word under a note ("ambiguity (n) – …") stays part of the note. A script file takes a question under the
   title as the summary and drops bold paragraph letters.
+- **Labelled script files** ("Title:", "Topic:", "Summary:", "Level:", then "Passage:" or "Content:") are read by their
+  labels, bold or not; a file that labels only some lines keeps an unlabelled first line as the title. The topic is
+  matched by name to the site's topics and ticked; one the site doesn't have is named in the message for the editor
+  to choose the nearest. The level fills an empty Level.
 - **Translation and Analysis Mode** are optional extras inside the Publish step.
 
 ## Consequences

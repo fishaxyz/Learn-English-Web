@@ -256,19 +256,40 @@ export function ScriptFields({
       const doc = scriptDocument(read.paragraphs);
       setBody((now) => ({ doc, version: now.version + 1 }));
       changeBody(doc);
-      // Title and summary from the file only fill empty fields: what's written stays.
+      // Title, summary and level from the file only fill empty fields: what's written stays. Topics are matched to
+      // the site's topics by name and added to the ones ticked.
+      const key = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, "");
+      const found = read.topics.map((name) => ({
+        name,
+        topic: topics.find((t) => key(t.name) === key(name) || key(t.slug) === key(name)),
+      }));
+      const matched = found.flatMap((f) => (f.topic ? [f.topic.slug] : []));
+      const missing = found.filter((f) => !f.topic).map((f) => `“${f.name}”`);
+      const level = LEVELS.find((l) => l === read.level);
       const filled = {
         ...(read.title && !values.title.trim() ? { title: read.title } : {}),
         ...(read.summary && !values.summary.trim() ? { summary: read.summary } : {}),
+        ...(level && !values.level ? { level } : {}),
+        ...(matched.some((m) => !values.topicSlugs.includes(m))
+          ? { topicSlugs: [...new Set([...values.topicSlugs, ...matched])] }
+          : {}),
       };
       if (Object.keys(filled).length) set(filled);
+      const parts = [
+        filled.title && "title",
+        filled.summary && "summary",
+        filled.level && "level",
+        filled.topicSlugs && "topic",
+      ].filter(Boolean);
       setFileMessage({
-        tone: "good",
-        text: `Read ${read.paragraphs.length} paragraphs from “${file.name}”${
-          filled.title || filled.summary
-            ? ` (and the ${[filled.title && "title", filled.summary && "summary"].filter(Boolean).join(" and ")})`
-            : ""
-        }. Check the text, then save it.`,
+        tone: missing.length ? "bad" : "good",
+        text:
+          `Read ${read.paragraphs.length} paragraphs from “${file.name}”` +
+          (parts.length ? ` (and the ${parts.join(", ").replace(/, ([^,]*)$/, " and $1")})` : "") +
+          ". Check the text, then save it." +
+          (missing.length
+            ? ` The topic ${missing.join(", ")} isn't one of the site's topics: tick the nearest one below.`
+            : ""),
       });
     } catch (error) {
       setFileMessage({

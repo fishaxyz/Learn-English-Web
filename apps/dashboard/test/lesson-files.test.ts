@@ -41,7 +41,50 @@ describe("a script file", () => {
         "In the spring of 2011, marine biologists observed a female dolphin.",
         "Part of the difficulty is that much of the evidence is **anecdotal**.",
       ],
+      topics: [],
+      level: null,
     });
+  });
+
+  it("reads a labelled file: Title, Topic, Summary and the Passage after its label", () => {
+    // As a .docx with bold labels reads (bold kept as **…**).
+    const read = parseScriptFile(
+      [
+        "**Title: Grief Beyond Our Species**",
+        "**Topic:** Animal Behaviour, Science",
+        "**Summary:** Scientists disagree about whether animals really grieve for their dead.",
+        "**Level:** B2 (upper intermediate)",
+        "**Passage:**",
+        "**A**   In the spring of 2011, marine biologists observed a female dolphin. Accounts like this are **by no means** rare.",
+        "**B**   Part of the difficulty is that much of the evidence is **anecdotal**.",
+      ].join("\n")
+    );
+    expect(read).toEqual({
+      title: "Grief Beyond Our Species",
+      summary: "Scientists disagree about whether animals really grieve for their dead.",
+      topics: ["Animal Behaviour", "Science"],
+      level: "B2",
+      paragraphs: [
+        "In the spring of 2011, marine biologists observed a female dolphin. Accounts like this are **by no means** rare.",
+        "Part of the difficulty is that much of the evidence is **anecdotal**.",
+      ],
+    });
+    // Only some labelled: the first line is still the title, and a question under it the summary.
+    expect(
+      parseScriptFile(
+        "Grief Beyond Our Species\nTopic: Animal behaviour\nDo animals mourn their dead?\n**A**   In the spring of 2011, a dolphin…"
+      )
+    ).toEqual({
+      title: "Grief Beyond Our Species",
+      summary: "Do animals mourn their dead?",
+      topics: ["Animal behaviour"],
+      level: null,
+      paragraphs: ["In the spring of 2011, a dolphin…"],
+    });
+    // "Content: …" on one line works too, and a paragraph starting "Text:" inside the passage stays a paragraph.
+    expect(
+      parseScriptFile("Title: Bees\nContent: Bees dance.\nText: a word that starts a paragraph.").paragraphs
+    ).toEqual(["Bees dance.", "Text: a word that starts a paragraph."]);
   });
 
   it("keeps plain paragraphs as they are, and a single line is a paragraph, not a title", () => {
@@ -49,6 +92,8 @@ describe("a script file", () => {
       title: null,
       summary: null,
       paragraphs: ["A dog barked.", "The end came."],
+      topics: [],
+      level: null,
     });
     expect(parseScriptFile("Just one line").paragraphs).toEqual(["Just one line"]);
     const read = parseScriptFile("__Bold__ words and a lone ** mark.");
