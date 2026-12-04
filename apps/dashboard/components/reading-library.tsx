@@ -151,6 +151,7 @@ export function ReadingLibrary({
   nextPage,
   topics,
   newHref,
+  autoHref,
   websiteUrl,
 }: {
   rows: ReadingRow[];
@@ -162,6 +163,8 @@ export function ReadingLibrary({
   topics: { slug: string; name: string }[];
   /** Where "Create reading" goes; null when this role can't write. */
   newHref: string | null;
+  /** Owners and admins: the AI writes a lesson (ADR 0029). */
+  autoHref: string | null;
   websiteUrl: string;
 }) {
   const router = useRouter();
@@ -307,14 +310,24 @@ export function ReadingLibrary({
             <p className="text-muted">Manage reading lessons for the English learning website.</p>
           </div>
         </div>
-        {newHref ? (
-          <Link
-            href={newHref}
-            className="flex items-center gap-2 rounded-full bg-accent px-5 py-2.5 font-semibold text-on-accent hover:bg-accent-strong"
-          >
-            <I.PlusIcon /> Create reading
-          </Link>
-        ) : null}
+        <div className="flex flex-wrap gap-2">
+          {autoHref ? (
+            <Link
+              href={autoHref}
+              className="flex items-center gap-2 rounded-full border border-accent px-5 py-2.5 font-semibold text-accent hover:bg-accent-soft"
+            >
+              ✨ Auto Create Lesson
+            </Link>
+          ) : null}
+          {newHref ? (
+            <Link
+              href={newHref}
+              className="flex items-center gap-2 rounded-full bg-accent px-5 py-2.5 font-semibold text-on-accent hover:bg-accent-strong"
+            >
+              <I.PlusIcon /> Create reading
+            </Link>
+          ) : null}
+        </div>
       </div>
 
       <ul className="grid grid-cols-2 gap-3 xl:grid-cols-4">

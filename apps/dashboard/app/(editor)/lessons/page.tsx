@@ -34,6 +34,7 @@ export default async function ReadingLibraryPage({
       rows={readingRows(editorialResources)}
       topics={topics}
       newHref={can.write(membership.role) ? `/lessons/new?site=${membership.site.id}` : null}
+      autoHref={can.autoLesson(membership.role) ? `/lessons/auto?site=${membership.site.id}` : null}
       websiteUrl={serverEnv().WEBSITE_URL}
     />
   );

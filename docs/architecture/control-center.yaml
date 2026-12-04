@@ -104,6 +104,7 @@ apiModules:
   dictionary: Quick dictionary, reference import, entries and phrases, voicing with credit limits, Dictionary page search.
   downloads: Reading test, answer key, vocabulary and Analysis Mode files as PDF and Word.
   jobs: The PostgreSQL job queue (enqueue with idempotency keys, claim with SKIP LOCKED, leases, retries).
+  lessons: Auto Create Lesson (ADR 0029). Makes the draft at once, takes the passage the worker's local AI wrote, and starts the lesson's helpers on it. Owners and admins only.
   lexical-items: Reads the editor's vocabulary sheet into lesson items (no AI).
   lexicon: The word bank (entries, senses, revisions) and vocabulary suggestions.
   media: Local file storage with HMAC-signed links and Range requests.
@@ -271,6 +272,22 @@ flows:
       - { from: website, to: api, label: "rewriteWriting on request: natural + academic" }
       - { from: writing, to: api, label: "mistakes (ERRANT), reasons, versions" }
       - { from: api, to: website, label: "marks, explanations, two versions" }
+  - id: auto-lesson
+    name: Auto Create Lesson
+    badge: G
+    color: "#4f9d69"
+    status: built
+    summary: An admin fills in a topic, level, length and style; the draft lesson opens at once and the worker's local AI writes it (an outline, then each paragraph, checked). The lesson's usual helpers then suggest questions, vocabulary, Vietnamese translations and Analysis Mode, as drafts to check. Voice-over and publishing stay with the editor (ADR 0029).
+    paths: ["apps/dashboard/app/(editor)/lessons/auto/page.tsx", apps/api/src/modules/lessons/auto.ts, services/python-engine/src/content_engine/lessons/write.py]
+    steps:
+      - { from: editor, to: dashboard, label: "Auto Create Lesson: topic, level, length, style" }
+      - { from: dashboard, to: api, label: "autoCreateLesson (owners and admins)" }
+      - { from: api, to: postgres, label: "draft lesson + queue lessons.write" }
+      - { from: worker, to: api, label: "claim the job" }
+      - { from: worker, to: llama, label: "outline, then each paragraph (checked)" }
+      - { from: worker, to: api, label: "title, summary, paragraphs" }
+      - { from: api, to: postgres, label: "script; queue questions, vocabulary, vi translations, analysis" }
+      - { from: editor, to: dashboard, label: "check, edit, voice-over, publish" }
   - id: writing-bank
     name: Writing bank
     badge: B
@@ -498,6 +515,7 @@ roadmap:
   - { name: "Writing bank: AI-drafted questions, hints and sample answers, approved by admins", status: built, adr: "0027" }
   - { name: Writing bank, learner history so questions aren't repeated, status: planned, adr: "0027", note: needs learner accounts }
   - { name: "Rests for the local AI (bursts of 5 jobs, 5-minute cool-downs)", status: built, adr: "0028" }
+  - { name: "Auto Create Lesson (local AI writes a reading lesson)", status: built, adr: "0029" }
   - { name: Writing check, short passages (v2), status: planned, adr: "0026" }
   - { name: Writing check, IELTS-style practice score (v3), status: proposed, adr: "0026" }
   - { name: Question Bank, Blog, Media Library, status: planned, note: '"Soon" in the CMS' }

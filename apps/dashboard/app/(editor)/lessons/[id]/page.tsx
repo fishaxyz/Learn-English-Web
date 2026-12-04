@@ -3,14 +3,23 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { StatusChip } from "../../../../components/status";
+import { AutoWriteBanner } from "../../../../components/auto-lesson";
 import { LessonEditor } from "../../../../components/lesson-editor";
 import { editorQuery } from "../../../../lib/api";
 import { serverEnv } from "../../../../lib/env";
-import { getViewer, roleOn } from "../../../../lib/viewer";
+import { can, getViewer, roleOn } from "../../../../lib/viewer";
 
 type Params = Promise<{ id: string }>;
 
 export const metadata: Metadata = { title: "Edit lesson" };
+
+/** Whether a rich-text document has any text in it. */
+const hasText = (doc: unknown): boolean =>
+  typeof doc === "object" && doc !== null
+    ? "text" in doc && typeof doc.text === "string"
+      ? doc.text.trim().length > 0
+      : "content" in doc && Array.isArray(doc.content) && doc.content.some(hasText)
+    : false;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -45,6 +54,14 @@ export default async function EditLesson({
         </div>
         <p className="font-mono text-sm text-muted">/reading/{localization.slug}</p>
       </div>
+      {localization.draft ? (
+        <AutoWriteBanner
+          state={localization.draft.autoWrite}
+          localizationId={localization.id}
+          canRetry={can.autoLesson(roleOn(viewer, lesson.site.id))}
+          hasScript={hasText(localization.draft.body)}
+        />
+      ) : null}
       <LessonEditor
         // A fresh editor when the draft itself changes (started, published, suggestions approved).
         // Approving suggestions changes the draft's text on the server: a new lock version reloads the editor with it.

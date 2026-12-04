@@ -117,6 +117,7 @@ query EditorialLesson($id: ID!) {
       slug
       draft {
         ...RevisionFields
+        autoWrite
         exercises
         vocabulary {
           ...SenseCard
@@ -907,4 +908,14 @@ mutation BatchWritingQuestions($siteId: ID!, $ids: [ID!]!, $action: WritingBatch
     changed
     skipped
   }
+}
+
+# --- Auto Create Lesson (ADR 0029): owners and admins.
+
+mutation AutoCreateLesson($input: AutoLessonInput!) {
+  autoCreateLesson(input: $input)
+}
+
+mutation AutoWriteLessonAgain($localizationId: ID!) {
+  autoWriteLessonAgain(localizationId: $localizationId)
 }

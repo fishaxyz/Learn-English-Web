@@ -31,4 +31,6 @@ export const can = {
   archive: (r: Role | undefined) => r === "OWNER" || r === "ADMIN",
   /** The Writing Bank (ADR 0027). */
   bank: (r: Role | undefined) => r === "OWNER" || r === "ADMIN",
+  /** Auto Create Lesson (ADR 0029). */
+  autoLesson: (r: Role | undefined) => r === "OWNER" || r === "ADMIN",
 };
