@@ -225,6 +225,13 @@
       "when": 1796310149048,
       "tag": "0031_writing_bank_auto",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796390334282,
+      "tag": "0032_reading_topics",
+      "breakpoints": true
     }
   ]
 }

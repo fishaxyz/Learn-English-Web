@@ -85,7 +85,7 @@ describe.skipIf(!testDatabaseUrl)("Phase 1 API", () => {
       expect((byKind.data?.publishedResources as { nodes: { slug: string }[] }).nodes.map((n) => n.slug)).toEqual([
         "running-late",
       ]);
-      const byTopic = await h.gql(LIST, { first: 10, filter: { topicSlug: "work" } });
+      const byTopic = await h.gql(LIST, { first: 10, filter: { topicSlug: "business-economics" } });
       expect((byTopic.data?.publishedResources as { nodes: unknown[] }).nodes).toHaveLength(2);
       const bySearch = await h.gql(LIST, { first: 10, filter: { search: "manager smiled" } });
       expect((bySearch.data?.publishedResources as { nodes: { slug: string }[] }).nodes.map((n) => n.slug)).toEqual([
@@ -167,7 +167,7 @@ describe.skipIf(!testDatabaseUrl)("Phase 1 API", () => {
             kind: "ARTICLE",
             slug: "secret-draft",
             title: "Not ready yet",
-            topicSlugs: ["work"],
+            topicSlugs: ["business-economics"],
             body: {
               type: "doc",
               content: [

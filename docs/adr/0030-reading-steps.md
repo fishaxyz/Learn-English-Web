@@ -32,6 +32,13 @@ their entries aren't numbered and their paragraph letters are bold.
   labels, bold or not; a file that labels only some lines keeps an unlabelled first line as the title. The topic is
   matched by name to the site's topics and ticked; one the site doesn't have is named in the message for the editor
   to choose the nearest. The level fills an empty Level.
+- **Reading topics are the 20 topic areas** of academic reading passages: natural science (Animal Behaviour, Biology
+  & Evolution, Environment & Ecology, Climate & Weather, Earth Science & Geology, Marine Science, Astronomy & Space,
+  Health & Medicine, Materials & Technology, Energy), social science (Psychology, Linguistics & Language, Education,
+  Business & Economics, Urban Planning & Architecture, Agriculture & Food, Society & Culture) and history (History of
+  Inventions, Archaeology, Art & Cultural History); the group is the topic's description (migration 0032). The three
+  starter topics go; drafts using them move to the nearest new topic, and a published lesson keeps its old topic until
+  it is published again (published revisions are immutable).
 - **Translation and Analysis Mode** are optional extras inside the Publish step.
 
 ## Consequences

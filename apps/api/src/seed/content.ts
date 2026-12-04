@@ -50,10 +50,28 @@ export function linkSenses(document: RichTextDocument, revisions: Map<string, st
   ) as RichTextDocument;
 }
 
+/** The 20 reading topic areas (ADR 0030); the description is the group. Kept in step with migration 0032. */
 export const TOPICS = [
-  { slug: "daily-life", name: "Daily life", description: "Everyday routines, home and free time." },
-  { slug: "travel", name: "Travel", description: "Getting around, journeys and holidays." },
-  { slug: "work", name: "Work", description: "Jobs, offices and working life." },
+  { slug: "animal-behaviour", name: "Animal Behaviour", description: "Natural science" },
+  { slug: "biology-evolution", name: "Biology & Evolution", description: "Natural science" },
+  { slug: "environment-ecology", name: "Environment & Ecology", description: "Natural science" },
+  { slug: "climate-weather", name: "Climate & Weather", description: "Natural science" },
+  { slug: "earth-science-geology", name: "Earth Science & Geology", description: "Natural science" },
+  { slug: "marine-science", name: "Marine Science", description: "Natural science" },
+  { slug: "astronomy-space", name: "Astronomy & Space", description: "Natural science" },
+  { slug: "health-medicine", name: "Health & Medicine", description: "Natural science" },
+  { slug: "materials-technology", name: "Materials & Technology", description: "Natural science" },
+  { slug: "energy", name: "Energy", description: "Natural science" },
+  { slug: "psychology", name: "Psychology", description: "Social science" },
+  { slug: "linguistics-language", name: "Linguistics & Language", description: "Social science" },
+  { slug: "education", name: "Education", description: "Social science" },
+  { slug: "business-economics", name: "Business & Economics", description: "Social science" },
+  { slug: "urban-planning-architecture", name: "Urban Planning & Architecture", description: "Social science" },
+  { slug: "agriculture-food", name: "Agriculture & Food", description: "Social science" },
+  { slug: "society-culture", name: "Society & Culture", description: "Social science" },
+  { slug: "history-of-inventions", name: "History of Inventions", description: "History" },
+  { slug: "archaeology", name: "Archaeology", description: "History" },
+  { slug: "art-cultural-history", name: "Art & Cultural History", description: "History" },
 ];
 
 export const EXAM_LABELS = [{ code: "IELTS", name: "IELTS" }];
@@ -157,7 +175,7 @@ export const READING = {
   title: "A Morning Commute",
   summary: "Mia takes the same train to work every day. This morning is different.",
   cefrLevel: "A2" as const,
-  topicSlugs: ["daily-life", "travel"],
+  topicSlugs: ["society-culture"],
   body: doc(
     "Mia lives in a small town and works in the city. Every morning she leaves her flat at seven o'clock and walks to the station. Her {{commute|commute-noun|key}} takes about forty minutes.",
     "She usually reads a book on the train. During {{rush hour|rush-hour-noun|key}} the train is very busy, so she often has to stand. She doesn't mind, because she {{likes watching|like-verb-ing}} the fields and the {{bank|bank-noun-river}} of the river from the window.",
@@ -208,7 +226,7 @@ export const LISTENING = {
   title: "Running Late",
   summary: "Sam calls Ana to say he'll be late. Transcript only for now: the audio will be added later.",
   cefrLevel: "A2" as const,
-  topicSlugs: ["daily-life", "work"],
+  topicSlugs: ["society-culture", "business-economics"],
   body: doc(
     "Ana: Hi Sam, where are you? The meeting starts in five minutes.",
     "Sam: I'm so sorry, I'm {{running late|run-late}}. My bus didn't come, so I'm walking.",
@@ -241,7 +259,7 @@ export const COLLECTION = {
   title: "Words for Getting to Work",
   summary: "Useful words and phrases for talking about your journey to work.",
   cefrLevel: "B1" as const,
-  topicSlugs: ["travel", "work"],
+  topicSlugs: ["society-culture", "business-economics"],
   body: doc("Learn these words, then use them to describe your own journey to work or school."),
   senseKeys: ["commute-noun", "rush-hour-noun", "run-late"],
 };
