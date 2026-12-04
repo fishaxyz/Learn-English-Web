@@ -1,3 +1,4 @@
+import { setAutomaticPreparation } from "../src/modules/translations/prepare";
 import { randomBytes } from "node:crypto";
 import { schema } from "@english/database";
 import { createTestDatabase, type TestDatabase } from "@english/database/testing";
@@ -10,6 +11,9 @@ export type Harness = Awaited<ReturnType<typeof createHarness>>;
 
 /** A migrated throwaway database with site A seeded, an empty site B, and an editor of each role. */
 export async function createHarness(overrides: Partial<Parameters<typeof testDeps>[0]> = {}) {
+  // No worker runs here: tests that publish don't wait for the automatic translation and grammar (ADR 0032);
+  // test/preparation.test.ts turns it on.
+  setAutomaticPreparation(false);
   const t: TestDatabase = await createTestDatabase();
   const a = await seed(t.db, "a.test", "Site A");
   const b = await seed(t.db, "b.test", "Site B");

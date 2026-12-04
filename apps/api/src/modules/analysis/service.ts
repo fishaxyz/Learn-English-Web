@@ -27,7 +27,7 @@ export const ANALYSE_JOB = "analysis.draft";
 const MAX_PARTS = 80;
 const MAX_CLAUSES = 20;
 
-const prefix = (revisionId: string) => `analysis:${revisionId}:`;
+export const prefix = (revisionId: string) => `analysis:${revisionId}:`;
 const at = (s: { blockId: string; start: number }) => `${s.blockId}:${s.start}`;
 
 /** Asks the worker to analyse the sentences that have no analysis yet. */
@@ -146,6 +146,7 @@ export async function analysesFor(db: Database, revision: RevisionModel) {
               clauses: a.clauses,
               unsure: a.unsure,
               status: a.status as "DRAFT" | "APPROVED",
+              autoApproved: a.status === "APPROVED" && !a.decidedBy,
             }
           : null,
     };
@@ -227,6 +228,9 @@ export async function completeAnalyseJob(tx: Tx, job: JobRow, raw: unknown) {
           sourceText: sentence.source,
           ...ok,
           unsure: item.unsure,
+          // Approved as it comes (ADR 0032); unsure sentences are counted for editors to look at.
+          status: "APPROVED",
+          decidedAt: new Date(),
         },
       ];
     } catch {

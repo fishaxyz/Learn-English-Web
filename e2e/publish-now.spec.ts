@@ -107,11 +107,11 @@ test("an admin publishes an essay with Publish now", async ({ page }) => {
   await expect.poll(() => lit("read-along-sentence")).toBe("Others go for a run.");
   await expect.poll(() => lit("read-along")).toMatch(/^\w+[.,]?$/);
 
-  // Bilingual layout (stand-ins until lessons have translations): the lines sit outside the lesson text, so
-  // read-along still lights exactly the English sentence.
+  // Bilingual layout: the Vietnamese was made automatically (ADR 0032; the test stack marks it "[VI] …"); other
+  // languages show stand-ins. The lines sit outside the lesson text, so read-along still lights exactly the English.
   await page.goto(`${WEBSITE}/reading/${slug}?preview-translations`);
   await page.getByRole("switch", { name: "Translation" }).click();
-  const standIn = page.getByText("[Vietnamese translation of “Others go for a run.”]");
+  const standIn = page.getByText("[VI] Others go for a run.");
   await expect(standIn).toBeVisible();
   const again = await pointAt("Others");
   await page.mouse.click(again.x, again.y);

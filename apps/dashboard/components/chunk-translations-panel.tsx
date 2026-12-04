@@ -235,7 +235,13 @@ export function ChunkTranslationsPanel({
                             : "bg-sky text-on-pastel"
                       }`}
                     >
-                      {edited ? "Edited" : s.status === "APPROVED" ? "Approved" : "Draft"}
+                      {edited
+                        ? "Edited"
+                        : s.status === "APPROVED"
+                          ? s.autoApproved
+                            ? "Auto-approved"
+                            : "Approved"
+                          : "Draft"}
                     </span>
                     {editable && (s.status === "DRAFT" || edited) ? (
                       <button

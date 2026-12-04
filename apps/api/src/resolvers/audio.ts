@@ -20,6 +20,7 @@ import * as dictionary from "../modules/dictionary/service";
 import type { RichTextDocument } from "../modules/rich-text";
 import { trackLabel } from "../modules/tts/voices";
 import { completeLexiconJob, LEXICON_JOB } from "../modules/lexical-items/suggest";
+import { prepareNext } from "../modules/translations/prepare";
 import { tagsForResource } from "../modules/revalidate";
 
 const worker = (ctx: GraphQLContext) => {
@@ -94,17 +95,24 @@ export const audioResolvers: Resolvers = {
       if (type === QUESTIONS_JOB) {
         return ctx.db.transaction(async (tx) => completeQuestionJob(tx, await heldJob(tx, jobId, claimToken), result));
       }
-      if (type === TRANSLATE_JOB) {
-        return ctx.db.transaction(async (tx) => completeTranslateJob(tx, await heldJob(tx, jobId, claimToken), result));
+      if (type === TRANSLATE_JOB || type === ANALYSE_JOB) {
+        // Then the next steps of the automatic translation and grammar (ADR 0032).
+        return ctx.db.transaction(async (tx) => {
+          const job = await heldJob(tx, jobId, claimToken);
+          const done = await (type === TRANSLATE_JOB ? completeTranslateJob : completeAnalyseJob)(tx, job, result);
+          await prepareNext(
+            tx,
+            (job.payloadJson as { revisionId: string }).revisionId,
+            type === TRANSLATE_JOB ? "translate" : "analysis"
+          );
+          return done;
+        });
       }
       if (type === CHUNK_LINK_JOB) {
         return ctx.db.transaction(async (tx) => completeChunkLinkJob(tx, await heldJob(tx, jobId, claimToken), result));
       }
       if (type === CHUNK_JOB) {
         return ctx.db.transaction(async (tx) => completeChunkJob(tx, await heldJob(tx, jobId, claimToken), result));
-      }
-      if (type === ANALYSE_JOB) {
-        return ctx.db.transaction(async (tx) => completeAnalyseJob(tx, await heldJob(tx, jobId, claimToken), result));
       }
       if (type === dictionary.WORDS_JOB) {
         // New words are voiced in the site's voices: a site gets its first ones here (outside the transaction).

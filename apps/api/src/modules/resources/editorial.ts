@@ -12,6 +12,7 @@ import { dropStaleSuggestions } from "../lexicon/suggestions";
 import { copyAnalyses, syncAnalyses } from "../analysis/service";
 import { copyTranslations, syncTranslations } from "../translations/service";
 import { copyChunkTranslations, syncChunkTranslations } from "../translations/chunks";
+import { assertPrepared, prepareScript } from "../translations/prepare";
 import { copyLexicalItems } from "../lexical-items/service";
 import { queueLessonPhrases, queueLessonWords } from "../dictionary/service";
 import { assertComplete, type LessonPart } from "./checklist";
@@ -83,6 +84,14 @@ export async function writeAnnotations(tx: Tx, siteId: string, revisionId: strin
 }
 
 /** The localization, locked for the rest of the transaction so two publishes can't interleave. */
+async function isReading(tx: Tx, resourceId: string) {
+  const [r] = await tx
+    .select({ kind: schema.resources.kind })
+    .from(schema.resources)
+    .where(eq(schema.resources.id, resourceId));
+  return r?.kind === "READING";
+}
+
 export async function lockLocalization(tx: Tx, localizationId: string) {
   const [row] = await tx.select().from(loc).where(eq(loc.id, localizationId)).for("update").limit(1);
   if (!row) throw notFound("Resource");
@@ -174,6 +183,8 @@ export async function createResource(db: Database, actorUserId: string | null, i
         await tx.update(loc).set({ draftRevisionId: draft.id }).where(eq(loc.id, localization.id));
         if (input.topicSlugs) await setTopics(tx, input.siteId, draft.id, input.topicSlugs);
         await writeAnnotations(tx, input.siteId, draft.id, body);
+        // A reading's Vietnamese translation and grammar are made automatically (ADR 0032).
+        if (input.kind === "READING") await prepareScript(tx, draft, actorUserId);
         await audit(tx, {
           siteId: input.siteId,
           actorUserId,
@@ -245,6 +256,8 @@ export async function startDraft(db: Database, actorUserId: string | null, local
       await copyChunkTranslations(tx, p.id, d.id);
       await copyLexicalItems(tx, p.id, d.id);
       await tx.update(loc).set({ draftRevisionId: d.id }).where(eq(loc.id, l.id));
+      // Lessons published before ADR 0032 catch up on their translation and grammar.
+      if (await isReading(tx, l.resourceId)) await prepareScript(tx, d, actorUserId);
       await audit(tx, {
         siteId: l.siteId,
         actorUserId,
@@ -298,8 +311,10 @@ export async function updateDraft(db: Database, actorUserId: string | null, inpu
         await syncTranslations(tx, draft, body, actorUserId);
         // So does Analysis Mode (ADR 0019): changed sentences are drafted again.
         await syncAnalyses(tx, draft, body, actorUserId);
-        // Chunk translations stay with their sentences (ADR 0021); changed ones are drafted again on request.
+        // Chunk translations stay with their sentences (ADR 0021).
         await syncChunkTranslations(tx, draft, body);
+        // Then whatever the new script is missing is made, and approved, automatically (ADR 0032).
+        if (await isReading(tx, l.resourceId)) await prepareScript(tx, { ...draft, richText: body }, actorUserId);
       }
       await audit(tx, {
         siteId: l.siteId,
@@ -329,7 +344,10 @@ export async function moveDraft(
     const draft = await draftOf(tx, l.draftRevisionId, lockVersion);
     const from = to === "IN_REVIEW" ? "DRAFT" : "IN_REVIEW";
     if (draft.status !== from) throw conflict(to === "IN_REVIEW" ? "It's already in review" : "It isn't in review");
-    if (to === "IN_REVIEW") await assertComplete(tx, l.resourceId, draft, required);
+    if (to === "IN_REVIEW") {
+      await assertComplete(tx, l.resourceId, draft, required);
+      await assertPrepared(tx, draft);
+    }
     await tx
       .update(rev)
       .set({ status: to, submittedAt: to === "IN_REVIEW" ? new Date() : null, lockVersion: draft.lockVersion + 1 })
@@ -386,6 +404,7 @@ export async function publishResource(
         limit 1`);
       if (unpublished.length) throw conflict("Publish the linked word senses first");
       await assertComplete(tx, l.resourceId, draft, options.required ?? []);
+      await assertPrepared(tx, draft);
       await prepareTracksForPublish(tx, draft.id, draft.richText as RichTextDocument);
 
       if (l.publishedRevisionId) {

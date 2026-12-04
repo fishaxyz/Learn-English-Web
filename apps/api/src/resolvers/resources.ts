@@ -6,6 +6,7 @@ import * as chunks from "../modules/translations/chunks";
 import * as chunkLinks from "../modules/translations/chunk-links";
 import * as lexicalItems from "../modules/lexical-items/service";
 import * as lexicalSuggest from "../modules/lexical-items/suggest";
+import * as prepare from "../modules/translations/prepare";
 import { lessonDownloads } from "../modules/downloads/links";
 import { itemAudio } from "../modules/dictionary/service";
 import { checklistFrom, missingParts } from "../modules/resources/checklist";
@@ -242,7 +243,7 @@ export const resourceResolvers: Resolvers = {
     },
     approveAnalyses: async (_, { localizationId, items }, ctx) => {
       const userId = await onLocalization(ctx, localizationId, "content.write");
-      return analysis.approveAnalyses(
+      const approved = await analysis.approveAnalyses(
         ctx.db,
         userId,
         localizationId,
@@ -256,6 +257,9 @@ export const resourceResolvers: Resolvers = {
           })),
         }))
       );
+      // Corrected chunks get their chunk translation and links made again (ADR 0032).
+      await prepare.prepareChunks(ctx.db, localizationId);
+      return approved;
     },
     addLexicalSheet: async (_, { localizationId, sheet, language }, ctx) => {
       const userId = await onLocalization(ctx, localizationId, "content.write");
@@ -264,6 +268,10 @@ export const resourceResolvers: Resolvers = {
     approveLexicalItems: async (_, { localizationId, items }, ctx) => {
       const userId = await onLocalization(ctx, localizationId, "vocabulary.approve");
       return lexicalItems.approveLexicalItems(ctx.db, userId, localizationId, items);
+    },
+    prepareAgain: async (_, { localizationId }, ctx) => {
+      const userId = await onLocalization(ctx, localizationId, "content.write");
+      return prepare.prepareAgain(ctx.db, userId, localizationId);
     },
     suggestLexicalItems: async (_, { localizationId, language }, ctx) => {
       const userId = await onLocalization(ctx, localizationId, "content.write");
@@ -346,6 +354,7 @@ export const resourceResolvers: Resolvers = {
       };
     },
     chunkTranslations: (r, { locale }, ctx) => chunks.chunkTranslationsFor(ctx.db, r, locale),
+    preparation: (r, _, ctx) => prepare.preparationOf(ctx.db, r),
     analysis: async (r, _, ctx) => {
       const found = await analysis.analysesFor(ctx.db, r);
       return {

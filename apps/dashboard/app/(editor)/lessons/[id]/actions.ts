@@ -5,6 +5,9 @@ import {
   ApproveLexicalItemsDocument,
   DeleteLexicalItemsDocument,
   SuggestLexicalItemsDocument,
+  DraftPreparationDocument,
+  PrepareAgainDocument,
+  type PreparationFieldsFragment,
   type VocabularySuggestionsState,
   DraftLexicalItemsDocument,
   type LexicalItemFieldsFragment,
@@ -431,6 +434,30 @@ export async function deleteLexicalItems(
   try {
     const r = await editorMutation(DeleteLexicalItemsDocument, { localizationId, ids });
     return { ok: true, count: r.deleteLexicalItems };
+  } catch (error) {
+    return { ok: false, message: explain(error) };
+  }
+}
+
+// --- Translation and grammar, made automatically (ADR 0032)
+
+export async function draftPreparation(
+  resourceId: string
+): Promise<{ ok: true; preparation: PreparationFieldsFragment } | { ok: false; message: string }> {
+  try {
+    const r = await editorQuery(DraftPreparationDocument, { id: resourceId });
+    const draft = r.editorialResource?.localizations[0]?.draft;
+    if (!draft) return { ok: false, message: "There's no draft." };
+    return { ok: true, preparation: draft.preparation };
+  } catch (error) {
+    return { ok: false, message: explain(error) };
+  }
+}
+
+export async function prepareAgain(localizationId: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  try {
+    await editorMutation(PrepareAgainDocument, { localizationId });
+    return { ok: true };
   } catch (error) {
     return { ok: false, message: explain(error) };
   }

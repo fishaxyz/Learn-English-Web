@@ -125,9 +125,21 @@ export async function saveAndEdit(page: Page, title: string) {
   await goToStep(page, "Script");
 }
 
+/**
+ * Waits in the Publish step until the automatic translation and grammar are made (ADR 0032): publishing waits for
+ * them. The test stack's stand-ins are quick.
+ */
+export async function waitForTranslationAndGrammar(page: Page) {
+  if (!(await page.locator("#translation-grammar").count())) return; // not a reading: nothing made automatically
+  await expect(page.locator("#preparation-status")).toHaveText(/All done|couldn't|wasn't running/, {
+    timeout: 90_000,
+  });
+}
+
 /** Publishes from the Publish step with Publish now (accepting the confirmation). */
 export async function publishNow(page: Page) {
   await goToStep(page, "Publish");
+  await waitForTranslationAndGrammar(page);
   page.once("dialog", (d) => void d.accept());
   await page.getByRole("button", { name: "Publish now" }).click();
   await expect(page.getByText(/Published as revision \d+\./)).toBeVisible();

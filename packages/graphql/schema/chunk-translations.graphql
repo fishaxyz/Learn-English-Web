@@ -18,6 +18,8 @@ type ChunkSentence {
   source: String!
   translationId: ID
   status: TranslationStatus
+  "Approved automatically as it came from the local language model (ADR 0032), not by an editor."
+  autoApproved: Boolean!
   chunks: [ChunkPiece!]!
 }
 

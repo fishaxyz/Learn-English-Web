@@ -9,7 +9,7 @@ import { enqueue, markSucceeded, type JobRow } from "../jobs/service";
 import { isLooking, scriptHash } from "../lexicon/suggestions";
 import { lockLocalization } from "../resources/editorial";
 import { blockTexts, sentencesOf, type RichTextDocument } from "../rich-text";
-import { isLinking, queueChunkLinks, relocate, unlinkedCount } from "./chunk-links";
+import { isLinking, relocate, unlinkedCount } from "./chunk-links";
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 const { sentenceTranslations: rows } = schema;
@@ -26,7 +26,7 @@ export const TRANSLATION_LOCALES = ["vi", "fr", "de"] as const;
 export type TranslationLocale = (typeof TRANSLATION_LOCALES)[number];
 const MAX_TEXT = 4000;
 
-const prefix = (revisionId: string, locale?: string) => `translate:${revisionId}:${locale ? `${locale}:` : ""}`;
+export const prefix = (revisionId: string, locale?: string) => `translate:${revisionId}:${locale ? `${locale}:` : ""}`;
 const jobKey = (revisionId: string, locale: string, hash: string) => `${prefix(revisionId, locale)}${hash}`;
 
 function checkLocale(locale: string): asserts locale is TranslationLocale {
@@ -169,7 +169,15 @@ export async function translationsFor(db: Database, revision: RevisionModel, loc
     return {
       ...s,
       translation:
-        t && t.sourceText === s.source ? { id: t.id, text: t.text, status: t.status, chunkLinks: t.chunkLinks } : null,
+        t && t.sourceText === s.source
+          ? {
+              id: t.id,
+              text: t.text,
+              status: t.status,
+              chunkLinks: t.chunkLinks,
+              autoApproved: t.status === "APPROVED" && !t.decidedBy,
+            }
+          : null,
     };
   });
   return {
@@ -238,14 +246,16 @@ export async function completeTranslateJob(tx: Tx, job: JobRow, raw: unknown) {
         end: sentence.end,
         sourceText: sentence.source,
         text,
+        // Approved as it comes (ADR 0032): editors can still edit and approve it again.
+        status: "APPROVED",
+        decidedAt: new Date(),
       },
     ];
   });
   // A sentence that already has a translation (an editor's, or approved) keeps it.
   if (values.length) await tx.insert(rows).values(values).onConflictDoNothing();
   await markSucceeded(tx, job, { translated: values.length, ai: parsed.data.ai });
-  // Analysed sentences get their chunk links next (ADR 0022).
-  if (values.length && parsed.data.ai) await queueChunkLinks(tx, revision, payload.locale, job.createdBy);
+  // What comes next (chunk translations and links) is queued by ./prepare once this job is done.
   return true;
 }
 

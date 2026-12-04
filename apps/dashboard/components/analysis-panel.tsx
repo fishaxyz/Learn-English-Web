@@ -119,7 +119,10 @@ export function AnalysisPanel({
   const unsure = drafts.filter((s) => s.analysis?.unsure).length;
   const approved = data.sentences.filter((s) => s.analysis?.status === "APPROVED").length;
   const canAct = editable && saved && !pending && data.state !== "WORKING";
-  const shown = data.sentences.filter((s) => !onlyToCheck || (s.analysis?.status === "DRAFT" && s.analysis.unsure));
+  // Worth a look: doubtful parses no editor has approved yet (auto-approved ones included, ADR 0032).
+  const shown = data.sentences.filter(
+    (s) => !onlyToCheck || (!!s.analysis?.unsure && (s.analysis.status === "DRAFT" || s.analysis.autoApproved))
+  );
 
   function draftIt(redo: boolean) {
     start(async () => {
@@ -320,7 +323,17 @@ export function AnalysisPanel({
                             : "bg-sky text-on-pastel"
                     }`}
                   >
-                    {edited ? "Edited" : a.status === "APPROVED" ? "Approved" : a.unsure ? "Check" : "Draft"}
+                    {edited
+                      ? "Edited"
+                      : a.status === "APPROVED"
+                        ? a.autoApproved
+                          ? a.unsure
+                            ? "Auto-approved · check"
+                            : "Auto-approved"
+                          : "Approved"
+                        : a.unsure
+                          ? "Check"
+                          : "Draft"}
                   </span>
                 </div>
                 {editable ? (

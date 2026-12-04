@@ -4,8 +4,9 @@ import type { RichTextDocument } from "../src/modules/rich-text";
 import { codeOf, createHarness, type Harness } from "./helpers";
 
 // Chunk-by-chunk translations (ADR 0021): the approved Analysis Mode chunks of each sentence get their own
-// translations, drafted by the worker (this test), approved by editors, and shown to learners once published. They
-// belong to their chunks: when a sentence's chunks change, its chunk translation is drafted again.
+// translations, made by the worker (this test) and approved as they come (ADR 0032; editors can edit and approve them
+// again), and shown to learners once published. They belong to their chunks: when a sentence's chunks change, its
+// chunk translation is made again.
 
 const CREATE = `mutation($input: CreateResourceInput!) { createResource(input: $input) { id localizations { id } } }`;
 const CLAIM = (type: string) => `mutation { claimJob(types: ["${type}"]) { id payload claimToken } }`;
@@ -14,7 +15,7 @@ const ANALYSE = `mutation($loc: ID!) { draftAnalysis(localizationId: $loc) }`;
 const APPROVE_ANALYSIS = `mutation($loc: ID!, $items: [AnalysisApproval!]!) { approveAnalyses(localizationId: $loc, items: $items) }`;
 const ANALYSIS = `query($id: ID!) { editorialResource(id: $id) { localizations { draft { analysis { sentences { start analysis { id } } } } } } }`;
 const STATE = `query($id: ID!, $locale: String!) { editorialResource(id: $id) { localizations { draft { lockVersion
-  chunkTranslations(locale: $locale) { state unanalysed sentences { start source translationId status
+  chunkTranslations(locale: $locale) { state unanalysed sentences { start source translationId status autoApproved
   chunks { start end role source text } } } } } } }`;
 const DRAFT_IT = `mutation($loc: ID!, $locale: String!, $redo: Boolean) { draftChunkTranslations(localizationId: $loc, locale: $locale, redoDrafts: $redo) }`;
 const APPROVE = `mutation($loc: ID!, $items: [ChunkTranslationApproval!]!) { approveChunkTranslations(localizationId: $loc, locale: "vi", items: $items) }`;
@@ -45,7 +46,14 @@ const FIRST_PARTS = [
 const SECOND_PARTS = [part("S", SECOND, "Birds", 36), part("V", SECOND, "sing", 36)];
 
 type Piece = { start: number; end: number; role: string; source: string; text: string | null };
-type Sentence = { start: number; source: string; translationId: string | null; status: string | null; chunks: Piece[] };
+type Sentence = {
+  start: number;
+  source: string;
+  translationId: string | null;
+  status: string | null;
+  autoApproved: boolean;
+  chunks: Piece[];
+};
 type Job = {
   id: string;
   claimToken: string;
@@ -81,7 +89,7 @@ describe.skipIf(!testDatabaseUrl)("chunk-by-chunk translations", () => {
       (await h.gql(ANALYSIS, { id: resourceId }, owner())).data?.editorialResource as {
         localizations: { draft: { analysis: { sentences: { start: number; analysis: { id: string } | null }[] } } }[];
       }
-    ).localizations[0]!.draft.analysis.sentences.map((s) => s.analysis!.id);
+    ).localizations[0]!.draft.analysis.sentences.map((s) => s.analysis?.id);
 
   it("translates the chunks of sentences whose analysis is approved", async () => {
     const created = await h.gql(
@@ -98,21 +106,12 @@ describe.skipIf(!testDatabaseUrl)("chunk-by-chunk translations", () => {
     expect(codeOf(await h.gql(DRAFT_IT, { loc: localizationId, locale: "fr" }, owner()))).toBe("VALIDATION_ERROR");
     expect((await draft()).chunkTranslations.unanalysed).toBe(2);
 
-    // Analysis Mode: the worker's draft, approved for the first sentence only.
+    // Analysis Mode: the worker analyses the first sentence only (approved as it comes).
     await h.gql(ANALYSE, { loc: localizationId }, owner());
     const analysis = (await claim("analysis.draft"))!;
     await complete(analysis, {
-      sentences: [
-        { blockId: "para-1", start: 0, parts: FIRST_PARTS, clauses: [], unsure: false },
-        { blockId: "para-1", start: 36, parts: SECOND_PARTS, clauses: [], unsure: false },
-      ],
+      sentences: [{ blockId: "para-1", start: 0, parts: FIRST_PARTS, clauses: [], unsure: false }],
     });
-    const [firstId] = await analysisIds();
-    await h.gql(
-      APPROVE_ANALYSIS,
-      { loc: localizationId, items: [{ id: firstId, parts: FIRST_PARTS, clauses: [] }] },
-      owner()
-    );
     expect((await draft()).chunkTranslations.unanalysed).toBe(1);
 
     expect((await h.gql(DRAFT_IT, { loc: localizationId, locale: "vi" }, owner())).data).toEqual({
@@ -126,7 +125,7 @@ describe.skipIf(!testDatabaseUrl)("chunk-by-chunk translations", () => {
       ["O", "the sky", 18],
       ["C", "brighter", 26],
     ]);
-    // A sentence missing a chunk's translation is dropped; the right one is kept as a draft.
+    // A sentence it wasn't asked about is dropped; the right one is kept, approved as it comes.
     await complete(job, {
       ai: true,
       items: [
@@ -135,7 +134,7 @@ describe.skipIf(!testDatabaseUrl)("chunk-by-chunk translations", () => {
       ],
     });
     const [sentence] = (await draft()).chunkTranslations.sentences;
-    expect(sentence!.status).toBe("DRAFT");
+    expect([sentence!.status, sentence!.autoApproved]).toEqual(["APPROVED", true]);
     expect(sentence!.chunks.map((c) => c.text)).toEqual(["Đèn đường", "làm cho", "bầu trời", "sáng hơn"]);
   });
 
@@ -151,7 +150,7 @@ describe.skipIf(!testDatabaseUrl)("chunk-by-chunk translations", () => {
       owner()
     );
     expect(ok.data).toEqual({ approveChunkTranslations: 1 });
-    expect((await draft()).chunkTranslations.sentences[0]!.status).toBe("APPROVED");
+    expect((await draft()).chunkTranslations.sentences[0]!.autoApproved).toBe(false); // the editor's now
 
     // The editor changes the first sentence's chunks in Analysis Mode: its chunk translation no longer fits.
     const [firstId] = await analysisIds();
@@ -175,7 +174,7 @@ describe.skipIf(!testDatabaseUrl)("chunk-by-chunk translations", () => {
     ]);
   });
 
-  it("follows the script, and shows learners only approved ones once published", async () => {
+  it("follows the script, and shows learners the chunk translations once published", async () => {
     const d = await draft();
     const saved = await h.gql(
       UPDATE,
@@ -185,14 +184,19 @@ describe.skipIf(!testDatabaseUrl)("chunk-by-chunk translations", () => {
     expect(saved.errors).toBeUndefined();
     // The sentence moved by 7: its analysis and chunk translation moved with it.
     const [moved] = (await draft()).chunkTranslations.sentences;
-    expect([moved!.start, moved!.status]).toEqual([7, "DRAFT"]);
+    expect([moved!.start, moved!.status]).toEqual([7, "APPROVED"]);
     await h.gql(
       APPROVE,
       { loc: localizationId, items: [{ id: moved!.translationId, texts: ["Đèn đường", "làm bầu trời sáng hơn"] }] },
       owner()
     );
 
+    // The new sentence was sent to be analysed: publishing waits for it (ADR 0032).
     const now = await draft();
+    expect(
+      (await h.gql(PUBLISH_NOW, { id: localizationId, v: now.lockVersion }, owner())).errors?.[0]?.message
+    ).toMatch(/still being made/);
+    await complete((await claim("analysis.draft"))!, { sentences: [] });
     expect((await h.gql(PUBLISH_NOW, { id: localizationId, v: now.lockVersion }, owner())).errors).toBeUndefined();
     const shown = (await h.gql(PUBLIC)).data?.resourceBySlug as {
       chunkTranslations: { locale: string; start: number; chunks: { role: string; text: string }[] }[];

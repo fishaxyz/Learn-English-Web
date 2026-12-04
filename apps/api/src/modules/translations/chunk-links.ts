@@ -24,7 +24,7 @@ const { sentenceTranslations: rows, sentenceAnalyses: analyses } = schema;
 export const CHUNK_LINK_JOB = "translations.chunklinks";
 const LOCALES = ["vi", "fr", "de"] as const;
 
-const prefix = (revisionId: string, locale: string) => `chunklinks:${revisionId}:${locale}:`;
+export const prefix = (revisionId: string, locale: string) => `chunklinks:${revisionId}:${locale}:`;
 const at = (s: { blockId: string; start: number }) => `${s.blockId}:${s.start}`;
 const length = (s: string) => [...s].length;
 const span = (c: { start: number; end: number }) => `${c.start}-${c.end}`;

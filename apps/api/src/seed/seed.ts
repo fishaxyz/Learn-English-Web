@@ -1,3 +1,4 @@
+import { withoutAutomaticPreparation } from "../modules/translations/prepare";
 import { schema, type Database } from "@english/database";
 import { and, eq } from "drizzle-orm";
 import { addExerciseSets } from "../modules/assessment/service";
@@ -36,7 +37,10 @@ export async function seedLesson(
   lesson: Lesson,
   extra?: (draftRevisionId: string) => Promise<void>
 ) {
-  const resource = await createResource(db, null, { siteId, kind, locale: "en", ...lesson });
+  // Published straight away, before any worker could translate it: the samples skip the automatic preparation.
+  const resource = await withoutAutomaticPreparation(() =>
+    createResource(db, null, { siteId, kind, locale: "en", ...lesson })
+  );
   const localization = one(
     await db.select().from(schema.resourceLocalizations).where(eq(schema.resourceLocalizations.resourceId, resource.id))
   );

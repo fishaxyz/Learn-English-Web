@@ -46,8 +46,12 @@ test("an editor makes a reading step by step and publishes it", async ({ page })
   await expect(page.getByText("Still to finish: Voice-over")).toBeVisible();
   await page.reload(); // the step is kept in the address
   await expect(page.getByRole("heading", { level: 2, name: "Step 4 · Publish" })).toBeVisible();
+  // Inside Publish: Translation & grammar (automatic), then the voice-over, then the publish buttons.
   const publish = page.locator("#publish");
-  await expect(publish.getByRole("heading", { level: 3 }).first()).toHaveText("Voice-over");
+  const headings = publish.getByRole("heading", { level: 3 });
+  await expect(headings.first()).toHaveText("Translation & grammar");
+  await expect(headings.nth(1)).toHaveText("Voice-over");
+  await expect(headings.last()).toHaveText("Publish the lesson");
   await makeTestVoiceover(page);
   await expect(page.getByText("Every step is done: preview it, then publish")).toBeVisible();
   await publishNow(page);

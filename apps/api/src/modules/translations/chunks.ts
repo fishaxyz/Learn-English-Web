@@ -28,7 +28,7 @@ export const CHUNK_JOB = "translations.chunks";
 export const CHUNK_LOCALES = ["vi"] as const;
 const MAX_TEXT = 400;
 
-const prefix = (revisionId: string, locale: string) => `chunks:${revisionId}:${locale}:`;
+export const prefix = (revisionId: string, locale: string) => `chunks:${revisionId}:${locale}:`;
 const at = (s: { blockId: string; start: number }) => `${s.blockId}:${s.start}`;
 
 function checkLocale(locale: string) {
@@ -76,7 +76,7 @@ const fits = (row: typeof rows.$inferSelect, sentence: AnalysedSentence) =>
   row.sourceText === sentence.source && shape(row.chunks) === shape(sentence.chunks);
 
 /** Asks the worker to translate the chunks of the analysed sentences that have no fitting translation yet. */
-async function queueChunks(
+export async function queueChunks(
   tx: Tx,
   revision: Pick<RevisionModel, "id" | "siteId" | "richText">,
   locale: string,
@@ -202,6 +202,7 @@ export async function chunkTranslationsFor(db: Database, revision: RevisionModel
         source: s.source,
         translationId: ok?.id ?? null,
         status: (ok?.status as "DRAFT" | "APPROVED" | undefined) ?? null,
+        autoApproved: ok?.status === "APPROVED" && !ok.decidedBy,
         chunks: s.chunks.map((c, i) => ({ ...c, text: ok?.chunks[i]?.text ?? null })),
       };
     }),
@@ -287,6 +288,9 @@ export async function completeChunkJob(tx: Tx, job: JobRow, raw: unknown) {
       end: sentence.end,
       sourceText: sentence.source,
       chunks: sentence.chunks.map((c, i) => ({ start: c.start, end: c.end, role: c.role, text: texts[i] ?? "" })),
+      // Approved as it comes (ADR 0032): editors can still edit and approve it again.
+      status: "APPROVED",
+      decidedAt: new Date(),
     });
     saved++;
   }

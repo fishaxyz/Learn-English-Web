@@ -21,6 +21,8 @@ type SentenceTranslation {
   id: ID!
   text: String!
   status: TranslationStatus!
+  "Approved automatically as it came from the local language model (ADR 0032), not by an editor."
+  autoApproved: Boolean!
   "Each analysed chunk's piece of this translation (ADR 0022), drafted by the local language model."
   chunkLinks: [ChunkLink!]!
 }
@@ -48,9 +50,33 @@ type DraftTranslations {
   sentences: [TranslationSentence!]!
 }
 
+"""
+How far a reading's automatic translation and grammar have got (ADR 0032): the Vietnamese sentence translation,
+Analysis Mode, and the chunk-by-chunk translation, each approved as it comes.
+"""
+type Preparation {
+  "vi."
+  locale: String!
+  "True while any of it is still being made: publishing waits."
+  working: Boolean!
+  "The script's sentences."
+  sentences: Int!
+  translated: Int!
+  analysed: Int!
+  "Analysed sentences whose parse looked doubtful: worth a look."
+  unsure: Int!
+  "Analysed sentences with chunks to translate."
+  chunkable: Int!
+  chunked: Int!
+  "False when the local language model didn't answer the last translation."
+  usedLanguageModel: Boolean
+}
+
 extend type Revision {
   "Editorial: the draft's sentences in one language (vi, fr or de), with their translations."
   translations(locale: String!): DraftTranslations!
+  "Editorial: the automatic translation and grammar (ADR 0032)."
+  preparation: Preparation!
 }
 
 input TranslationApproval {
@@ -76,6 +102,8 @@ extend type ReadingResource {
 }
 
 extend type Mutation {
+  "Editors: make whatever the automatic translation and grammar are still missing (after the local AI was down)."
+  prepareAgain(localizationId: ID!): Boolean!
   "Editors: translate the draft's sentences that have none yet (redoDrafts: unapproved ones too). In the background."
   translateDraft(localizationId: ID!, locale: String!, redoDrafts: Boolean = false): Boolean!
   "Editors: approve translations, with their edits. Returns how many were approved."

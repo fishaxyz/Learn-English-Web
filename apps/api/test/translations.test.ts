@@ -4,14 +4,15 @@ import { sentencesOf, type RichTextDocument } from "../src/modules/rich-text";
 import { codeOf, createHarness, type Harness } from "./helpers";
 
 // Sentence translations (ADR 0009): an editor asks for a language, the worker (this test) sends back one
-// translation per sentence, editors approve them (with edits), and learners see approved ones once published.
-// When the script changes, changed sentences are translated again automatically. No language model is called.
+// translation per sentence, approved as they come (ADR 0032); editors can still edit and approve them again, and
+// learners see approved ones once published. When the script changes, changed sentences are translated again
+// automatically. No language model is called.
 
 const CREATE = `mutation($input: CreateResourceInput!) { createResource(input: $input) { id localizations { id } } }`;
 const CLAIM = `mutation { claimJob(types: ["translations.translate"]) { id payload claimToken } }`;
 const COMPLETE = `mutation($job: ID!, $token: String!, $result: JobPayload!) { completeJob(jobId: $job, claimToken: $token, result: $result) }`;
 const STATE = `query($id: ID!, $locale: String!) { editorialResource(id: $id) { localizations { draft { lockVersion
-  translations(locale: $locale) { state usedLanguageModel sentences { blockId start end source translation { id text status } } } } } } }`;
+  translations(locale: $locale) { state usedLanguageModel sentences { blockId start end source translation { id text status autoApproved } } } } } } }`;
 const TRANSLATE = `mutation($loc: ID!, $locale: String!, $redo: Boolean) { translateDraft(localizationId: $loc, locale: $locale, redoDrafts: $redo) }`;
 const APPROVE = `mutation($loc: ID!, $items: [TranslationApproval!]!) { approveTranslations(localizationId: $loc, items: $items) }`;
 const UPDATE = `mutation($input: UpdateDraftInput!) { updateDraft(input: $input) { id } }`;
@@ -46,7 +47,7 @@ type Sentence = {
   start: number;
   end: number;
   source: string;
-  translation: { id: string; text: string; status: string } | null;
+  translation: { id: string; text: string; status: string; autoApproved: boolean } | null;
 };
 type Job = {
   id: string;
@@ -133,13 +134,16 @@ describe.skipIf(!testDatabaseUrl)("sentence translations", () => {
     const t = (await draft()).translations;
     expect(t.state).toBe("DONE");
     expect(t.usedLanguageModel).toBe(true);
-    expect(t.sentences.map((s) => [s.source, s.translation?.text, s.translation?.status])).toEqual([
-      ["Her commute is long.", "Quãng đường đi làm của cô ấy dài.", "DRAFT"],
-      ["She reads on the train.", "Cô ấy đọc sách trên tàu.", "DRAFT"], // spaces tidied
-      ["It takes an hour.", "Mất một tiếng.", "DRAFT"],
+    // Approved as they come (ADR 0032), and marked so.
+    expect(
+      t.sentences.map((s) => [s.source, s.translation?.text, s.translation?.status, s.translation?.autoApproved])
+    ).toEqual([
+      ["Her commute is long.", "Quãng đường đi làm của cô ấy dài.", "APPROVED", true],
+      ["She reads on the train.", "Cô ấy đọc sách trên tàu.", "APPROVED", true], // spaces tidied
+      ["It takes an hour.", "Mất một tiếng.", "APPROVED", true],
     ]);
 
-    // Editors approve, with their own wording; viewers can't; empty text isn't allowed.
+    // Editors can still approve with their own wording; viewers can't; empty text isn't allowed.
     const [first, second] = t.sentences;
     expect(
       codeOf(
@@ -167,10 +171,10 @@ describe.skipIf(!testDatabaseUrl)("sentence translations", () => {
       owner()
     );
     expect(approved.data).toEqual({ approveTranslations: 2 });
-    expect((await draft()).translations.sentences.map((s) => s.translation?.status)).toEqual([
-      "APPROVED",
-      "APPROVED",
-      "DRAFT",
+    expect((await draft()).translations.sentences.map((s) => s.translation?.autoApproved)).toEqual([
+      false,
+      false,
+      true,
     ]);
   });
 
@@ -205,10 +209,10 @@ describe.skipIf(!testDatabaseUrl)("sentence translations", () => {
       { blockId: "para-1", start: 32, text: "Would overwrite the approved one: ignored" },
     ]);
     const now = (await draft()).translations.sentences;
-    expect(now.map((s) => [s.translation?.text, s.translation?.status])).toEqual([
-      ["Mỗi ngày, quãng đường đi làm của cô ấy rất dài.", "DRAFT"],
-      ["Cô ấy đọc sách trên tàu.", "APPROVED"],
-      ["Mất một tiếng.", "DRAFT"],
+    expect(now.map((s) => [s.translation?.text, s.translation?.autoApproved])).toEqual([
+      ["Mỗi ngày, quãng đường đi làm của cô ấy rất dài.", true],
+      ["Cô ấy đọc sách trên tàu.", false], // the editor's, kept
+      ["Mất một tiếng.", true],
     ]);
 
     // Without the local AI, the job finishes with nothing and says so.
@@ -218,15 +222,18 @@ describe.skipIf(!testDatabaseUrl)("sentence translations", () => {
     expect([fr.state, fr.usedLanguageModel, fr.sentences.every((s) => !s.translation)]).toEqual(["DONE", false, true]);
   });
 
-  it("shows learners only approved translations, and only once published", async () => {
+  it("shows learners the translations only once published", async () => {
     expect(((await h.gql(PUBLIC, { slug: "bilingual" })).data?.resourceBySlug as unknown) ?? null).toBeNull(); // not published yet
     const d = await draft();
     expect((await h.gql(PUBLISH_NOW, { id: localizationId, v: d.lockVersion }, owner())).errors).toBeUndefined();
     const shown = (await h.gql(PUBLIC, { slug: "bilingual" })).data?.resourceBySlug as {
       translations: { locale: string; blockId: string; start: number; end: number; text: string }[];
     };
-    expect(shown.translations).toEqual([
+    const place = (t: { blockId: string; start: number }) => `${t.blockId}:${t.start}`;
+    expect(shown.translations.sort((a, b) => place(a).localeCompare(place(b)))).toEqual([
+      { locale: "vi", blockId: "para-1", start: 0, end: 31, text: "Mỗi ngày, quãng đường đi làm của cô ấy rất dài." },
       { locale: "vi", blockId: "para-1", start: 32, end: 55, text: "Cô ấy đọc sách trên tàu." },
+      { locale: "vi", blockId: "para-2", start: 0, end: 17, text: "Mất một tiếng." },
     ]);
   });
 });

@@ -166,6 +166,8 @@ export type ChunkPiece = {
 /** An analysed sentence of a draft, its chunks, and their translations (id and status once drafted). */
 export type ChunkSentence = {
   __typename?: 'ChunkSentence';
+  /** Approved automatically as it came from the local language model (ADR 0032), not by an editor. */
+  autoApproved: Scalars['Boolean']['output'];
   blockId: Scalars['String']['output'];
   chunks: Array<ChunkPiece>;
   end: Scalars['Int']['output'];
@@ -906,6 +908,8 @@ export type Mutation = {
   manageLexicalSense: EditorialSense;
   /** A new question to answer, written for the level (A1 is asked as A2, C2 as C1). Public and rate-limited. */
   newWritingQuestion: Scalars['String']['output'];
+  /** Editors: make whatever the automatic translation and grammar are still missing (after the local AI was down). */
+  prepareAgain: Scalars['Boolean']['output'];
   publishLexicalSense: EditorialSense;
   /** Admins and owners: publish a draft straight away, without the review queue. Recorded in the audit log. */
   publishNow: EditorialResource;
@@ -1169,6 +1173,11 @@ export type MutationNewWritingQuestionArgs = {
 };
 
 
+export type MutationPrepareAgainArgs = {
+  localizationId: Scalars['ID']['input'];
+};
+
+
 export type MutationPublishLexicalSenseArgs = {
   lockVersion: Scalars['Int']['input'];
   senseId: Scalars['ID']['input'];
@@ -1360,6 +1369,29 @@ export type PracticeResult = {
   maxScore: Scalars['Int']['output'];
   questions: Array<QuestionResult>;
   score: Scalars['Int']['output'];
+};
+
+/**
+ * How far a reading's automatic translation and grammar have got (ADR 0032): the Vietnamese sentence translation,
+ * Analysis Mode, and the chunk-by-chunk translation, each approved as it comes.
+ */
+export type Preparation = {
+  __typename?: 'Preparation';
+  analysed: Scalars['Int']['output'];
+  /** Analysed sentences with chunks to translate. */
+  chunkable: Scalars['Int']['output'];
+  chunked: Scalars['Int']['output'];
+  /** vi. */
+  locale: Scalars['String']['output'];
+  /** The script's sentences. */
+  sentences: Scalars['Int']['output'];
+  translated: Scalars['Int']['output'];
+  /** Analysed sentences whose parse looked doubtful: worth a look. */
+  unsure: Scalars['Int']['output'];
+  /** False when the local language model didn't answer the last translation. */
+  usedLanguageModel?: Maybe<Scalars['Boolean']['output']>;
+  /** True while any of it is still being made: publishing waits. */
+  working: Scalars['Boolean']['output'];
 };
 
 export type Pronunciation = {
@@ -1801,6 +1833,8 @@ export type Revision = {
   lexicalSuggestions: LexicalSuggestions;
   /** Pass this back when you change the revision; a mismatch means someone else changed it first. */
   lockVersion: Scalars['Int']['output'];
+  /** Editorial: the automatic translation and grammar (ADR 0032). */
+  preparation: Preparation;
   publishedAt?: Maybe<Scalars['DateTime']['output']>;
   /** Editorial: questions drafted for this draft's current script. */
   questionSuggestions: QuestionSuggestions;
@@ -1855,6 +1889,8 @@ export type SenseRevision = {
 
 export type SentenceAnalysis = {
   __typename?: 'SentenceAnalysis';
+  /** Approved automatically as it came from the grammar tool (ADR 0032), not by an editor. */
+  autoApproved: Scalars['Boolean']['output'];
   clauses: Array<SentenceClause>;
   id: Scalars['ID']['output'];
   parts: Array<SentencePart>;
@@ -1907,6 +1943,8 @@ export type SentenceRole =
 
 export type SentenceTranslation = {
   __typename?: 'SentenceTranslation';
+  /** Approved automatically as it came from the local language model (ADR 0032), not by an editor. */
+  autoApproved: Scalars['Boolean']['output'];
   /** Each analysed chunk's piece of this translation (ADR 0022), drafted by the local language model. */
   chunkLinks: Array<ChunkLink>;
   id: Scalars['ID']['output'];
@@ -2663,6 +2701,7 @@ export type ResolversTypes = {
   PageInfo: ResolverTypeWrapper<PageInfo>;
   PracticeAnswerInput: PracticeAnswerInput;
   PracticeResult: ResolverTypeWrapper<Omit<PracticeResult, 'questions'> & { questions: Array<ResolversTypes['QuestionResult']> }>;
+  Preparation: ResolverTypeWrapper<Preparation>;
   Pronunciation: ResolverTypeWrapper<Pronunciation>;
   PronunciationInput: PronunciationInput;
   PublicChunk: ResolverTypeWrapper<PublicChunk>;
@@ -2843,6 +2882,7 @@ export type ResolversParentTypes = {
   PageInfo: PageInfo;
   PracticeAnswerInput: PracticeAnswerInput;
   PracticeResult: Omit<PracticeResult, 'questions'> & { questions: Array<ResolversParentTypes['QuestionResult']> };
+  Preparation: Preparation;
   Pronunciation: Pronunciation;
   PronunciationInput: PronunciationInput;
   PublicChunk: PublicChunk;
@@ -2996,6 +3036,7 @@ export type ChunkPieceResolvers<ContextType = GraphQLContext, ParentType extends
 };
 
 export type ChunkSentenceResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['ChunkSentence'] = ResolversParentTypes['ChunkSentence']> = {
+  autoApproved?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   blockId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   chunks?: Resolver<Array<ResolversTypes['ChunkPiece']>, ParentType, ContextType>;
   end?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -3434,6 +3475,7 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   linkTranslationChunks?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationLinkTranslationChunksArgs, 'locale' | 'localizationId' | 'redo'>>;
   manageLexicalSense?: Resolver<ResolversTypes['EditorialSense'], ParentType, ContextType, RequireFields<MutationManageLexicalSenseArgs, 'input'>>;
   newWritingQuestion?: Resolver<ResolversTypes['String'], ParentType, ContextType, RequireFields<MutationNewWritingQuestionArgs, 'level'>>;
+  prepareAgain?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationPrepareAgainArgs, 'localizationId'>>;
   publishLexicalSense?: Resolver<ResolversTypes['EditorialSense'], ParentType, ContextType, RequireFields<MutationPublishLexicalSenseArgs, 'lockVersion' | 'senseId'>>;
   publishNow?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationPublishNowArgs, 'localizationId' | 'lockVersion'>>;
   publishResource?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationPublishResourceArgs, 'localizationId' | 'lockVersion'>>;
@@ -3473,6 +3515,18 @@ export type PracticeResultResolvers<ContextType = GraphQLContext, ParentType ext
   maxScore?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   questions?: Resolver<Array<ResolversTypes['QuestionResult']>, ParentType, ContextType>;
   score?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+};
+
+export type PreparationResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['Preparation'] = ResolversParentTypes['Preparation']> = {
+  analysed?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  chunkable?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  chunked?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  locale?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  sentences?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  translated?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  unsure?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  usedLanguageModel?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
+  working?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
 };
 
 export type PronunciationResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['Pronunciation'] = ResolversParentTypes['Pronunciation']> = {
@@ -3655,6 +3709,7 @@ export type RevisionResolvers<ContextType = GraphQLContext, ParentType extends R
   lexicalItems?: Resolver<Array<ResolversTypes['LexicalItem']>, ParentType, ContextType>;
   lexicalSuggestions?: Resolver<ResolversTypes['LexicalSuggestions'], ParentType, ContextType>;
   lockVersion?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  preparation?: Resolver<ResolversTypes['Preparation'], ParentType, ContextType>;
   publishedAt?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   questionSuggestions?: Resolver<ResolversTypes['QuestionSuggestions'], ParentType, ContextType>;
   revisionNo?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -3691,6 +3746,7 @@ export type SenseRevisionResolvers<ContextType = GraphQLContext, ParentType exte
 };
 
 export type SentenceAnalysisResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['SentenceAnalysis'] = ResolversParentTypes['SentenceAnalysis']> = {
+  autoApproved?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   clauses?: Resolver<Array<ResolversTypes['SentenceClause']>, ParentType, ContextType>;
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
   parts?: Resolver<Array<ResolversTypes['SentencePart']>, ParentType, ContextType>;
@@ -3712,6 +3768,7 @@ export type SentencePartResolvers<ContextType = GraphQLContext, ParentType exten
 };
 
 export type SentenceTranslationResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['SentenceTranslation'] = ResolversParentTypes['SentenceTranslation']> = {
+  autoApproved?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   chunkLinks?: Resolver<Array<ResolversTypes['ChunkLink']>, ParentType, ContextType>;
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
   status?: Resolver<ResolversTypes['TranslationStatus'], ParentType, ContextType>;
@@ -4081,6 +4138,7 @@ export type Resolvers<ContextType = GraphQLContext> = {
   Mutation?: MutationResolvers<ContextType>;
   PageInfo?: PageInfoResolvers<ContextType>;
   PracticeResult?: PracticeResultResolvers<ContextType>;
+  Preparation?: PreparationResolvers<ContextType>;
   Pronunciation?: PronunciationResolvers<ContextType>;
   PublicChunk?: PublicChunkResolvers<ContextType>;
   PublicChunkTranslation?: PublicChunkTranslationResolvers<ContextType>;

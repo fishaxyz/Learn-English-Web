@@ -11,6 +11,7 @@ import {
   WEBSITE,
   publishNow,
   goToStep,
+  waitForTranslationAndGrammar,
 } from "./helpers";
 
 const API = process.env.API_URL ?? "http://localhost:4400";
@@ -29,9 +30,12 @@ async function wordCount(slug: string) {
   return body.data?.resourceBySlug?.words.length ?? 0;
 }
 
-// Analysis Mode (ADR 0019): the grammar tool drafts each sentence's parts and clauses, an editor corrects and
-// approves them, and learners turn Analysis Mode on to see the article coloured by part, clauses in brackets.
-test("an editor approves a lesson's analysis, and learners see it in Analysis Mode", async ({ page }) => {
+// Analysis Mode (ADRs 0019, 0032): the grammar tool makes each sentence's parts and clauses automatically when the
+// script is saved, approved as they come, with the chunk translations and links after them; an editor can still
+// correct a sentence. Learners turn Analysis Mode on to see the article coloured by part, clauses in brackets.
+test("a lesson's analysis is made automatically, an editor corrects one, and learners see it in Analysis Mode", async ({
+  page,
+}) => {
   test.setTimeout(180_000);
   const slug = `analysis-${Date.now().toString(36)}`;
   const title = `Analysis ${slug.slice(9)}`;
@@ -46,15 +50,18 @@ test("an editor approves a lesson's analysis, and learners see it in Analysis Mo
   await page.getByRole("button", { name: "Save script" }).click();
   await expect(page.getByRole("button", { name: "Script saved" })).toBeVisible();
 
-  // Analysis and Translation are optional extras in the Publish step.
+  // Translation & grammar in the Publish step: made automatically, nothing to press.
   await goToStep(page, "Publish");
+  await waitForTranslationAndGrammar(page);
+  const auto = page.locator("#translation-grammar");
+  await expect(page.locator("#preparation-status")).toHaveText(/All done/);
+  await auto.getByText("Review and edit").click();
   const section = page.locator("#analysis");
-  await expect(section.getByText("Optional · sentence parts and clauses")).toBeVisible();
-  await section.getByRole("button", { name: "Draft the analysis" }).click();
-  await expect(section.getByText(/0 approved · 2 to check/)).toBeVisible({ timeout: 60_000 });
+  await expect(section.getByText(/2 approved · 0 to check/)).toBeVisible();
   const first = section.getByRole("listitem", { name: "Sentence: Her commute is long." });
   const second = section.getByRole("listitem", { name: "Sentence: She reads books when it is quiet." });
   await expect(second.getByText("Adverbial clause · A")).toBeVisible();
+  await expect(first.getByText("Auto-approved")).toBeVisible();
 
   // The editor corrects a part: "long" loses its part, then is marked as the Complement again.
   await first.getByRole("button", { name: "Correct" }).click();
@@ -68,27 +75,21 @@ test("an editor approves a lesson's analysis, and learners see it in Analysis Mo
   await first.getByRole("button", { name: "C · Complement" }).click();
   await first.getByRole("button", { name: "✓ Approve" }).click();
   await expect(section.getByText("Approved 1 sentence.")).toBeVisible();
-  await section.getByRole("button", { name: "✓ Approve all drafts (1)" }).click();
-  await expect(section.getByText(/2 approved · 0 to check/)).toBeVisible();
+  await expect(first.getByText("Approved", { exact: true })).toBeVisible();
 
-  // Chunk by chunk (ADR 0021): the approved chunks get their own Vietnamese (the test stack marks them "[VI] …").
+  // Chunk by chunk (ADR 0021): the chunks got their own Vietnamese (the test stack marks them "[VI] …"); the editor
+  // can still change one.
   const chunks = page.locator("#translation").getByRole("region", { name: "Chunk by chunk" });
-  await chunks.getByRole("button", { name: "Translate chunks" }).click();
-  await expect(chunks.getByText("0 approved · 2 to check · 0 not translated")).toBeVisible({ timeout: 60_000 });
+  await expect(chunks.getByText("2 approved · 0 to check · 0 not translated")).toBeVisible();
   await expect(chunks.getByRole("textbox", { name: "Vietnamese for “Her commute”" })).toHaveValue("[VI] Her commute");
   await chunks.getByRole("textbox", { name: "Vietnamese for “long”" }).fill("dài");
-  await chunks.getByRole("button", { name: "✓ Approve all chunk drafts (2)" }).click();
-  await expect(chunks.getByText("2 approved · 0 to check · 0 not translated")).toBeVisible();
+  await chunks.getByRole("button", { name: "Approve the chunks of “Her commute is long.”" }).click();
+  await expect(chunks.getByRole("textbox", { name: "Vietnamese for “long”" })).toHaveValue("dài");
 
-  // Chunk links (ADR 0022): translating links each analysed chunk to its piece of the translation (the test stack's
-  // stand-in repeats the English, so each chunk links to itself).
+  // Chunk links (ADR 0022): each analysed chunk linked to its piece of the translation (the test stack's stand-in
+  // repeats the English, so each chunk links to itself).
   const translation = page.locator("#translation");
-  await translation.getByRole("button", { name: "Translate", exact: true }).click();
-  await expect(translation.getByLabel("Chunk links").first()).toContainText("Her commute → Her commute", {
-    timeout: 60_000,
-  });
-  await translation.getByRole("button", { name: "✓ Approve all drafts (2)" }).click();
-  await expect(translation.getByText("2 approved · 0 to check · 0 not translated")).toBeVisible();
+  await expect(translation.getByLabel("Chunk links").first()).toContainText("Her commute → Her commute");
 
   await makeTestVoiceover(page);
   await addQuestion(page, "She reads on the bus.", "FALSE");

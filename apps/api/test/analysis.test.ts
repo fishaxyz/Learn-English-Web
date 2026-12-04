@@ -4,14 +4,15 @@ import type { RichTextDocument } from "../src/modules/rich-text";
 import { codeOf, createHarness, type Harness } from "./helpers";
 
 // Analysis Mode (ADR 0019): an editor asks for a draft, the worker (this test) sends back each sentence's parts and
-// clauses, editors correct and approve them, and learners see approved ones once published. When the script
+// clauses, approved as they come (ADR 0032); editors correct and approve them again, and learners see approved ones
+// once published. When the script
 // changes, unchanged sentences keep their analysis (moved with them) and changed ones are drafted again.
 
 const CREATE = `mutation($input: CreateResourceInput!) { createResource(input: $input) { id localizations { id } } }`;
 const CLAIM = `mutation { claimJob(types: ["analysis.draft"]) { id payload claimToken } }`;
 const COMPLETE = `mutation($job: ID!, $token: String!, $result: JobPayload!) { completeJob(jobId: $job, claimToken: $token, result: $result) }`;
 const STATE = `query($id: ID!) { editorialResource(id: $id) { localizations { draft { lockVersion
-  analysis { state sentences { blockId start end source analysis { id unsure status parts { role start end }
+  analysis { state sentences { blockId start end source analysis { id unsure status autoApproved parts { role start end }
   clauses { kind role start end } } } } } } } }`;
 const DRAFT_IT = `mutation($loc: ID!, $redo: Boolean) { draftAnalysis(localizationId: $loc, redoDrafts: $redo) }`;
 const APPROVE = `mutation($loc: ID!, $items: [AnalysisApproval!]!) { approveAnalyses(localizationId: $loc, items: $items) }`;
@@ -31,7 +32,14 @@ const doc = (...paragraphs: string[]): RichTextDocument => ({
 
 type Part = { role: string; start: number; end: number };
 type Clause = { kind: string; role: string | null; start: number; end: number };
-type Analysis = { id: string; unsure: boolean; status: string; parts: Part[]; clauses: Clause[] };
+type Analysis = {
+  id: string;
+  unsure: boolean;
+  status: string;
+  autoApproved: boolean;
+  parts: Part[];
+  clauses: Clause[];
+};
 type Sentence = { blockId: string; start: number; end: number; source: string; analysis: Analysis | null };
 type Job = {
   id: string;
@@ -113,8 +121,9 @@ describe.skipIf(!testDatabaseUrl)("Analysis Mode", () => {
     const sentences = (await draft()).analysis.sentences;
     expect(sentences[0]!.analysis).toBeNull();
     expect(sentences[1]!.analysis).toMatchObject({
-      status: "DRAFT",
-      unsure: true,
+      status: "APPROVED",
+      autoApproved: true,
+      unsure: true, // counted for editors to look at
       clauses: [{ kind: "ADVERBIAL", role: "A", ...span("when it is dark") }],
     });
 
@@ -143,7 +152,10 @@ describe.skipIf(!testDatabaseUrl)("Analysis Mode", () => {
       owner()
     );
     expect(ok.data).toEqual({ approveAnalyses: 2 });
-    expect((await draft()).analysis.sentences.map((s) => s.analysis?.status)).toEqual(["APPROVED", "APPROVED"]);
+    expect((await draft()).analysis.sentences.map((s) => [s.analysis?.status, s.analysis?.autoApproved])).toEqual([
+      ["APPROVED", false],
+      ["APPROVED", false],
+    ]);
     // Learners can't.
     expect(codeOf(await h.gql(APPROVE, { loc: localizationId, items: [fixed] }))).toBe("UNAUTHENTICATED");
   });

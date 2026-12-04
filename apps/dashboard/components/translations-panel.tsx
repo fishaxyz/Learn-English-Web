@@ -303,7 +303,13 @@ export function TranslationsPanel({
                               : "bg-sky text-on-pastel"
                         }`}
                       >
-                        {edited ? "Edited" : t.status === "APPROVED" ? "Approved" : "Draft"}
+                        {edited
+                          ? "Edited"
+                          : t.status === "APPROVED"
+                            ? t.autoApproved
+                              ? "Auto-approved"
+                              : "Approved"
+                            : "Draft"}
                       </span>
                       {editable && (t.status === "DRAFT" || edited) ? (
                         <button

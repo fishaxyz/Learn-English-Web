@@ -28,6 +28,7 @@ import { emptyTranslations, translationSummary, TranslationsPanel } from "./tran
 import { AnalysisPanel, analysisSummary, emptyAnalysis } from "./analysis-panel";
 import { lexicalCounts, LexicalItemsPanel } from "./lexical-items-panel";
 import { VoiceoverPanel } from "./voiceover-panel";
+import { PreparationPanel } from "./preparation-panel";
 
 type Lesson = NonNullable<EditorialLessonQuery["editorialResource"]>;
 type Localization = Lesson["localizations"][number];
@@ -160,6 +161,11 @@ export function LessonEditor({
   const [lexical, setLexical] = useState<LexicalItemFieldsFragment[]>([]);
   const translationPart = translationSummary(translations);
   const [analysis, setAnalysis] = useState(emptyAnalysis);
+  const [preparation, setPreparation] = useState(draft?.preparation ?? null);
+  // Bumped when the automatic work finishes: the review panels are mounted again, loading what was made.
+  const [reviewRound, setReviewRound] = useState(0);
+  // Publishing waits while the translation and grammar are being made (the API refuses too).
+  const preparing = !!preparation?.working;
   const analysisPart = analysisSummary(analysis);
   const parts = sectionStates({
     words,
@@ -258,6 +264,52 @@ export function LessonEditor({
             ? parts.voice.state
             : "todo",
   };
+  /** The translation and Analysis Mode panels: for reviewing a reading's automatic ones, or making an essay's. */
+  const reviewPanels = (
+    <>
+      <EditorSection
+        id="translation"
+        step={<span aria-hidden="true">+</span>}
+        title="Translation"
+        summary={translationPart.summary}
+        state={translationPart.state}
+        tint="bg-sky"
+      >
+        <TranslationsPanel
+          resourceId={lesson.id}
+          localizationId={localization.id}
+          lockVersion={lockVersion}
+          editable={editable}
+          saved={!dirty}
+          hasScript={words > 0}
+          ensureSaved={ensureSaved}
+          paragraphs={paragraphs(savedBody)}
+          data={translations}
+          onData={setTranslations}
+        />
+      </EditorSection>
+      <EditorSection
+        id="analysis"
+        step={<span aria-hidden="true">+</span>}
+        title="Analysis Mode"
+        summary={analysisPart.summary}
+        state={analysisPart.state}
+        tint="bg-sun"
+      >
+        <AnalysisPanel
+          resourceId={lesson.id}
+          localizationId={localization.id}
+          lockVersion={lockVersion}
+          editable={editable}
+          saved={!dirty}
+          hasScript={words > 0}
+          ensureSaved={ensureSaved}
+          data={analysis}
+          onData={setAnalysis}
+        />
+      </EditorSection>
+    </>
+  );
   const publishSummary = unfinished.length
     ? `Still to finish: ${unfinished.map(partTitle).join(", ")}`
     : status === "IN_REVIEW"
@@ -434,6 +486,27 @@ export function LessonEditor({
               </ul>
             </div>
           ) : null}
+          {/* Made automatically from the saved script (ADR 0032); publishing waits while it's being made. */}
+          {preparation && lesson.kind === "READING" ? (
+            <PreparationPanel
+              lockVersion={lockVersion}
+              resourceId={lesson.id}
+              localizationId={localization.id}
+              editable={editable}
+              data={preparation}
+              onData={setPreparation}
+              review={<div key={reviewRound}>{reviewPanels}</div>}
+              onFinished={() => setReviewRound((n) => n + 1)}
+            />
+          ) : (
+            <>
+              <h3 className="font-semibold">
+                Optional extras <span className="text-sm font-normal text-muted">(not needed to publish)</span>
+              </h3>
+              {reviewPanels}
+            </>
+          )}
+
           {/* The voice-over comes last, just before publishing: it reads the final, saved script. */}
           <section
             id="voice"
@@ -477,8 +550,16 @@ export function LessonEditor({
             {status === "DRAFT" && canPublishNow(role) ? (
               <button
                 type="button"
-                disabled={pending || dirty || unfinished.length > 0}
-                title={dirty ? "Save your changes first" : unfinished.length ? "Finish every step first" : undefined}
+                disabled={pending || dirty || unfinished.length > 0 || preparing}
+                title={
+                  dirty
+                    ? "Save your changes first"
+                    : unfinished.length
+                      ? "Finish every step first"
+                      : preparing
+                        ? "Wait for the translation and grammar to be made"
+                        : undefined
+                }
                 onClick={() => {
                   if (!window.confirm("Publish now? It goes live on the site straight away, without review.")) return;
                   startTransition(
@@ -497,8 +578,16 @@ export function LessonEditor({
             {status === "DRAFT" && canWrite(role) ? (
               <button
                 type="button"
-                disabled={pending || dirty || unfinished.length > 0}
-                title={dirty ? "Save your changes first" : unfinished.length ? "Finish every step first" : undefined}
+                disabled={pending || dirty || unfinished.length > 0 || preparing}
+                title={
+                  dirty
+                    ? "Save your changes first"
+                    : unfinished.length
+                      ? "Finish every step first"
+                      : preparing
+                        ? "Wait for the translation and grammar to be made"
+                        : undefined
+                }
                 onClick={() =>
                   startTransition(
                     async () =>
@@ -518,7 +607,7 @@ export function LessonEditor({
               <>
                 <button
                   type="button"
-                  disabled={pending || unfinished.length > 0}
+                  disabled={pending || unfinished.length > 0 || preparing}
                   onClick={() =>
                     startTransition(
                       async () =>
@@ -556,51 +645,6 @@ export function LessonEditor({
               <p className="text-sm text-muted">Waiting for a reviewer.</p>
             ) : null}
           </div>
-
-          <h3 className="mt-2 border-t border-line pt-4 font-semibold">
-            Optional extras <span className="text-sm font-normal text-muted">(not needed to publish)</span>
-          </h3>
-          <EditorSection
-            id="translation"
-            step={<span aria-hidden="true">+</span>}
-            title="Translation"
-            summary={translationPart.summary}
-            state={translationPart.state}
-            tint="bg-sky"
-          >
-            <TranslationsPanel
-              resourceId={lesson.id}
-              localizationId={localization.id}
-              lockVersion={lockVersion}
-              editable={editable}
-              saved={!dirty}
-              hasScript={words > 0}
-              ensureSaved={ensureSaved}
-              paragraphs={paragraphs(savedBody)}
-              data={translations}
-              onData={setTranslations}
-            />
-          </EditorSection>
-          <EditorSection
-            id="analysis"
-            step={<span aria-hidden="true">+</span>}
-            title="Analysis Mode"
-            summary={analysisPart.summary}
-            state={analysisPart.state}
-            tint="bg-sun"
-          >
-            <AnalysisPanel
-              resourceId={lesson.id}
-              localizationId={localization.id}
-              lockVersion={lockVersion}
-              editable={editable}
-              saved={!dirty}
-              hasScript={words > 0}
-              ensureSaved={ensureSaved}
-              data={analysis}
-              onData={setAnalysis}
-            />
-          </EditorSection>
         </StepPanel>
       </div>
 

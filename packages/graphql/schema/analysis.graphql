@@ -51,6 +51,8 @@ type SentenceAnalysis {
   "The draft's parse looked doubtful: check it first."
   unsure: Boolean!
   status: AnalysisStatus!
+  "Approved automatically as it came from the grammar tool (ADR 0032), not by an editor."
+  autoApproved: Boolean!
 }
 
 "One sentence of a draft's script (code-point offsets into its block), with its analysis if it has one."

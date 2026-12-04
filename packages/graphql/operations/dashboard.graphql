@@ -134,6 +134,9 @@ query EditorialLesson($id: ID!) {
         questionSuggestions {
           ...QuestionSuggestionsFields
         }
+        preparation {
+          ...PreparationFields
+        }
       }
       published {
         ...RevisionFields
@@ -478,6 +481,7 @@ fragment DraftTranslationsFields on DraftTranslations {
       id
       text
       status
+      autoApproved
       chunkLinks {
         start
         end
@@ -670,6 +674,7 @@ fragment DraftAnalysisFields on DraftAnalysis {
       id
       unsure
       status
+      autoApproved
       parts {
         role
         start
@@ -720,6 +725,7 @@ fragment DraftChunkTranslationsFields on DraftChunkTranslations {
     source
     translationId
     status
+    autoApproved
     chunks {
       start
       end
@@ -928,4 +934,35 @@ mutation AutoCreateLesson($input: AutoLessonInput!) {
 
 mutation AutoWriteLessonAgain($localizationId: ID!) {
   autoWriteLessonAgain(localizationId: $localizationId)
+}
+
+fragment PreparationFields on Preparation {
+  locale
+  working
+  sentences
+  translated
+  analysed
+  unsure
+  chunkable
+  chunked
+  usedLanguageModel
+}
+
+query DraftPreparation($id: ID!) {
+  editorialResource(id: $id) {
+    id
+    localizations {
+      id
+      draft {
+        id
+        preparation {
+          ...PreparationFields
+        }
+      }
+    }
+  }
+}
+
+mutation PrepareAgain($localizationId: ID!) {
+  prepareAgain(localizationId: $localizationId)
 }
