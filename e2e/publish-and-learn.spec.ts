@@ -26,7 +26,7 @@ test("an editor publishes a reading lesson and a learner uses it", async ({ page
   await page.getByLabel("Lesson text").click();
   await page.keyboard.type("Her commute is long.");
   await linkWord(page, "commute");
-  await page.getByRole("checkbox", { name: "Society & Culture" }).check();
+  await page.getByLabel("Topic").selectOption({ label: "Society & Culture" });
   await page.getByRole("button", { name: "Save script" }).click();
   await expect(page.getByRole("button", { name: "Script saved" })).toBeVisible();
 

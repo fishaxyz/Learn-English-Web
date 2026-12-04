@@ -105,3 +105,29 @@ test("an editor makes a lesson from its script, questions and vocabulary files",
   await expect(page.getByText("You scored 0 out of 4.")).toBeVisible();
   await expect(page.getByText(/chấp nhận cả “downward”/)).toBeVisible();
 });
+
+// A labelled script file (ADR 0030) fills Title, Summary and the Topic list; a file without a topic leaves it empty.
+test("a labelled script file picks the topic from its Topic line", async ({ page }) => {
+  await signIn(page, EDITOR);
+  await page.goto(`${DASHBOARD}/lessons/new`);
+  const file = (name: string, text: string) => ({ name, mimeType: "text/plain", buffer: Buffer.from(text) });
+  const picker = page.getByLabel("Choose a script file (.txt or .docx)");
+  await picker.setInputFiles(
+    file(
+      "grief.txt",
+      "Title: Grief Beyond Our Species\nTopic: Animal Behaviour\nSummary: Do animals grieve?\nPassage:\nA   Dolphins carry their calves.\nB   Elephants stand over bones."
+    )
+  );
+  await expect(page.getByLabel("Title")).toHaveValue("Grief Beyond Our Species");
+  await expect(page.getByLabel("Summary")).toHaveValue("Do animals grieve?");
+  await expect(page.getByLabel("Topic")).toHaveValue("animal-behaviour");
+  await expect(page.getByLabel("Lesson text").locator("p")).toHaveText([
+    "Dolphins carry their calves.",
+    "Elephants stand over bones.",
+  ]);
+
+  // Another file, without a Topic line: the topic is emptied (the text is replaced after asking).
+  page.once("dialog", (d) => void d.accept());
+  await picker.setInputFiles(file("plain.txt", "Title: Bees\nPassage:\nBees dance."));
+  await expect(page.getByLabel("Topic")).toHaveValue("");
+});

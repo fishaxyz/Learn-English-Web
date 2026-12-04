@@ -29,9 +29,10 @@ their entries aren't numbered and their paragraph letters are bold.
   related word under a note ("ambiguity (n) – …") stays part of the note. A script file takes a question under the
   title as the summary and drops bold paragraph letters.
 - **Labelled script files** ("Title:", "Topic:", "Summary:", "Level:", then "Passage:" or "Content:") are read by their
-  labels, bold or not; a file that labels only some lines keeps an unlabelled first line as the title. The topic is
-  matched by name to the site's topics and ticked; one the site doesn't have is named in the message for the editor
-  to choose the nearest. The level fills an empty Level.
+  labels, bold or not; a file that labels only some lines keeps an unlabelled first line as the title. **Topic is one
+  choice from a dropdown** (grouped by natural science, social science, history) and always follows the file: its
+  "Topic:" line matched by name, or empty when the file has none (or names a topic the site doesn't have, which the
+  message says). The level fills an empty Level.
 - **Reading topics are the 20 topic areas** of academic reading passages: natural science (Animal Behaviour, Biology
   & Evolution, Environment & Ecology, Climate & Weather, Earth Science & Geology, Marine Science, Astronomy & Space,
   Health & Medicine, Materials & Technology, Energy), social science (Psychology, Linguistics & Language, Education,

@@ -203,6 +203,20 @@ export function linkedIds(doc: JSONContent | undefined): string[] {
 export const field =
   "rounded-lg border border-line bg-surface px-3 py-2 focus-visible:outline-2 focus-visible:outline-accent disabled:bg-paper";
 
+export type Topic = { slug: string; name: string; description?: string | null };
+
+const GROUP_ORDER = ["Natural science", "Social science", "History"];
+/** Topics by group (their description), groups in the reading areas' order, each sorted by name. */
+export function topicGroups(topics: Topic[]): [string, Topic[]][] {
+  const groups = new Map<string, Topic[]>();
+  for (const t of [...topics].sort((a, b) => a.name.localeCompare(b.name))) {
+    const g = t.description && t.description.length <= 40 ? t.description : "";
+    groups.set(g, [...(groups.get(g) ?? []), t]);
+  }
+  const rank = (g: string) => (GROUP_ORDER.includes(g) ? GROUP_ORDER.indexOf(g) : g ? 50 : 99);
+  return [...groups.entries()].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b));
+}
+
 export type ScriptValues = { title: string; summary: string; level: CefrLevel | ""; topicSlugs: string[] };
 
 /**
@@ -223,7 +237,8 @@ export function ScriptFields({
 }: {
   values: ScriptValues;
   onChange: (values: ScriptValues) => void;
-  topics: { slug: string; name: string }[];
+  /** The site's topics; the description is the group ("Natural science"), shown as a group in the list. */
+  topics: Topic[];
   editable: boolean;
   site: { id: string; domain: string };
   initialBody: unknown;
@@ -256,8 +271,8 @@ export function ScriptFields({
       const doc = scriptDocument(read.paragraphs);
       setBody((now) => ({ doc, version: now.version + 1 }));
       changeBody(doc);
-      // Title, summary and level from the file only fill empty fields: what's written stays. Topics are matched to
-      // the site's topics by name and added to the ones ticked.
+      // Title, summary and level from the file only fill empty fields: what's written stays. The topic always follows
+      // the file: its "Topic:" line matched to the site's topics by name, or none when the file has no topic.
       const key = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, "");
       const found = read.topics.map((name) => ({
         name,
@@ -270,11 +285,9 @@ export function ScriptFields({
         ...(read.title && !values.title.trim() ? { title: read.title } : {}),
         ...(read.summary && !values.summary.trim() ? { summary: read.summary } : {}),
         ...(level && !values.level ? { level } : {}),
-        ...(matched.some((m) => !values.topicSlugs.includes(m))
-          ? { topicSlugs: [...new Set([...values.topicSlugs, ...matched])] }
-          : {}),
+        ...(matched[0] ? { topicSlugs: [matched[0]] } : {}),
       };
-      if (Object.keys(filled).length) set(filled);
+      set({ ...filled, topicSlugs: matched[0] ? [matched[0]] : [] });
       const parts = [
         filled.title && "title",
         filled.summary && "summary",
@@ -288,7 +301,7 @@ export function ScriptFields({
           (parts.length ? ` (and the ${parts.join(", ").replace(/, ([^,]*)$/, " and $1")})` : "") +
           ". Check the text, then save it." +
           (missing.length
-            ? ` The topic ${missing.join(", ")} isn't one of the site's topics: tick the nearest one below.`
+            ? ` The topic ${missing.join(", ")} isn't one of the site's topics, so Topic is empty: choose one below.`
             : ""),
       });
     } catch (error) {
@@ -401,28 +414,35 @@ export function ScriptFields({
               ))}
             </select>
           </label>
-          <fieldset disabled={!editable} className="flex flex-wrap gap-2">
-            <legend className="mb-1.5 font-medium">Topics</legend>
-            {topics.map((t) => (
-              <label
-                key={t.slug}
-                className="flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-sm has-[:checked]:border-accent has-[:checked]:bg-accent-soft"
-              >
-                <input
-                  type="checkbox"
-                  checked={values.topicSlugs.includes(t.slug)}
-                  onChange={(e) =>
-                    set({
-                      topicSlugs: e.target.checked
-                        ? [...values.topicSlugs, t.slug]
-                        : values.topicSlugs.filter((x) => x !== t.slug),
-                    })
-                  }
-                />
-                {t.name}
-              </label>
-            ))}
-          </fieldset>
+          <label htmlFor="topic" className="flex flex-col gap-1.5 font-medium">
+            Topic
+            <select
+              id="topic"
+              className={field}
+              value={values.topicSlugs[0] ?? ""}
+              disabled={!editable}
+              onChange={(e) => set({ topicSlugs: e.target.value ? [e.target.value] : [] })}
+            >
+              <option value="">No topic</option>
+              {topicGroups(topics).map(([group, list]) =>
+                group ? (
+                  <optgroup key={group} label={group}>
+                    {list.map((t) => (
+                      <option key={t.slug} value={t.slug}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                ) : (
+                  list.map((t) => (
+                    <option key={t.slug} value={t.slug}>
+                      {t.name}
+                    </option>
+                  ))
+                )
+              )}
+            </select>
+          </label>
         </div>
         <p className="text-sm text-muted">For a podcast, start each line with HOST1: or HOST2:.</p>
         <RichTextEditor

@@ -3,7 +3,7 @@
 import type { JSONContent } from "@tiptap/core";
 import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
-import { countWords, field, ScriptFields, type ScriptValues } from "../../../../components/lesson-parts";
+import { countWords, field, ScriptFields, type ScriptValues, type Topic } from "../../../../components/lesson-parts";
 import { LessonStepper, StepPanel } from "../../../../components/lesson-steps";
 import { createLesson, slugStatus } from "./actions";
 
@@ -31,7 +31,7 @@ export function NewLessonForm({
 }: {
   site: { id: string; domain: string };
   siteName: string;
-  topics: { slug: string; name: string }[];
+  topics: Topic[];
 }) {
   const [script, setScript] = useState<ScriptValues>({ title: "", summary: "", level: "", topicSlugs: [] });
   const [slug, setSlug] = useState("");

@@ -24,6 +24,7 @@ import {
   sectionStates,
   VocabularyList,
   type ScriptValues,
+  type Topic,
 } from "./lesson-parts";
 import { LessonStepper, StepNav, StepPanel, stepTitle, type StepId } from "./lesson-steps";
 import { QuestionSuggestions } from "./question-suggestions";
@@ -57,7 +58,7 @@ export function LessonEditor({
   lesson: Lesson;
   localization: Localization;
   role: Role | undefined;
-  topics: { slug: string; name: string }[];
+  topics: Topic[];
   websiteUrl: string;
   /** Why the voice-overs chosen when the lesson was created didn't start, if they didn't. */
   voiceError?: string | null;

@@ -146,6 +146,7 @@ query EditorTopics {
   topics {
     slug
     name
+    description
   }
 }
 
