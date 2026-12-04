@@ -4,11 +4,12 @@ import {
   AddLexicalSheetDocument,
   ApproveLexicalItemsDocument,
   DeleteLexicalItemsDocument,
+  SuggestLexicalItemsDocument,
+  type VocabularySuggestionsState,
   DraftLexicalItemsDocument,
   type LexicalItemFieldsFragment,
   type LexicalItemApproval,
   ApproveAudioTrackDocument,
-  ApproveVocabularySuggestionsDocument,
   ApproveQuestionSuggestionsDocument,
   ApproveTranslationsDocument,
   LinkTranslationChunksDocument,
@@ -29,10 +30,6 @@ import {
   RejectQuestionSuggestionsDocument,
   SuggestQuestionsDocument,
   type QuestionSuggestionsFieldsFragment,
-  DraftSuggestionsDocument,
-  RejectVocabularySuggestionsDocument,
-  SuggestVocabularyDocument,
-  type SuggestionsFieldsFragment,
   ArchiveResourceDocument,
   DeleteAudioTrackDocument,
   DraftAudioDocument,
@@ -187,50 +184,6 @@ export async function approveTrack(id: string): Promise<{ ok: boolean; message?:
 export async function deleteTrack(id: string): Promise<{ ok: boolean; message?: string }> {
   try {
     await editorMutation(DeleteAudioTrackDocument, { id });
-    return { ok: true };
-  } catch (error) {
-    return { ok: false, message: explain(error) };
-  }
-}
-
-// --- Vocabulary suggestions
-
-export async function draftSuggestions(
-  resourceId: string
-): Promise<{ ok: true; suggestions: SuggestionsFieldsFragment } | { ok: false; message: string }> {
-  try {
-    const r = await editorQuery(DraftSuggestionsDocument, { id: resourceId });
-    const draft = r.editorialResource?.localizations[0]?.draft;
-    if (!draft) return { ok: false, message: "There's no draft." };
-    return { ok: true, suggestions: draft.vocabularySuggestions };
-  } catch (error) {
-    return { ok: false, message: explain(error) };
-  }
-}
-
-export async function approveSuggestions(localizationId: string, lockVersion: number, ids: string[]) {
-  return attempt(
-    async () =>
-      (await editorMutation(ApproveVocabularySuggestionsDocument, { localizationId, lockVersion, ids }))
-        .approveVocabularySuggestions
-  );
-}
-
-export async function rejectSuggestions(
-  localizationId: string,
-  ids: string[]
-): Promise<{ ok: boolean; message?: string }> {
-  try {
-    await editorMutation(RejectVocabularySuggestionsDocument, { localizationId, ids });
-    return { ok: true };
-  } catch (error) {
-    return { ok: false, message: explain(error) };
-  }
-}
-
-export async function suggestAgain(localizationId: string): Promise<{ ok: boolean; message?: string }> {
-  try {
-    await editorMutation(SuggestVocabularyDocument, { localizationId });
     return { ok: true };
   } catch (error) {
     return { ok: false, message: explain(error) };
@@ -415,14 +368,19 @@ export async function approveAnalyses(
   }
 }
 
+export type LexicalSuggestionsState = { state: VocabularySuggestionsState; usedLanguageModel: boolean | null };
+
 export async function draftLexicalItems(
   resourceId: string
-): Promise<{ ok: true; items: LexicalItemFieldsFragment[] } | { ok: false; message: string }> {
+): Promise<
+  | { ok: true; items: LexicalItemFieldsFragment[]; suggestions: LexicalSuggestionsState }
+  | { ok: false; message: string }
+> {
   try {
     const r = await editorQuery(DraftLexicalItemsDocument, { id: resourceId });
     const draft = r.editorialResource?.localizations[0]?.draft;
     if (!draft) return { ok: false, message: "There's no draft." };
-    return { ok: true, items: draft.lexicalItems };
+    return { ok: true, items: draft.lexicalItems, suggestions: draft.lexicalSuggestions };
   } catch (error) {
     return { ok: false, message: explain(error) };
   }
@@ -448,6 +406,19 @@ export async function approveLexicalItems(
   try {
     const r = await editorMutation(ApproveLexicalItemsDocument, { localizationId, items });
     return { ok: true, count: r.approveLexicalItems };
+  } catch (error) {
+    return { ok: false, message: explain(error) };
+  }
+}
+
+/** "Suggest with AI" (ADR 0031): the local AI reads the saved script for more items, meanings in `language`. */
+export async function suggestLexicalItems(
+  localizationId: string,
+  language: string
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  try {
+    await editorMutation(SuggestLexicalItemsDocument, { localizationId, language });
+    return { ok: true };
   } catch (error) {
     return { ok: false, message: explain(error) };
   }

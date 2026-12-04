@@ -22,10 +22,10 @@ export type { LexicalItemKind };
  * items. Editors check and approve; learners see approved items in the Lexical Vocabulary tab, in their language.
  * Each lesson keeps its own items.
  */
-const MAX_ITEMS = 200;
+export const MAX_ITEMS = 200;
 const MAX_SHEET = 200_000;
 
-async function editableDraft(tx: Tx, localizationId: string) {
+export async function editableDraft(tx: Tx, localizationId: string) {
   const l = await lockLocalization(tx, localizationId);
   if (!l.draftRevisionId) throw conflict("There's no draft: start one first");
   const draft = one(
@@ -72,6 +72,8 @@ function fromSheet(item: SheetItem, language: string, before?: Row) {
     pairedWith: item.pairedWith ?? before?.pairedWith ?? null,
     question: item.question ?? before?.question ?? null,
     languages: hasPart ? { ...otherLanguages, [language]: part } : otherLanguages,
+    // An AI suggestion the sheet also lists is the sheet's from now on.
+    source: "SHEET",
     status: "DRAFT",
     decidedBy: null,
     decidedAt: null,
@@ -166,6 +168,7 @@ const view = (r: Row, script: string) => ({
   question: r.question,
   languages: byLanguage(r.languages).map(([language, part]) => ({ language, ...part })),
   status: r.status as "DRAFT" | "APPROVED",
+  source: r.source as "SHEET" | "AI",
 });
 
 async function itemsOf(db: Database | Tx, revision: Pick<RevisionModel, "id" | "richText">, approvedOnly: boolean) {

@@ -1,11 +1,14 @@
 "use client";
 
 import type { SenseCardFragment } from "@english/graphql";
+import { findLexicalSpans } from "@english/graphql/lexical-match";
 import { Extension, Mark, mergeAttributes, type JSONContent } from "@tiptap/core";
-import { Plugin } from "@tiptap/pm/state";
+import type { Node as PmNode } from "@tiptap/pm/model";
+import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 
 const BLOCKS = ["paragraph", "heading", "blockquote", "bulletList", "orderedList", "listItem"];
 
@@ -78,6 +81,61 @@ const Lexical = Mark.create({
   renderHTML: ({ HTMLAttributes }) => ["span", mergeAttributes(HTMLAttributes, { class: "lexical-link" }), 0],
 });
 
+/** A lesson's lexical item to highlight in the script (ADR 0031): approved ones solid, drafts dashed. */
+export type ScriptHighlight = { id: string; text: string; approved: boolean; overlaps?: boolean };
+type HighlightState = { items: ScriptHighlight[]; decorations: DecorationSet };
+const highlightKey = new PluginKey<HighlightState>("lexicalHighlights");
+
+/** Where each item is in the text, as decorations: nothing is added to the document itself. */
+function highlightsFor(doc: PmNode, items: ScriptHighlight[]): DecorationSet {
+  if (!items.length) return DecorationSet.empty;
+  const blocks: { blockId: string; text: string; from: number }[] = [];
+  doc.descendants((node, pos) => {
+    if (!node.isTextblock) return true;
+    // One character per inline leaf (a line break), so offsets in the text are offsets in the document.
+    blocks.push({
+      blockId: String(pos),
+      text: node.textBetween(0, node.content.size, undefined, "\ufffc"),
+      from: pos + 1,
+    });
+    return false;
+  });
+  const approved = new Map(items.map((i) => [i.id, i.approved]));
+  const spans = findLexicalSpans(blocks, items);
+  return DecorationSet.create(
+    doc,
+    blocks.flatMap((b) =>
+      (spans.get(b.blockId) ?? []).map((s) =>
+        Decoration.inline(b.from + s.start, b.from + s.end, {
+          class: approved.get(s.id) ? "lexical-highlight" : "lexical-highlight lexical-highlight-draft",
+          "data-lexical-item": s.id,
+        })
+      )
+    )
+  );
+}
+
+/** Highlights the lesson's lexical items, found again whenever the text or the items change. */
+const LexicalHighlights = Extension.create({
+  name: "lexicalHighlights",
+  addProseMirrorPlugins() {
+    return [
+      new Plugin<HighlightState>({
+        key: highlightKey,
+        state: {
+          init: () => ({ items: [], decorations: DecorationSet.empty }),
+          apply: (tr, value, _old, state) => {
+            const items = tr.getMeta(highlightKey) as ScriptHighlight[] | undefined;
+            if (items) return { items, decorations: highlightsFor(state.doc, items) };
+            return tr.docChanged ? { ...value, decorations: highlightsFor(state.doc, value.items) } : value;
+          },
+        },
+        props: { decorations: (state) => highlightKey.getState(state)?.decorations },
+      }),
+    ];
+  },
+});
+
 /** ProseMirror needs at least one block: a new lesson starts with an empty paragraph. */
 function startingContent(initial: unknown): JSONContent {
   const doc = initial as JSONContent | undefined;
@@ -98,6 +156,7 @@ const EXTENSIONS = [
   }),
   BlockIds,
   Lexical,
+  LexicalHighlights,
 ];
 
 const EDITOR_PROPS = { attributes: { "aria-label": "Lesson text", class: "font-reading text-lg leading-relaxed" } };
@@ -143,12 +202,15 @@ export function RichTextEditor({
   onChange,
   searchSenses,
   onSenseChosen,
+  highlights,
 }: {
   initial: unknown;
   editable: boolean;
   onChange: (doc: JSONContent) => void;
   searchSenses: (query: string) => Promise<SearchResult>;
   onSenseChosen: (sense: SenseCardFragment) => void;
+  /** The lesson's lexical items, highlighted where they are in the text. */
+  highlights?: ScriptHighlight[];
 }) {
   // Options must stay the same object-for-object between renders, or Tiptap keeps re-creating the editor.
   const [content] = useState(() => startingContent(initial));
@@ -164,6 +226,14 @@ export function RichTextEditor({
     },
     [editable]
   );
+
+  // The items as a value, so a new array with the same items doesn't look for them again.
+  const highlightList = JSON.stringify(highlights ?? []);
+  const shownHighlights = useMemo(() => JSON.parse(highlightList) as ScriptHighlight[], [highlightList]);
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    editor.view.dispatch(editor.state.tr.setMeta(highlightKey, shownHighlights).setMeta("addToHistory", false));
+  }, [editor, shownHighlights]);
 
   const [panel, setPanel] = useState<{ query: string; results: SearchResult | null } | null>(null);
   const [asKey, setAsKey] = useState(false);

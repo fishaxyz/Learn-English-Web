@@ -61,6 +61,8 @@ export const lexicalItems = pgTable(
     question: text(),
     /** What each native language's sheet adds: meaning, translated definition, notes. */
     languages: jsonb().$type<Record<string, LexicalLanguagePart>>().notNull().default({}),
+    /** SHEET (the editor's vocabulary sheet) or AI (suggested by the local AI, ADR 0031). */
+    source: text().notNull().default("SHEET"),
     /** DRAFT (waiting for an editor) or APPROVED. */
     status: text().notNull().default("DRAFT"),
     decidedBy: uuid().references(() => users.id, { onDelete: "set null" }),
@@ -80,6 +82,7 @@ export const lexicalItems = pgTable(
       "lexical_items_kind",
       sql`${t.kind} in ('KEYWORD', 'COLLOCATION', 'IDIOM', 'PHRASAL_VERB', 'STRUCTURE', 'PARAPHRASE')`
     ),
+    check("lexical_items_source", sql`${t.source} in ('SHEET', 'AI')`),
     check("lexical_items_text", sql`length(${t.text}) between 1 and 200`),
   ]
 );

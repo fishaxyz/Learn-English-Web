@@ -1,10 +1,6 @@
 "use client";
 
-import type {
-  LexicalItemFieldsFragment,
-  QuestionSuggestionsFieldsFragment,
-  SuggestionsFieldsFragment,
-} from "@english/graphql";
+import type { LexicalItemFieldsFragment, QuestionSuggestionsFieldsFragment } from "@english/graphql";
 import type { CefrLevel, EditorialLessonQuery, EditorialSummaryFragment, SenseCardFragment } from "@english/graphql";
 import type { JSONContent } from "@tiptap/core";
 import Link from "next/link";
@@ -22,7 +18,6 @@ import {
   ScriptFields,
   SECTION_IDS,
   sectionStates,
-  VocabularyList,
   type ScriptValues,
   type Topic,
 } from "./lesson-parts";
@@ -31,7 +26,6 @@ import { QuestionSuggestions } from "./question-suggestions";
 import { emptyTranslations, translationSummary, TranslationsPanel } from "./translations-panel";
 import { AnalysisPanel, analysisSummary, emptyAnalysis } from "./analysis-panel";
 import { lexicalCounts, LexicalItemsPanel } from "./lexical-items-panel";
-import { VocabularySuggestions } from "./vocabulary-suggestions";
 import { VoiceoverPanel } from "./voiceover-panel";
 
 type Lesson = NonNullable<EditorialLessonQuery["editorialResource"]>;
@@ -160,9 +154,6 @@ export function LessonEditor({
   const [questionDrafts, setQuestionDrafts] = useState<QuestionSuggestionsFieldsFragment>(
     draft?.questionSuggestions ?? { state: "IDLE", usedLanguageModel: null, items: [] }
   );
-  const [suggestions, setSuggestions] = useState<SuggestionsFieldsFragment>(
-    draft?.vocabularySuggestions ?? { state: "IDLE", usedLanguageModel: null, items: [] }
-  );
   const [words, setWords] = useState(() => countWords(draft?.body as JSONContent | undefined));
   const [translations, setTranslations] = useState(() => emptyTranslations("vi"));
   const [lexical, setLexical] = useState<LexicalItemFieldsFragment[]>([]);
@@ -172,8 +163,6 @@ export function LessonEditor({
   const parts = sectionStates({
     words,
     level: script.level,
-    toCheck: suggestions.items.filter((i) => i.status === "PENDING").length,
-    findingWords: suggestions.state === "WORKING",
     questionsToCheck: questionDrafts.items.filter((i) => i.status === "PENDING").length,
     findingQuestions: questionDrafts.state === "WORKING",
     textDirty,
@@ -297,6 +286,12 @@ export function LessonEditor({
               setTextDirty(true);
             }}
             onSenseChosen={(sense) => setSenses((prev) => ({ ...prev, [sense.revisionId]: sense }))}
+            highlights={lexical.map((i) => ({
+              id: i.id,
+              text: i.text,
+              approved: i.status === "APPROVED",
+              overlaps: i.kind === "PARAPHRASE",
+            }))}
             footer={
               editable ? (
                 <button
@@ -319,8 +314,8 @@ export function LessonEditor({
           state={parts.vocabulary.state}
           intro={
             canApprove
-              ? "Add the vocabulary file: every word, phrase, idiom, structure and paraphrase in it becomes a draft item. Check each one and approve it."
-              : "Add the vocabulary file: every word, phrase, idiom, structure and paraphrase in it becomes a draft item. An owner or admin checks and approves them."
+              ? "Upload the vocabulary file, and let the AI suggest more. Check each item and approve it: approved items are highlighted in the script."
+              : "Upload the vocabulary file, and let the AI suggest more. An owner or admin checks and approves them: approved items are highlighted in the script."
           }
         >
           <LexicalItemsPanel
@@ -329,38 +324,11 @@ export function LessonEditor({
             lockVersion={lockVersion}
             editable={editable}
             canApprove={canApprove}
+            hasScript={words > 0}
+            ensureSaved={ensureSaved}
             items={lexical}
             onItems={setLexical}
           />
-          <details
-            className="rounded-2xl border border-line"
-            // Open once there's something in it: suggestions to check or words already linked.
-            open={suggestions.items.length > 0 || vocabulary.length > 0 || undefined}
-          >
-            <summary className="cursor-pointer p-4 font-semibold">
-              Words linked in the text{" "}
-              <span className="text-sm font-normal text-muted">(optional AI suggestions; not shown to learners)</span>
-            </summary>
-            <div className="flex flex-col gap-4 border-t border-line p-4">
-              <VocabularySuggestions
-                resourceId={lesson.id}
-                localizationId={localization.id}
-                lockVersion={lockVersion}
-                editable={editable}
-                saved={!dirty}
-                hasScript={words > 0}
-                ensureSaved={ensureSaved}
-                data={suggestions}
-                onData={setSuggestions}
-                paragraphs={paragraphs(savedBody)}
-                onApproved={(text) => {
-                  setMessage({ tone: "good", text });
-                  router.refresh(); // the draft's text now has the new links: the editor reloads with it
-                }}
-              />
-              <VocabularyList vocabulary={vocabulary} keys={keys} />
-            </div>
-          </details>
           <StepNav current={step} onStep={go} />
         </StepPanel>
 

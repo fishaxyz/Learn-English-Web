@@ -28,7 +28,8 @@ import {
 import { AudioPlayer, type PlayerHandle, type Track } from "./audio-player";
 import { chunkedChildren, type Chunk, type ChunkTranslations } from "./chunk-blocks";
 import { linkAt, showLink, type TranslationLinks } from "./translation-links";
-import { LexicalPanel, type LexicalItem } from "./lexical-panel";
+import { LexicalItemPopover, LexicalPanel, type LexicalItem } from "./lexical-panel";
+import { lexicalSpots, spotAt, useLexicalHighlights } from "./lexical-marks";
 import { DownloadPanel, type LessonDownload } from "./download-panel";
 import { QuickDictionaryCard, type LessonWord, type OpenWord } from "./quick-dictionary";
 import { ChunkCard, type OpenChunk } from "./chunk-card";
@@ -147,6 +148,24 @@ export function ReadingExperience({
   const text = useRef<HTMLDivElement>(null);
   const player = useRef<PlayerHandle>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  // The lesson's lexical items, highlighted in the article (ADR 0031); a tap opens the item's card. Analysis Mode
+  // colours the same text, so the highlights rest while it's on.
+  const spots = useMemo(() => lexicalSpots(body, lexicalItems), [body, lexicalItems]);
+  const lexicalOn = spots.length > 0 && !(prefs.analysis && analysis.length > 0);
+  const [openItem, setOpenItem] = useState<{ id: string; rect: { top: number; bottom: number; left: number } } | null>(
+    null
+  );
+  const closeItem = useCallback(() => setOpenItem(null), []);
+  /** The highlighted item under a point, with where it is on screen. */
+  function itemUnder(x: number, y: number) {
+    const container = text.current;
+    const at = lexicalOn && container ? pointInText(container, x, y) : null;
+    const spot = at ? spotAt(spots, at.blockId, at.offset) : null;
+    const rect =
+      spot && container ? rangeForSpan(container, spot.blockId, spot.start, spot.end)?.getBoundingClientRect() : null;
+    return spot && rect ? { id: spot.id, rect: { top: rect.top, bottom: rect.bottom, left: rect.left } } : null;
+  }
 
   // With a voice-over, a sentence can be heard on its own: hover colours it, a click plays it.
   const canHearSentences = tracks.some((t) => t.wordTimings.length > 0);
@@ -426,6 +445,8 @@ export function ReadingExperience({
 
   function onTextPointerMove(e: React.PointerEvent<HTMLDivElement>) {
     if (e.pointerType !== "mouse") return;
+    // A highlighted item can be clicked: show it.
+    if (lexicalOn && text.current) text.current.style.cursor = itemUnder(e.clientX, e.clientY) ? "pointer" : "";
     if (chunkCardsOn && hoverChunk(e.clientX, e.clientY)) return;
     lightLink(e.clientX, e.clientY, e.target);
     const found = dictionaryOn ? wordUnder(e.clientX, e.clientY) : null;
@@ -457,6 +478,13 @@ export function ReadingExperience({
     lightLink(e.clientX, e.clientY, e.target);
     if (window.getSelection()?.toString()) return; // they're selecting text, not tapping
     if ((e.target as HTMLElement).closest("[data-extra]")) return; // a translation, not the lesson text
+    const item = itemUnder(e.clientX, e.clientY);
+    if (item) {
+      clearTimers();
+      setOpenWord(null);
+      setOpenItem(item);
+      return;
+    }
     const word = dictionaryOn ? wordUnder(e.clientX, e.clientY) : null;
     if (word) {
       clearTimers();
@@ -515,6 +543,7 @@ export function ReadingExperience({
     return map;
   }, [analysis]);
   useAnalysisHighlights(text, analysis, analysisOn && tab === "article", [translateOn, prefs.display, shown, lang]);
+  useLexicalHighlights(text, spots, lexicalOn && tab === "article", [translateOn, prefs.display, shown, lang]);
   const extras: BlockExtras | undefined =
     !translateOn && !analysisOn
       ? undefined
@@ -845,6 +874,20 @@ export function ReadingExperience({
             }}
           />
         ) : null}
+        {openItem && lexicalOn && tab === "article"
+          ? (() => {
+              const item = lexicalItems.find((i) => i.id === openItem.id);
+              return item ? (
+                <LexicalItemPopover
+                  key={item.id}
+                  item={item}
+                  language={prefs.language}
+                  rect={openItem.rect}
+                  onClose={closeItem}
+                />
+              ) : null;
+            })()
+          : null}
         {notice ? (
           <p role="status" className="rounded-lg bg-surface px-4 py-2 font-sans text-sm text-muted shadow-sm">
             {notice}

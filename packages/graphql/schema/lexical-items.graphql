@@ -18,6 +18,14 @@ enum LexicalItemStatus {
   APPROVED
 }
 
+"Where an item came from (ADR 0031)."
+enum LexicalItemSource {
+  "The editor's vocabulary sheet."
+  SHEET
+  "Suggested by the local AI from the script; an owner or admin approves it like a sheet's item."
+  AI
+}
+
 "A text in one native language."
 type LexicalItemTranslation {
   language: String!
@@ -84,11 +92,21 @@ type LexicalItem implements LexicalItemContent {
   question: String
   languages: [LexicalItemLanguage!]!
   status: LexicalItemStatus!
+  source: LexicalItemSource!
+}
+
+"The local AI looking for more lexical items in the script (ADR 0031)."
+type LexicalSuggestions {
+  state: VocabularySuggestionsState!
+  "False when the language model wasn't reachable; null before the first run."
+  usedLanguageModel: Boolean
 }
 
 extend type Revision {
   "Editorial: the lesson's lexical vocabulary, in sheet order."
   lexicalItems: [LexicalItem!]!
+  "Editorial: the latest AI suggestion run for this draft."
+  lexicalSuggestions: LexicalSuggestions!
 }
 
 "An approved item of a published lesson, for the learner's Lexical Vocabulary tab."
@@ -135,6 +153,11 @@ extend type Mutation {
   addLexicalSheet(localizationId: ID!, sheet: String!, language: String!): LexicalSheetRead!
   "Editors: approve items (with the kind chosen). Returns how many were approved."
   approveLexicalItems(localizationId: ID!, items: [LexicalItemApproval!]!): Int!
+  """
+  Editors: ask the local AI for more items from the saved script, with meanings in `language` (vi, fr, de). They
+  join the lesson as AI drafts for an owner or admin to approve.
+  """
+  suggestLexicalItems(localizationId: ID!, language: String!): Boolean!
   "Editors: remove items from the lesson. Returns how many were removed."
   deleteLexicalItems(localizationId: ID!, ids: [ID!]!): Int!
 }

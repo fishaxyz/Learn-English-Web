@@ -227,6 +227,7 @@ type Item = {
   text: string;
   kind: string;
   status: string;
+  source?: string;
   definition: string | null;
   examples: { text: string; inText: boolean; translations: { language: string; text: string }[] }[];
   synonyms: { text: string; note: string | null; translations: { language: string; text: string }[] }[];
@@ -394,4 +395,91 @@ describe.skipIf(!testDatabaseUrl)("lexical vocabulary", () => {
       );
     expect(refused).toMatch(/immutable/);
   });
+
+  it("asks the local AI for more items: only ones in the script and not in the lesson join, as AI drafts", async () => {
+    const text =
+      "Artificial light at night disrupts migratory birds. Habitat loss remains a far greater threat to wildlife, " +
+      "and scientists still rely on careful counts to draw firm conclusions about how many birds are lost.";
+    const created = await h.gql(
+      CREATE,
+      { input: { siteId: h.a.siteId, kind: "READING", slug: "birds-ai", title: "Birds", body: doc(text) } },
+      owner()
+    );
+    const id = (created.data?.createResource as { id: string }).id;
+    const loc = (created.data?.createResource as { localizations: { id: string }[] }).localizations[0]!.id;
+    const state = async () =>
+      (
+        (await h.gql(AI_STATE, { id }, owner())).data?.editorialResource as {
+          localizations: { draft: { lexicalItems: Item[]; lexicalSuggestions: { state: string } } }[];
+        }
+      ).localizations[0]!.draft;
+    await h.gql(ADD, { loc, sheet: "1. disrupt (v) – làm gián đoạn", language: "vi" }, owner());
+    expect((await state()).lexicalSuggestions).toEqual({ state: "IDLE", usedLanguageModel: null });
+
+    expect(codeOf(await h.gql(SUGGEST, { loc, language: "vi" }, viewer()))).toBe("FORBIDDEN");
+    expect(codeOf(await h.gql(SUGGEST, { loc, language: "xx" }, editor()))).toBe("VALIDATION_ERROR");
+    expect((await h.gql(SUGGEST, { loc, language: "vi" }, editor())).data).toEqual({ suggestLexicalItems: true });
+    expect(codeOf(await h.gql(SUGGEST, { loc, language: "vi" }, editor()))).toBe("CONFLICT"); // already looking
+    expect((await state()).lexicalSuggestions.state).toBe("WORKING");
+
+    const job = (await h.gql(CLAIM_LEXICON, {}, { worker: true })).data?.claimJob as {
+      id: string;
+      claimToken: string;
+      payload: { language: string; blocks: { text: string }[]; avoid: string[] };
+    };
+    expect(job.payload).toMatchObject({ language: "vi", blocks: [{ text }], avoid: ["disrupt"] });
+    const item = (text: string, kind = "COLLOCATION") => ({
+      text,
+      kind,
+      partOfSpeech: "n",
+      definition: `About ${text}.`,
+      meaning: `nghĩa của ${text}`,
+      usage: null,
+      example: "Habitat loss remains a far greater threat to wildlife.",
+      synonyms: ["habitat destruction"],
+    });
+    const done = await h.gql(
+      COMPLETE,
+      {
+        job: job.id,
+        token: job.claimToken,
+        result: {
+          ai: true,
+          items: [
+            item("habitat loss"),
+            item("draw firm conclusion"), // "drew"/"draw ... conclusions": found in its other form
+            item("rely on", "PHRASAL_VERB"),
+            item("disrupt", "KEYWORD"), // already in the lesson
+            item("climate change"), // not in the script
+            item("night", "NOUN"), // not a kind
+          ],
+        },
+      },
+      { worker: true }
+    );
+    expect(done.errors).toBeUndefined();
+    const after = await state();
+    expect(after.lexicalSuggestions).toEqual({ state: "DONE", usedLanguageModel: true });
+    expect(after.lexicalItems.map((i) => [i.text, i.kind, i.status, i.source])).toEqual([
+      ["disrupt", "KEYWORD", "DRAFT", "SHEET"],
+      ["habitat loss", "COLLOCATION", "DRAFT", "AI"],
+      ["draw firm conclusion", "COLLOCATION", "DRAFT", "AI"],
+      ["rely on", "PHRASAL_VERB", "DRAFT", "AI"],
+    ]);
+    expect(after.lexicalItems[1]).toMatchObject({
+      definition: "About habitat loss.",
+      languages: [{ language: "vi", meaning: "nghĩa của habitat loss" }],
+      examples: [{ text: "Habitat loss remains a far greater threat to wildlife.", inText: true }],
+      synonyms: [{ text: "habitat destruction" }],
+    });
+    // A sheet that lists an AI item makes it the sheet's.
+    await h.gql(ADD, { loc, sheet: "1. rely on (phr v) – dựa vào", language: "vi" }, owner());
+    expect((await state()).lexicalItems.find((i) => i.text === "rely on")?.source).toBe("SHEET");
+  });
 });
+
+const AI_STATE = `query($id: ID!) { editorialResource(id: $id) { localizations { draft {
+  lexicalItems { ${FIELDS} status source } lexicalSuggestions { state usedLanguageModel } } } } }`;
+const SUGGEST = `mutation($loc: ID!, $language: String!) { suggestLexicalItems(localizationId: $loc, language: $language) }`;
+const CLAIM_LEXICON = `mutation { claimJob(types: ["lexicon.suggest"]) { id payload claimToken } }`;
+const COMPLETE = `mutation($job: ID!, $token: String!, $result: JobPayload!) { completeJob(jobId: $job, claimToken: $token, result: $result) }`;

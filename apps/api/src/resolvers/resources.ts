@@ -5,6 +5,7 @@ import * as analysis from "../modules/analysis/service";
 import * as chunks from "../modules/translations/chunks";
 import * as chunkLinks from "../modules/translations/chunk-links";
 import * as lexicalItems from "../modules/lexical-items/service";
+import * as lexicalSuggest from "../modules/lexical-items/suggest";
 import { lessonDownloads } from "../modules/downloads/links";
 import { itemAudio } from "../modules/dictionary/service";
 import { checklistFrom, missingParts } from "../modules/resources/checklist";
@@ -264,6 +265,10 @@ export const resourceResolvers: Resolvers = {
       const userId = await onLocalization(ctx, localizationId, "vocabulary.approve");
       return lexicalItems.approveLexicalItems(ctx.db, userId, localizationId, items);
     },
+    suggestLexicalItems: async (_, { localizationId, language }, ctx) => {
+      const userId = await onLocalization(ctx, localizationId, "content.write");
+      return lexicalSuggest.suggestLexicalItems(ctx.db, userId, localizationId, language);
+    },
     deleteLexicalItems: async (_, { localizationId, ids }, ctx) => {
       const userId = await onLocalization(ctx, localizationId, "content.write");
       return lexicalItems.deleteLexicalItems(ctx.db, userId, localizationId, ids);
@@ -327,6 +332,7 @@ export const resourceResolvers: Resolvers = {
   Revision: {
     body: (r) => r.richText,
     lexicalItems: (r, _, ctx) => lexicalItems.lexicalItemsFor(ctx.db, r),
+    lexicalSuggestions: (r, _, ctx) => lexicalSuggest.lexicalSuggestionsFor(ctx.db, r),
     translations: async (r, { locale }, ctx) => {
       const found = await translations.translationsFor(ctx.db, r, locale);
       return {

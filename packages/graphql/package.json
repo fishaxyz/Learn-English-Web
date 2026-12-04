@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./typedefs": "./src/generated/typedefs.ts"
+    "./typedefs": "./src/generated/typedefs.ts",
+    "./lexical-match": "./src/lexical-match.ts"
   },
   "scripts": {
     "codegen": "graphql-codegen --config codegen.ts && tsx scripts/emit-typedefs.ts",

@@ -1,7 +1,7 @@
 "use client";
 
 import type { LexicalItemKind, ReadingLessonQuery } from "@english/graphql";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 type Lesson = Extract<NonNullable<ReadingLessonQuery["resourceBySlug"]>, { lexicalItems: unknown }>;
 export type LexicalItem = Lesson["lexicalItems"][number];
@@ -70,11 +70,14 @@ function Card({
   language,
   open,
   onToggle,
+  inPopover = false,
 }: {
   item: LexicalItem;
   language: string;
   open: boolean;
   onToggle: () => void;
+  /** Shown from the article (its own ids, no frame: the popover has one). */
+  inPopover?: boolean;
 }) {
   const own = item.languages.find((l) => l.language === language);
   const [inText, others] = [item.examples.filter((e) => e.inText), item.examples.filter((e) => !e.inText)];
@@ -92,11 +95,12 @@ function Card({
       </li>
     );
   };
-  const body = `item-${item.id}-body`;
+  const id = `${inPopover ? "popover" : "item"}-${item.id}`;
+  const body = `${id}-body`;
   return (
-    <article aria-labelledby={`item-${item.id}`} className="rounded-2xl border border-line bg-surface">
+    <article aria-labelledby={id} className={inPopover ? "bg-surface" : "rounded-2xl border border-line bg-surface"}>
       <div className="flex items-start">
-        <h3 id={`item-${item.id}`} className="min-w-0 flex-1">
+        <h3 id={id} className="min-w-0 flex-1">
           <button
             type="button"
             aria-expanded={open}
@@ -229,10 +233,87 @@ function Card({
   );
 }
 
+const POPOVER_WIDTH = 380;
+const PHONE = 640;
+
+/**
+ * A highlighted item in the article, tapped (ADR 0031): its card, open, beside the words on a computer and as a sheet
+ * at the bottom of a phone's screen. Escape, a tap elsewhere or ✕ closes it.
+ */
+export function LexicalItemPopover({
+  item,
+  language,
+  rect,
+  onClose,
+}: {
+  item: LexicalItem;
+  language: string;
+  rect: { top: number; bottom: number; left: number };
+  onClose: () => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onDown = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) onClose();
+    };
+    const onScroll = () => window.innerWidth >= PHONE && onClose();
+    const timer = setTimeout(() => document.addEventListener("pointerdown", onDown), 0);
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    box.current?.focus();
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, [onClose]);
+
+  const phone = typeof window !== "undefined" && window.innerWidth < PHONE;
+  const below = rect.bottom + 8;
+  const style = phone
+    ? undefined
+    : {
+        left: Math.min(Math.max(12, rect.left), window.innerWidth - POPOVER_WIDTH - 12),
+        ...(below + 320 > window.innerHeight ? { bottom: window.innerHeight - rect.top + 8 } : { top: below }),
+        width: POPOVER_WIDTH,
+      };
+  const k = KIND[item.kind];
+  return (
+    <div
+      ref={box}
+      role="dialog"
+      aria-label={`${item.text}: ${k.one}`}
+      tabIndex={-1}
+      style={style}
+      className={`z-50 flex max-h-[70vh] flex-col overflow-y-auto border border-line bg-surface font-sans text-ink shadow-xl outline-none ${
+        phone ? "fixed inset-x-0 bottom-0 rounded-t-2xl pb-4" : "fixed rounded-2xl"
+      }`}
+    >
+      <div className="flex items-center gap-2 px-5 pt-4">
+        <span className={`flex items-center gap-1.5 text-xs font-bold tracking-wide uppercase ${k.ink}`}>
+          <span aria-hidden="true" className={`size-2 rounded-full ${k.dot}`} />
+          {k.one}
+        </span>
+        <button
+          type="button"
+          aria-label="Close"
+          onClick={onClose}
+          className="ml-auto rounded-full px-2 text-lg leading-none text-muted hover:text-ink"
+        >
+          ×
+        </button>
+      </div>
+      <Card item={item} language={language} open onToggle={onClose} inPopover />
+    </div>
+  );
+}
+
 /**
  * The lesson's Lexical Vocabulary tab (ADRs 0010, 0011): the editor's own vocabulary sheet (keywords, collocations,
  * idioms, structures and paraphrase pairs), with meanings and translations in the learner's chosen language. For
- * studying on one's own: nothing to save, nothing marked in the article.
+ * studying on one's own: nothing to save. The items are also highlighted in the article (ADR 0031).
  */
 export function LexicalPanel({ items, language }: { items: LexicalItem[]; language: string }) {
   const [kind, setKind] = useState<LexicalItemKind | null>(null);

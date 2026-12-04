@@ -8,7 +8,7 @@ import type { EditorSet } from "../lib/exercises";
 import { ListFileError, readListFile } from "../lib/list-file";
 import { parseScriptFile, scriptDocument } from "../lib/script-file";
 import { useCollapsed, type SectionState } from "./editor-section";
-import { RichTextEditor } from "./rich-text-editor";
+import { RichTextEditor, type ScriptHighlight } from "./rich-text-editor";
 
 /*
  * The parts of the lesson editor shared by the New lesson page and the lesson page: the four sections' states,
@@ -117,63 +117,6 @@ function plainText(node: JSONContent | undefined): string {
   return (node.content ?? []).map(plainText).join(" ");
 }
 
-const KIND_LABEL: Record<string, string> = {
-  WORD: "word",
-  PHRASE: "phrase",
-  COLLOCATION: "collocation",
-  IDIOM: "idiom",
-  PHRASAL_VERB: "phrasal verb",
-  SENTENCE_PATTERN: "pattern",
-};
-
-/** The words and structures linked in the text: what learners can tap and add to their list. */
-export function VocabularyList({ vocabulary, keys }: { vocabulary: SenseCardFragment[]; keys: Set<string> }) {
-  const sorted = [...vocabulary].sort((a, b) => Number(keys.has(b.revisionId)) - Number(keys.has(a.revisionId)));
-  return (
-    <div className="flex flex-col gap-4">
-      <p className="text-sm text-muted">
-        In the script, select a word or phrase and choose <strong className="text-ink">Link word</strong>; choose{" "}
-        <strong className="text-ink">Mark as key word</strong> for the ones learners should see first. Save the script
-        to keep the links.
-      </p>
-      {sorted.length ? (
-        <ul aria-label="Linked words" className="grid gap-2 sm:grid-cols-2">
-          {sorted.map((s) => {
-            const key = keys.has(s.revisionId);
-            return (
-              <li
-                key={s.revisionId}
-                className={`flex flex-col gap-1 rounded-2xl border p-3 ${key ? "border-ink/30 bg-sun/30" : "border-line"}`}
-              >
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-semibold">{s.entry.displayForm}</span>
-                  <span className="text-xs italic text-muted">{KIND_LABEL[s.entry.kind] ?? s.partOfSpeech}</span>
-                  {s.cefrLevel ? <span className="rounded-full bg-paper px-2 text-xs">{s.cefrLevel}</span> : null}
-                  {key ? <span className="ml-auto text-xs font-semibold">★ Key word</span> : null}
-                </div>
-                <p className="text-sm text-muted">{s.definition}</p>
-                {s.translations.length ? (
-                  <p className="text-sm">
-                    {s.translations.map((t) => (
-                      <span key={t.locale} lang={t.locale} className="mr-2">
-                        {t.text}
-                      </span>
-                    ))}
-                  </p>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
-        <p className="rounded-2xl border border-dashed border-line p-6 text-center text-sm text-muted">
-          No words linked yet.
-        </p>
-      )}
-    </div>
-  );
-}
-
 /** Sense revision ids marked as key words in a document. */
 export function keyIds(doc: JSONContent | undefined): Set<string> {
   const ids = new Set<string>();
@@ -234,6 +177,7 @@ export function ScriptFields({
   onSenseChosen,
   addressField,
   footer,
+  highlights,
 }: {
   values: ScriptValues;
   onChange: (values: ScriptValues) => void;
@@ -247,6 +191,8 @@ export function ScriptFields({
   /** New lessons only: the web address, right under the title. */
   addressField?: ReactNode;
   footer?: ReactNode;
+  /** The lesson's lexical items, highlighted in the script (ADR 0031). */
+  highlights?: ScriptHighlight[];
 }) {
   const set = (changes: Partial<ScriptValues>) => onChange({ ...values, ...changes });
   // A script file replaces the text: the editor starts again with it.
@@ -452,7 +398,21 @@ export function ScriptFields({
           onChange={changeBody}
           searchSenses={(q) => searchSenses(site.domain, q)}
           onSenseChosen={onSenseChosen}
+          highlights={highlights}
         />
+        {highlights?.length ? (
+          <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
+            <span>Highlighted: the lesson&apos;s vocabulary (Step 2).</span>
+            <span className="flex items-center gap-1.5">
+              <span aria-hidden="true" className="h-3 w-6 rounded-sm border-b-2 border-tag-amber bg-tag-amber-soft" />
+              approved
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span aria-hidden="true" className="h-3 w-6 border-b-2 border-dashed border-tag-amber" />
+              still to check
+            </span>
+          </p>
+        ) : null}
       </section>
       {footer}
     </div>

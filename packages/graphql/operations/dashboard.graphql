@@ -551,6 +551,7 @@ fragment LexicalItemFields on LexicalItem {
     }
   }
   status
+  source
 }
 
 query DraftLexicalItems($id: ID!) {
@@ -563,9 +564,17 @@ query DraftLexicalItems($id: ID!) {
         lexicalItems {
           ...LexicalItemFields
         }
+        lexicalSuggestions {
+          state
+          usedLanguageModel
+        }
       }
     }
   }
+}
+
+mutation SuggestLexicalItems($localizationId: ID!, $language: String!) {
+  suggestLexicalItems(localizationId: $localizationId, language: $language)
 }
 
 mutation AddLexicalSheet($localizationId: ID!, $sheet: String!, $language: String!) {

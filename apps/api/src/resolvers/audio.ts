@@ -19,6 +19,7 @@ import { siteOfLocalization } from "../modules/resources/editorial";
 import * as dictionary from "../modules/dictionary/service";
 import type { RichTextDocument } from "../modules/rich-text";
 import { trackLabel } from "../modules/tts/voices";
+import { completeLexiconJob, LEXICON_JOB } from "../modules/lexical-items/suggest";
 import { tagsForResource } from "../modules/revalidate";
 
 const worker = (ctx: GraphQLContext) => {
@@ -140,6 +141,9 @@ export const audioResolvers: Resolvers = {
       }[type ?? ""];
       if (bankJob) {
         return ctx.db.transaction(async (tx) => bankJob(tx, await heldJob(tx, jobId, claimToken), result));
+      }
+      if (type === LEXICON_JOB) {
+        return ctx.db.transaction(async (tx) => completeLexiconJob(tx, await heldJob(tx, jobId, claimToken), result));
       }
       if (type === VOCAB_JOB) {
         return ctx.db.transaction(async (tx) => completeSuggestJob(tx, await heldJob(tx, jobId, claimToken), result));

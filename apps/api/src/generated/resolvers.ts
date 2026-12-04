@@ -601,6 +601,7 @@ export type LexicalItem = LexicalItemContent & {
   partOfSpeech?: Maybe<Scalars['String']['output']>;
   pronunciation?: Maybe<Scalars['String']['output']>;
   question?: Maybe<Scalars['String']['output']>;
+  source: LexicalItemSource;
   status: LexicalItemStatus;
   synonyms: Array<LexicalItemSynonym>;
   text: Scalars['String']['output'];
@@ -664,6 +665,13 @@ export type LexicalItemNote = {
   translation?: Maybe<Scalars['String']['output']>;
 };
 
+/** Where an item came from (ADR 0031). */
+export type LexicalItemSource =
+  /** Suggested by the local AI from the script; an owner or admin approves it like a sheet's item. */
+  | 'AI'
+  /** The editor's vocabulary sheet. */
+  | 'SHEET';
+
 export type LexicalItemStatus =
   /** Checked by an editor: learners see it once the lesson is published. */
   | 'APPROVED'
@@ -708,6 +716,14 @@ export type LexicalSheetRead = {
   added: Scalars['Int']['output'];
   /** Items already in the lesson: updated from the sheet, to be checked again. */
   updated: Scalars['Int']['output'];
+};
+
+/** The local AI looking for more lexical items in the script (ADR 0031). */
+export type LexicalSuggestions = {
+  __typename?: 'LexicalSuggestions';
+  state: VocabularySuggestionsState;
+  /** False when the language model wasn't reachable; null before the first run. */
+  usedLanguageModel?: Maybe<Scalars['Boolean']['output']>;
 };
 
 export type ListeningResource = Resource & {
@@ -927,6 +943,11 @@ export type Mutation = {
   startDraft: EditorialResource;
   /** Editors: hand the draft to a reviewer. */
   submitForReview: EditorialResource;
+  /**
+   * Editors: ask the local AI for more items from the saved script, with meanings in `language` (vi, fr, de). They
+   * join the lesson as AI drafts for an owner or admin to approve.
+   */
+  suggestLexicalItems: Scalars['Boolean']['output'];
   /** Editors: draft questions about the draft's saved script (it needs a few sentences). Runs in the background. */
   suggestQuestions: Scalars['Boolean']['output'];
   /** Editors: look for vocabulary in the draft's saved script (its text must not be empty). Runs in the background. */
@@ -1260,6 +1281,12 @@ export type MutationStartDraftArgs = {
 export type MutationSubmitForReviewArgs = {
   localizationId: Scalars['ID']['input'];
   lockVersion: Scalars['Int']['input'];
+};
+
+
+export type MutationSuggestLexicalItemsArgs = {
+  language: Scalars['String']['input'];
+  localizationId: Scalars['ID']['input'];
 };
 
 
@@ -1770,6 +1797,8 @@ export type Revision = {
   id: Scalars['ID']['output'];
   /** Editorial: the lesson's lexical vocabulary, in sheet order. */
   lexicalItems: Array<LexicalItem>;
+  /** Editorial: the latest AI suggestion run for this draft. */
+  lexicalSuggestions: LexicalSuggestions;
   /** Pass this back when you change the revision; a mismatch means someone else changed it first. */
   lockVersion: Scalars['Int']['output'];
   publishedAt?: Maybe<Scalars['DateTime']['output']>;
@@ -2612,11 +2641,13 @@ export type ResolversTypes = {
   LexicalItemKind: LexicalItemKind;
   LexicalItemLanguage: ResolverTypeWrapper<LexicalItemLanguage>;
   LexicalItemNote: ResolverTypeWrapper<LexicalItemNote>;
+  LexicalItemSource: LexicalItemSource;
   LexicalItemStatus: LexicalItemStatus;
   LexicalItemSynonym: ResolverTypeWrapper<LexicalItemSynonym>;
   LexicalItemTranslation: ResolverTypeWrapper<LexicalItemTranslation>;
   LexicalSense: ResolverTypeWrapper<LexicalSenseModel>;
   LexicalSheetRead: ResolverTypeWrapper<LexicalSheetRead>;
+  LexicalSuggestions: ResolverTypeWrapper<LexicalSuggestions>;
   ListeningResource: ResolverTypeWrapper<PublishedResourceModel>;
   ManageLexicalSenseInput: ManageLexicalSenseInput;
   MatchAnswer: ResolverTypeWrapper<MatchAnswer>;
@@ -2797,6 +2828,7 @@ export type ResolversParentTypes = {
   LexicalItemTranslation: LexicalItemTranslation;
   LexicalSense: LexicalSenseModel;
   LexicalSheetRead: LexicalSheetRead;
+  LexicalSuggestions: LexicalSuggestions;
   ListeningResource: PublishedResourceModel;
   ManageLexicalSenseInput: ManageLexicalSenseInput;
   MatchAnswer: MatchAnswer;
@@ -3237,6 +3269,7 @@ export type LexicalItemResolvers<ContextType = GraphQLContext, ParentType extend
   partOfSpeech?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   pronunciation?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   question?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  source?: Resolver<ResolversTypes['LexicalItemSource'], ParentType, ContextType>;
   status?: Resolver<ResolversTypes['LexicalItemStatus'], ParentType, ContextType>;
   synonyms?: Resolver<Array<ResolversTypes['LexicalItemSynonym']>, ParentType, ContextType>;
   text?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
@@ -3295,6 +3328,11 @@ export type LexicalSenseResolvers<ContextType = GraphQLContext, ParentType exten
 export type LexicalSheetReadResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['LexicalSheetRead'] = ResolversParentTypes['LexicalSheetRead']> = {
   added?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   updated?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+};
+
+export type LexicalSuggestionsResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['LexicalSuggestions'] = ResolversParentTypes['LexicalSuggestions']> = {
+  state?: Resolver<ResolversTypes['VocabularySuggestionsState'], ParentType, ContextType>;
+  usedLanguageModel?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
 };
 
 export type ListeningResourceResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['ListeningResource'] = ResolversParentTypes['ListeningResource']> = {
@@ -3415,6 +3453,7 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   setWritingQuestionStatus?: Resolver<ResolversTypes['WritingBankQuestion'], ParentType, ContextType, RequireFields<MutationSetWritingQuestionStatusArgs, 'id' | 'siteId' | 'status'>>;
   startDraft?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationStartDraftArgs, 'localizationId'>>;
   submitForReview?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationSubmitForReviewArgs, 'localizationId' | 'lockVersion'>>;
+  suggestLexicalItems?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationSuggestLexicalItemsArgs, 'language' | 'localizationId'>>;
   suggestQuestions?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationSuggestQuestionsArgs, 'localizationId'>>;
   suggestVocabulary?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationSuggestVocabularyArgs, 'localizationId'>>;
   translateDraft?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationTranslateDraftArgs, 'locale' | 'localizationId' | 'redoDrafts'>>;
@@ -3614,6 +3653,7 @@ export type RevisionResolvers<ContextType = GraphQLContext, ParentType extends R
   exercises?: Resolver<ResolversTypes['ExercisePayload'], ParentType, ContextType>;
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
   lexicalItems?: Resolver<Array<ResolversTypes['LexicalItem']>, ParentType, ContextType>;
+  lexicalSuggestions?: Resolver<ResolversTypes['LexicalSuggestions'], ParentType, ContextType>;
   lockVersion?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   publishedAt?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   questionSuggestions?: Resolver<ResolversTypes['QuestionSuggestions'], ParentType, ContextType>;
@@ -4029,6 +4069,7 @@ export type Resolvers<ContextType = GraphQLContext> = {
   LexicalItemTranslation?: LexicalItemTranslationResolvers<ContextType>;
   LexicalSense?: LexicalSenseResolvers<ContextType>;
   LexicalSheetRead?: LexicalSheetReadResolvers<ContextType>;
+  LexicalSuggestions?: LexicalSuggestionsResolvers<ContextType>;
   ListeningResource?: ListeningResourceResolvers<ContextType>;
   MatchAnswer?: MatchAnswerResolvers<ContextType>;
   MatchesAnswer?: MatchesAnswerResolvers<ContextType>;

@@ -1,0 +1,2 @@
+ALTER TABLE "lexical_items" ADD COLUMN "source" text DEFAULT 'SHEET' NOT NULL;--> statement-breakpoint
+ALTER TABLE "lexical_items" ADD CONSTRAINT "lexical_items_source" CHECK ("lexical_items"."source" in ('SHEET', 'AI'));

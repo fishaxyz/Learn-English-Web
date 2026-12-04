@@ -17,6 +17,7 @@ from .dictionary.translate import fake_word_translations, translate_words
 from .dictionary.words import lesson_phrases, lesson_words
 from .graphql_client import GraphQLResponseError, GraphQLTransportError
 from .lessons.write import WritingError, fake_lesson, result_of, write_lesson
+from .lexicon.suggest import fake_items, suggest_items
 from .questions.draft import draft_questions
 from .translations.chunk_links import fake_chunk_links, link_chunks
 from .translations.chunks import fake_chunks, translate_chunks
@@ -54,6 +55,7 @@ JOB_TYPES = [
     "writing.hints",
     "writing.samples",
     "lessons.write",
+    "lexicon.suggest",
 ]
 
 
@@ -70,6 +72,7 @@ AI_TYPES = frozenset(
         "writing.hints",
         "writing.samples",
         "lessons.write",
+        "lexicon.suggest",
     }
 )
 # While resting, it says so again this often, in case the API restarted and forgot.
@@ -129,6 +132,16 @@ class VocabPayload(BaseModel):
     textHash: str
     level: Literal["A1", "A2", "B1", "B2", "C1", "C2"] | None = None
     blocks: list[dict[str, str]] = Field(max_length=500)
+
+
+class LexiconPayload(BaseModel):
+    """A saved script to suggest lexical items from (ADR 0031), and what the lesson already has."""
+
+    revisionId: str
+    language: Literal["vi", "fr", "de"]
+    level: Literal["A1", "A2", "B1", "B2", "C1", "C2"] | None = None
+    blocks: list[dict[str, str]] = Field(max_length=500)
+    avoid: list[str] = Field(default_factory=list, max_length=200)
 
 
 class Sentence(BaseModel):
@@ -376,6 +389,8 @@ class JobRunner:
                 self._vocabulary(job)
             elif job.type == "questions.suggest":
                 self._questions(job)
+            elif job.type == "lexicon.suggest":
+                self._lexicon(job)
             elif job.type == "translations.translate":
                 self._translate(job)
             elif job.type == "translations.chunks":
@@ -499,6 +514,20 @@ class JobRunner:
             self._client.execute(RENEW, {"job": job.id, "token": job.claimToken})
 
         result = draft_questions(payload.blocks, payload.level, self._model, self._log, keep_alive=renew)
+        self._client.execute(COMPLETE, {"job": job.id, "token": job.claimToken, "result": result})
+
+    def _lexicon(self, job: Claimed) -> None:
+        payload = LexiconPayload.model_validate(job.payload)
+
+        def renew() -> None:
+            self._client.execute(RENEW, {"job": job.id, "token": job.claimToken})
+
+        if self._fake_translations:
+            result = fake_items(payload.blocks, payload.language, payload.avoid)
+        else:
+            result = suggest_items(
+                payload.blocks, payload.level, payload.language, payload.avoid, self._model, self._log, keep_alive=renew
+            )
         self._client.execute(COMPLETE, {"job": job.id, "token": job.claimToken, "result": result})
 
     def _translate(self, job: Claimed) -> None:

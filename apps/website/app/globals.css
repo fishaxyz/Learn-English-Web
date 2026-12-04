@@ -28,6 +28,38 @@
   text-underline-offset: 4px;
 }
 
+/* The lesson's lexical items (ADR 0031): each in its kind's colour, as on its card in the Vocabulary tab. */
+::highlight(lexical-keyword) {
+  background-color: var(--color-kind-keyword);
+  text-decoration: underline 2px var(--color-kind-keyword-ink);
+  text-underline-offset: 4px;
+}
+::highlight(lexical-collocation) {
+  background-color: var(--color-kind-collocation);
+  text-decoration: underline 2px var(--color-kind-collocation-ink);
+  text-underline-offset: 4px;
+}
+::highlight(lexical-idiom) {
+  background-color: var(--color-kind-idiom);
+  text-decoration: underline 2px var(--color-kind-idiom-ink);
+  text-underline-offset: 4px;
+}
+::highlight(lexical-phrasal-verb) {
+  background-color: var(--color-kind-phrasal);
+  text-decoration: underline 2px var(--color-kind-phrasal-ink);
+  text-underline-offset: 4px;
+}
+::highlight(lexical-structure) {
+  background-color: var(--color-kind-structure);
+  text-decoration: underline 2px var(--color-kind-structure-ink);
+  text-underline-offset: 4px;
+}
+::highlight(lexical-paraphrase) {
+  background-color: var(--color-kind-paraphrase);
+  text-decoration: underline 2px var(--color-kind-paraphrase-ink);
+  text-underline-offset: 4px;
+}
+
 /* Analysis Mode (ADR 0019): each part of a sentence in its own colour (its letter is shown too). */
 ::highlight(analysis-s) {
   background-color: var(--color-role-s);
