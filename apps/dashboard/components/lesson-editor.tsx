@@ -255,19 +255,26 @@ export function LessonEditor({
         <div id="lesson-steps" aria-hidden="true" className="-mb-4 scroll-mt-4" />
         <LessonStepper current={step} states={stepStates} onStep={go} />
 
-        <StepPanel id="script" current={step} summary={parts.script.summary} state={parts.script.state}>
-          {editable && textDirty ? (
-            <StepNav
-              current={step}
-              onStep={go}
-              nextLabel="Save and continue"
-              nextDisabled={pending || !script.title.trim()}
-              onNext={saveScript}
-              top
-            />
-          ) : (
-            <StepNav current={step} onStep={go} top />
-          )}
+        <StepPanel
+          id="script"
+          current={step}
+          summary={parts.script.summary}
+          state={parts.script.state}
+          nav={
+            editable && textDirty ? (
+              <StepNav
+                current={step}
+                onStep={go}
+                nextLabel="Save and continue"
+                nextDisabled={pending || !script.title.trim()}
+                onNext={saveScript}
+                top
+              />
+            ) : (
+              <StepNav current={step} onStep={go} top />
+            )
+          }
+        >
           <ScriptFields
             values={script}
             onChange={(next) => {
@@ -317,6 +324,7 @@ export function LessonEditor({
               ? "Upload the vocabulary file, and let the AI suggest more. Check each item and approve it: approved items are highlighted in the script."
               : "Upload the vocabulary file, and let the AI suggest more. An owner or admin checks and approves them: approved items are highlighted in the script."
           }
+          nav={<StepNav current={step} onStep={go} top />}
         >
           <LexicalItemsPanel
             resourceId={lesson.id}
@@ -329,7 +337,6 @@ export function LessonEditor({
             items={lexical}
             onItems={setLexical}
           />
-          <StepNav current={step} onStep={go} />
         </StepPanel>
 
         <StepPanel
@@ -338,6 +345,20 @@ export function LessonEditor({
           summary={parts.questions.summary}
           state={parts.questions.state}
           intro="The lesson's questions: add them from a questions file or by hand, or let the local AI draft some to check."
+          nav={
+            editable && exercisesDirty ? (
+              <StepNav
+                current={step}
+                onStep={go}
+                nextLabel="Save and continue"
+                nextDisabled={pending}
+                onNext={saveExercises}
+                top
+              />
+            ) : (
+              <StepNav current={step} onStep={go} top />
+            )
+          }
         >
           <QuestionSuggestions
             resourceId={lesson.id}
@@ -373,17 +394,6 @@ export function LessonEditor({
               {pending ? "Saving…" : exercisesDirty ? "Save exercises" : "Exercises saved"}
             </button>
           ) : null}
-          {editable && exercisesDirty ? (
-            <StepNav
-              current={step}
-              onStep={go}
-              nextLabel="Save and continue"
-              nextDisabled={pending}
-              onNext={saveExercises}
-            />
-          ) : (
-            <StepNav current={step} onStep={go} />
-          )}
         </StepPanel>
 
         <StepPanel
@@ -392,6 +402,7 @@ export function LessonEditor({
           summary={parts.voice.summary}
           state={parts.voice.state}
           intro="Make the voice-over from the saved script, listen to it and approve it. It uses ElevenLabs credits."
+          nav={<StepNav current={step} onStep={go} top />}
         >
           <VoiceoverPanel
             resourceId={lesson.id}
@@ -405,10 +416,15 @@ export function LessonEditor({
             onTracks={setTracks}
             initialError={voiceError}
           />
-          <StepNav current={step} onStep={go} />
         </StepPanel>
 
-        <StepPanel id="publish" current={step} summary={publishSummary} state={stepStates.publish}>
+        <StepPanel
+          id="publish"
+          current={step}
+          summary={publishSummary}
+          state={stepStates.publish}
+          nav={<StepNav current={step} onStep={go} top />}
+        >
           {unfinished.length && status ? (
             <div className="rounded-2xl bg-sun/50 p-4 text-sm text-on-pastel">
               <p className="font-semibold">Finish before it can go out:</p>
@@ -559,7 +575,6 @@ export function LessonEditor({
               onData={setAnalysis}
             />
           </EditorSection>
-          <StepNav current={step} onStep={go} />
         </StepPanel>
       </div>
 

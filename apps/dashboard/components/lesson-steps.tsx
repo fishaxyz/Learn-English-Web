@@ -70,6 +70,7 @@ export function StepPanel({
   summary,
   state,
   intro,
+  nav,
   children,
 }: {
   id: StepId;
@@ -78,6 +79,8 @@ export function StepPanel({
   state: SectionState;
   /** One line on what this step is for. */
   intro?: ReactNode;
+  /** Back and Next (StepNav with `top`): right under the title, so moving on never needs a scroll down. */
+  nav?: ReactNode;
   children: ReactNode;
 }) {
   const index = STEPS.findIndex((s) => s.id === id);
@@ -96,13 +99,14 @@ export function StepPanel({
         <StateChip state={state} />
         <span className="w-full text-sm text-muted">{summary}</span>
       </header>
+      {nav}
       {intro ? <p className="text-sm text-muted">{intro}</p> : null}
       {children}
     </section>
   );
 }
 
-/** Back and Next under a step. Next can do something first (save the script) and only moves when that worked. */
+/** Back and Next of a step (at its top). Next can do something first (save the script) and only moves when that worked. */
 export function StepNav({
   current,
   onStep,
