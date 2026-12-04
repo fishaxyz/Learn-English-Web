@@ -1,6 +1,6 @@
 # ADR 0030: Making a reading step by step
 
-- Status: accepted
+- Status: accepted; amended 2026-12-04: the voice-over is part of Publish (four steps)
 - Date: 2026-12-04
 
 ## Context
@@ -14,7 +14,10 @@ their entries aren't numbered and their paragraph letters are bold.
 
 ## Decision
 
-- **Five steps, one at a time:** 1 Script → 2 Vocabulary → 3 Question bank → 4 Voice-over → 5 Publish. A row of
+- **Four steps, one at a time:** 1 Script → 2 Vocabulary → 3 Question bank → 4 Publish. (First five, with the
+  voice-over its own step; it's now made inside Publish, last, just before publishing: it reads the final script
+  and spends ElevenLabs credits, so it comes once everything else is checked. Old `?step=voice` links open
+  Publish.) A row of
   steps at the top says where each stands and opens any of them; Back and Next sit under each step. The current step
   is kept in the address (`?step=vocabulary`), so a reload, or the editor reloading after a save, stays there. Every
   step stays mounted while hidden, so unsaved text keeps its state.

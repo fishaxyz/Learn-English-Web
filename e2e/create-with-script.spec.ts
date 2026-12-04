@@ -15,13 +15,13 @@ test("an editor creates a lesson with its text and sees what a voice-over would 
   await page.keyboard.press("Enter");
   await page.keyboard.type("She reads on the train.");
 
-  // Step 1 saves the script; the voice-over is its own step later, made from the saved text.
+  // Step 1 saves the script; the voice-over is made at the end, in the Publish step, from the saved text.
   await saveAndEdit(page, title);
   await expect(page.getByLabel("Lesson text").locator("p")).toHaveText([
     "Her commute is long.",
     "She reads on the train.",
   ]);
-  await goToStep(page, "Voice-over");
+  await goToStep(page, "Publish");
   await expect(page.getByText("No voice-overs yet.")).toBeVisible();
   // Single voice is the default mode, read by Multilingual v2.
   const voice = page.locator("#voice");

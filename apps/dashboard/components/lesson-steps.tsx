@@ -27,7 +27,7 @@ export function LessonStepper({
       aria-label="Lesson steps"
       className="sticky top-2 z-20 -mx-1 rounded-3xl border border-line/70 bg-surface/95 p-2 shadow-soft backdrop-blur"
     >
-      <ol className="flex gap-2 overflow-x-auto sm:grid sm:grid-cols-5 sm:overflow-visible">
+      <ol className="flex gap-2 overflow-x-auto sm:grid sm:grid-cols-4 sm:overflow-visible">
         {STEPS.map((step, i) => {
           const active = step.id === current;
           return (

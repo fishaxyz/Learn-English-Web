@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import * as actions from "../app/(editor)/lessons/[id]/actions";
 import { fromPayload, toPayload, type EditorSet } from "../lib/exercises";
 import { voiceText } from "../lib/voice-text";
-import { EditorSection, type SectionState } from "./editor-section";
+import { EditorSection, StateChip, type SectionState } from "./editor-section";
 import { ExercisesEditor } from "./exercises-editor";
 import {
   countWords,
@@ -18,6 +18,7 @@ import {
   ScriptFields,
   SECTION_IDS,
   sectionStates,
+  type SectionId,
   type ScriptValues,
   type Topic,
 } from "./lesson-parts";
@@ -183,8 +184,7 @@ export function LessonEditor({
       initialStep ??
       (status === "IN_REVIEW"
         ? "publish"
-        : ((["script", "vocabulary", "questions", "voice"] as const).find((id) => parts[id].state !== "done") ??
-          "publish"))
+        : ((["script", "vocabulary", "questions"] as const).find((id) => parts[id].state !== "done") ?? "publish"))
   );
   /** Shows a step, and keeps it in the address so a reload (or the editor reloading after a save) stays there. */
   function go(id: StepId) {
@@ -192,6 +192,15 @@ export function LessonEditor({
     // The browser's own history (Next keeps its router in step): no server round trip, nothing reloaded.
     window.history.replaceState(null, "", `/lessons/${lesson.id}?step=${id}`);
     document.getElementById("lesson-steps")?.scrollIntoView({ block: "start" });
+  }
+
+  /** A part of the lesson by name: the voice-over is part of Publish. */
+  const partTitle = (id: SectionId) => (id === "voice" ? "Voice-over" : stepTitle(id));
+  function goToPart(id: SectionId) {
+    if (id !== "voice") return go(id);
+    go("publish");
+    // Once Publish is shown (it's hidden until this render): down to its voice-over.
+    requestAnimationFrame(() => document.getElementById("voice")?.scrollIntoView({ block: "start" }));
   }
 
   if (!draft) {
@@ -239,11 +248,18 @@ export function LessonEditor({
     script: parts.script.state,
     vocabulary: parts.vocabulary.state,
     questions: parts.questions.state,
-    voice: parts.voice.state,
-    publish: status === "IN_REVIEW" ? "working" : dirty ? "unsaved" : "todo",
+    // Publish holds the voice-over: it shows how that stands until it's done.
+    publish:
+      status === "IN_REVIEW"
+        ? "working"
+        : dirty
+          ? "unsaved"
+          : parts.voice.state !== "done"
+            ? parts.voice.state
+            : "todo",
   };
   const publishSummary = unfinished.length
-    ? `Still to finish: ${unfinished.map((id) => stepTitle(id)).join(", ")}`
+    ? `Still to finish: ${unfinished.map(partTitle).join(", ")}`
     : status === "IN_REVIEW"
       ? "In review: a reviewer publishes it or returns it"
       : "Every step is done: preview it, then publish";
@@ -397,28 +413,6 @@ export function LessonEditor({
         </StepPanel>
 
         <StepPanel
-          id="voice"
-          current={step}
-          summary={parts.voice.summary}
-          state={parts.voice.state}
-          intro="Make the voice-over from the saved script, listen to it and approve it. It uses ElevenLabs credits."
-          nav={<StepNav current={step} onStep={go} top />}
-        >
-          <VoiceoverPanel
-            resourceId={lesson.id}
-            localizationId={localization.id}
-            siteId={lesson.site.id}
-            editable={editable}
-            textSaved={!textDirty}
-            text={voiceText(savedBody)}
-            speakerNames={draft.speakerNames}
-            tracks={tracks}
-            onTracks={setTracks}
-            initialError={voiceError}
-          />
-        </StepPanel>
-
-        <StepPanel
           id="publish"
           current={step}
           summary={publishSummary}
@@ -431,8 +425,8 @@ export function LessonEditor({
               <ul className="mt-1 flex flex-col gap-0.5">
                 {unfinished.map((id) => (
                   <li key={id}>
-                    <button type="button" onClick={() => go(id)} className="underline underline-offset-2">
-                      {stepTitle(id)}
+                    <button type="button" onClick={() => goToPart(id)} className="underline underline-offset-2">
+                      {partTitle(id)}
                     </button>
                     {parts[id].state === "unsaved" ? " (unsaved)" : ""}
                   </li>
@@ -440,6 +434,38 @@ export function LessonEditor({
               </ul>
             </div>
           ) : null}
+          {/* The voice-over comes last, just before publishing: it reads the final, saved script. */}
+          <section
+            id="voice"
+            aria-labelledby="voice-title"
+            className="flex scroll-mt-28 flex-col gap-3 rounded-2xl border border-line bg-paper p-4"
+          >
+            <header className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <h3 id="voice-title" className="text-lg font-bold">
+                Voice-over
+              </h3>
+              <StateChip state={parts.voice.state} />
+              <span className="w-full text-sm text-muted">{parts.voice.summary}</span>
+            </header>
+            <p className="text-sm text-muted">
+              Make the voice-over from the saved script, listen to it and approve it. It uses ElevenLabs credits, so
+              make it once the script is final.
+            </p>
+            <VoiceoverPanel
+              resourceId={lesson.id}
+              localizationId={localization.id}
+              siteId={lesson.site.id}
+              editable={editable}
+              textSaved={!textDirty}
+              text={voiceText(savedBody)}
+              speakerNames={draft.speakerNames}
+              tracks={tracks}
+              onTracks={setTracks}
+              initialError={voiceError}
+            />
+          </section>
+
+          <h3 className="font-semibold">Publish the lesson</h3>
           <div className="flex flex-wrap items-center gap-3">
             <Link
               href={`/lessons/${lesson.id}/preview`}

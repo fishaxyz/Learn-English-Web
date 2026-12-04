@@ -173,13 +173,13 @@ flows:
     badge: C
     color: "#1f5fae"
     status: built
-    summary: A reading is made in five steps (ADR 0030). Script (from a script file or typed), then Vocabulary (a vocabulary file read into draft items, plus the local AI's suggestions, that an owner or admin approves; approved items are highlighted in the script and the learner's article, ADR 0031), Question bank, Voice-over and Publish. The API stores the draft and queues the follow-up jobs; publishing freezes the revision and refreshes the website.
+    summary: A reading is made in four steps (ADR 0030). Script (from a script file or typed), then Vocabulary (a vocabulary file read into draft items, plus the local AI's suggestions, that an owner or admin approves; approved items are highlighted in the script and the learner's article, ADR 0031), Question bank, and Publish (the voice-over is made there, last). The API stores the draft and queues the follow-up jobs; publishing freezes the revision and refreshes the website.
     paths: [apps/dashboard/components/lesson-steps.tsx, apps/dashboard/components/lesson-editor.tsx, apps/dashboard/components/lexical-items-panel.tsx, apps/api/src/modules/lexical-items/sheet.ts, apps/api/src/modules/lexical-items/suggest.ts, packages/graphql/src/lexical-match.ts, apps/api/src/modules/resources/editorial.ts]
     steps:
       - { from: editor, to: dashboard, label: "1 Script: choose the script file, save" }
       - { from: editor, to: dashboard, label: "2 Vocabulary: add the vocabulary file; an admin approves" }
       - { from: worker, to: llama, label: "lexicon.suggest: more items from the script" }
-      - { from: editor, to: dashboard, label: "3 Question bank, 4 Voice-over" }
+      - { from: editor, to: dashboard, label: "3 Question bank, 4 Publish: voice-over, then publish" }
       - { from: dashboard, to: api, label: "updateDraft (as the editor)" }
       - { from: api, to: postgres, label: "draft + queued jobs (translate, analysis, vocabulary)" }
       - { from: editor, to: dashboard, label: "5 Publish" }

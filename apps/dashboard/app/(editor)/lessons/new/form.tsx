@@ -21,7 +21,7 @@ const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /**
- * A new reading, step 1 of 5 (ADR 0030): the script. Choosing the script file fills in the title, the summary and
+ * A new reading, step 1 of 4 (ADR 0030): the script. Choosing the script file fills in the title, the summary and
  * the paragraphs; saving creates the draft and opens the next step, Vocabulary.
  */
 export function NewLessonForm({
@@ -106,7 +106,6 @@ export function NewLessonForm({
             script: words ? "working" : "todo",
             vocabulary: "todo",
             questions: "todo",
-            voice: "todo",
             publish: "todo",
           }}
         />

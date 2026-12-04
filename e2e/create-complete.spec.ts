@@ -10,13 +10,7 @@ test("an editor makes a reading step by step and publishes it", async ({ page })
   await signIn(page, EDITOR);
   await page.goto(`${DASHBOARD}/lessons/new`);
   const steps = page.getByRole("navigation", { name: "Lesson steps" });
-  await expect(steps.getByRole("button")).toHaveText([
-    /Script/,
-    /Vocabulary/,
-    /Question bank/,
-    /Voice-over/,
-    /Publish/,
-  ]);
+  await expect(steps.getByRole("button")).toHaveText([/Script/, /Vocabulary/, /Question bank/, /Publish/]);
   // Until the script is saved, only step 1 is open.
   await expect(steps.getByRole("button", { name: /^Vocabulary/ })).toBeDisabled();
 
@@ -46,15 +40,15 @@ test("an editor makes a reading step by step and publishes it", async ({ page })
   await page.getByLabel("Answer").selectOption("FALSE");
   await page.getByRole("button", { name: "Save and continue →" }).click();
 
-  // 4. Voice-over (the free test voice).
-  await expect(page.getByRole("heading", { level: 2, name: "Step 4 · Voice-over" })).toBeVisible();
+  // 4. Publish: the voice-over is made here, last (the free test voice), then the lesson goes out.
+  await expect(page.getByRole("heading", { level: 2, name: "Step 4 · Publish" })).toBeVisible();
   await expect(steps.getByRole("button", { name: /^Question bank Done/ })).toBeVisible();
+  await expect(page.getByText("Still to finish: Voice-over")).toBeVisible();
   await page.reload(); // the step is kept in the address
-  await expect(page.getByRole("heading", { level: 2, name: "Step 4 · Voice-over" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Step 4 · Publish" })).toBeVisible();
+  const publish = page.locator("#publish");
+  await expect(publish.getByRole("heading", { level: 3 }).first()).toHaveText("Voice-over");
   await makeTestVoiceover(page);
-
-  // 5. Publish.
-  await page.getByRole("button", { name: "Next: Publish →" }).click();
   await expect(page.getByText("Every step is done: preview it, then publish")).toBeVisible();
   await publishNow(page);
 });

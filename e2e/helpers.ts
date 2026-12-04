@@ -72,7 +72,7 @@ export async function linkWord(page: Page, word: string) {
   await expect(text.locator(".lexical-link", { hasText: word })).toBeVisible();
 }
 
-/** Opens a step of the lesson page (Script, Vocabulary, Question bank, Voice-over, Publish: ADR 0030). */
+/** Opens a step of the lesson page (Script, Vocabulary, Question bank, Publish: ADR 0030; the voice-over is in Publish). */
 export async function goToStep(page: Page, title: string) {
   await page
     .getByRole("navigation", { name: "Lesson steps" })
@@ -80,8 +80,7 @@ export async function goToStep(page: Page, title: string) {
     .click();
   await expect(page.getByRole("heading", { level: 2, name: `Step ${stepNumber(title)} · ${title}` })).toBeVisible();
 }
-const stepNumber = (title: string) =>
-  ["Script", "Vocabulary", "Question bank", "Voice-over", "Publish"].indexOf(title) + 1;
+const stepNumber = (title: string) => ["Script", "Vocabulary", "Question bank", "Publish"].indexOf(title) + 1;
 
 /** Adds one True/False/Not given question and saves the exercises (in the Question bank step). */
 export async function addQuestion(page: Page, statement: string, answer: "TRUE" | "FALSE" | "NOT_GIVEN") {
@@ -99,7 +98,7 @@ export async function addQuestion(page: Page, statement: string, answer: "TRUE" 
  * so the voice is silent and nothing is spent.
  */
 export async function makeTestVoiceover(page: Page) {
-  await goToStep(page, "Voice-over");
+  await goToStep(page, "Publish"); // the voice-over is made last, in the Publish step
   const voice = page.locator("#voice");
   await voice.locator('input[type="checkbox"][id^="voice-"]').first().check();
   page.once("dialog", (d) => void d.accept());

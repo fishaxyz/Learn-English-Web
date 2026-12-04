@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { StatusChip } from "../../../../components/status";
 import { AutoWriteBanner } from "../../../../components/auto-lesson";
 import { LessonEditor } from "../../../../components/lesson-editor";
-import { isStep } from "../../../../lib/lesson-steps";
+import { stepFromAddress } from "../../../../lib/lesson-steps";
 import { editorQuery } from "../../../../lib/api";
 import { serverEnv } from "../../../../lib/env";
 import { can, getViewer, roleOn } from "../../../../lib/viewer";
@@ -36,7 +36,7 @@ export default async function EditLesson({
   // Set when voice-overs chosen earlier couldn't be started; shown as plain text.
   const voiceError = query.voiceError?.slice(0, 300) ?? null;
   // The step being shown (Script, Vocabulary, …), kept in the address.
-  const step = isStep(query.step) ? query.step : null;
+  const step = stepFromAddress(query.step);
   if (!UUID.test(id)) notFound();
   const viewer = await getViewer();
   const { editorialResource: lesson } = await editorQuery(EditorialLessonDocument, { id });

@@ -30,8 +30,8 @@ test("an editor makes a two-host podcast lesson and learners see and hear the ho
 
   await saveAndEdit(page, title);
 
-  // The podcast is made in the Voice-over step, from the saved script; then the other steps.
-  await goToStep(page, "Voice-over");
+  // The podcast is made in the Publish step's voice-over, from the saved script; then the other steps.
+  await goToStep(page, "Publish");
   const voice = page.locator("#voice");
   await voice.getByRole("button", { name: "Podcast · 2 hosts" }).click();
   await expect(voice.getByText("1 HOST1 line(s), 1 HOST2 line(s)")).toBeVisible();
