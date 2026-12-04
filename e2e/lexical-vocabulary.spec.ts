@@ -1,6 +1,16 @@
 import { deflateRawSync } from "node:zlib";
 import { expect, test } from "@playwright/test";
-import { addQuestion, DASHBOARD, EDITOR, makeTestVoiceover, saveAndEdit, signIn, WEBSITE } from "./helpers";
+import {
+  addQuestion,
+  DASHBOARD,
+  EDITOR,
+  makeTestVoiceover,
+  saveAndEdit,
+  signIn,
+  WEBSITE,
+  publishNow,
+  goToStep,
+} from "./helpers";
 
 /** A minimal zip archive (what a .docx is), its files deflated. */
 function zip(files: Record<string, string>): Buffer {
@@ -73,7 +83,8 @@ test("an editor adds vocabulary sheets in two languages and learners study them 
   await page.getByRole("button", { name: "Save script" }).click();
   await expect(page.getByRole("button", { name: "Script saved" })).toBeVisible();
 
-  // A Vietnamese sheet from a .docx (read in the browser).
+  // A Vietnamese sheet from a .docx (read in the browser), in the Vocabulary step.
+  await goToStep(page, "Vocabulary");
   const section = page.locator("#vocabulary");
   await section.getByLabel("Choose a file (.txt or .docx)").setInputFiles({
     name: "lexis.docx",
@@ -121,9 +132,7 @@ test("an editor adds vocabulary sheets in two languages and learners study them 
   // Publish (a voice-over and a question are needed too).
   await makeTestVoiceover(page);
   await addQuestion(page, "Farmers had a lot to rely on.", "FALSE");
-  page.once("dialog", (d) => void d.accept());
-  await page.getByRole("button", { name: "Publish now" }).click();
-  await expect(page.getByText(/Published as revision 1\./)).toBeVisible();
+  await publishNow(page);
 
   // Learners: the items in their own tab, in Vietnamese first…
   await page.goto(`${WEBSITE}/reading/${slug}`);

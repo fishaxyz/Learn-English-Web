@@ -261,7 +261,7 @@ export const resourceResolvers: Resolvers = {
       return lexicalItems.addLexicalSheet(ctx.db, userId, localizationId, sheet, language);
     },
     approveLexicalItems: async (_, { localizationId, items }, ctx) => {
-      const userId = await onLocalization(ctx, localizationId, "content.write");
+      const userId = await onLocalization(ctx, localizationId, "vocabulary.approve");
       return lexicalItems.approveLexicalItems(ctx.db, userId, localizationId, items);
     },
     deleteLexicalItems: async (_, { localizationId, ids }, ctx) => {

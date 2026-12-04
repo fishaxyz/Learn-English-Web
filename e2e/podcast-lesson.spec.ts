@@ -1,5 +1,16 @@
 import { expect, test } from "@playwright/test";
-import { addQuestion, approveWhenReady, DASHBOARD, EDITOR, linkWord, signIn, WEBSITE, saveAndEdit } from "./helpers";
+import {
+  addQuestion,
+  approveWhenReady,
+  DASHBOARD,
+  EDITOR,
+  linkWord,
+  signIn,
+  WEBSITE,
+  saveAndEdit,
+  publishNow,
+  goToStep,
+} from "./helpers";
 
 // A podcast-style lesson: HOST1/HOST2 lines, host names and voices set in the voice-over panel, made as one
 // conversation voice-over by the worker (the free test voices: this stack runs with TTS_PROVIDER=fake), then
@@ -17,24 +28,26 @@ test("an editor makes a two-host podcast lesson and learners see and hear the ho
   await page.keyboard.press("Enter");
   await page.keyboard.type("HOST2: Long, as usual.");
 
-  await page.getByRole("button", { name: "Podcast · 2 hosts" }).click();
-  await expect(page.getByText("1 HOST1 line(s), 1 HOST2 line(s)")).toBeVisible();
-  await page.getByLabel("Name learners see").first().fill("Kate");
-  await page.getByLabel("Name learners see").last().fill("Max");
-  page.once("dialog", (d) => void d.accept());
   await saveAndEdit(page, title);
 
-  // The conversation is made in the background; then the other parts.
+  // The podcast is made in the Voice-over step, from the saved script; then the other steps.
+  await goToStep(page, "Voice-over");
+  const voice = page.locator("#voice");
+  await voice.getByRole("button", { name: "Podcast · 2 hosts" }).click();
+  await expect(voice.getByText("1 HOST1 line(s), 1 HOST2 line(s)")).toBeVisible();
+  await voice.getByLabel("Name learners see").first().fill("Kate");
+  await voice.getByLabel("Name learners see").last().fill("Max");
+  page.once("dialog", (d) => void d.accept());
+  await voice.getByRole("button", { name: "Make the podcast" }).click();
   await approveWhenReady(page);
-  await expect(page.locator("#voice").getByText("Conversation · Kate & Max", { exact: true })).toBeVisible();
+  await expect(voice.getByText("Conversation · Kate & Max", { exact: true })).toBeVisible();
+  await goToStep(page, "Script");
   await linkWord(page, "commute");
   await page.getByRole("button", { name: "Save script" }).click();
   await expect(page.getByRole("button", { name: "Script saved" })).toBeVisible();
   await addQuestion(page, "Max's commute was short.", "FALSE");
 
-  page.once("dialog", (d) => void d.accept());
-  await page.getByRole("button", { name: "Publish now" }).click();
-  await expect(page.getByText(/Published as revision 1\./)).toBeVisible();
+  await publishNow(page);
 
   await page.goto(`${WEBSITE}/reading/${slug}`);
   const turn = page.locator("p.turn-host-1");

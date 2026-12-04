@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 // Phase 2's acceptance test (AGENTS.md §13): an editor signs in, writes a reading lesson with a vocabulary
 // link and an exercise, it's reviewed and published, and a learner reads the clean text and is graded.
-import { addQuestion, EDITOR, linkWord, makeTestVoiceover, signIn, WEBSITE, saveAndEdit } from "./helpers";
+import { addQuestion, EDITOR, linkWord, makeTestVoiceover, signIn, WEBSITE, saveAndEdit, goToStep } from "./helpers";
 
 test("an editor publishes a reading lesson and a learner uses it", async ({ page }) => {
   test.setTimeout(120_000);
@@ -30,7 +30,8 @@ test("an editor publishes a reading lesson and a learner uses it", async ({ page
   await page.getByRole("button", { name: "Save script" }).click();
   await expect(page.getByRole("button", { name: "Script saved" })).toBeVisible();
 
-  // Review waits until every part is finished.
+  // Review waits until every step is finished.
+  await goToStep(page, "Publish");
   await expect(page.getByRole("button", { name: "Submit for review" })).toBeDisabled();
   await expect(page.getByText("Finish before it can go out:")).toBeVisible();
 
@@ -42,9 +43,10 @@ test("an editor publishes a reading lesson and a learner uses it", async ({ page
   expect((await page.request.get(`${WEBSITE}/reading/${slug}`)).status()).toBe(404);
 
   // Review and publish.
+  await goToStep(page, "Publish");
   await page.getByRole("button", { name: "Submit for review" }).click();
   await expect(page.getByText("Sent for review.")).toBeVisible();
-  await page.getByRole("button", { name: "Publish" }).click();
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
   // The page refreshes into its published state (the draft is gone; revision 1 is live).
   await expect(page.getByText(/Published as revision 1\./)).toBeVisible();
 

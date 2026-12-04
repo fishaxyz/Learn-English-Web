@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { StatusChip } from "../../../../components/status";
 import { AutoWriteBanner } from "../../../../components/auto-lesson";
 import { LessonEditor } from "../../../../components/lesson-editor";
+import { isStep } from "../../../../lib/lesson-steps";
 import { editorQuery } from "../../../../lib/api";
 import { serverEnv } from "../../../../lib/env";
 import { can, getViewer, roleOn } from "../../../../lib/viewer";
@@ -28,11 +29,14 @@ export default async function EditLesson({
   searchParams,
 }: {
   params: Params;
-  searchParams: Promise<{ voiceError?: string }>;
+  searchParams: Promise<{ voiceError?: string; step?: string }>;
 }) {
   const { id } = await params;
-  // Set by "Save and Preview" on the New reading page when the chosen voice-overs couldn't be started; shown as plain text.
-  const voiceError = (await searchParams).voiceError?.slice(0, 300) ?? null;
+  const query = await searchParams;
+  // Set when voice-overs chosen earlier couldn't be started; shown as plain text.
+  const voiceError = query.voiceError?.slice(0, 300) ?? null;
+  // The step being shown (Script, Vocabulary, …), kept in the address.
+  const step = isStep(query.step) ? query.step : null;
   if (!UUID.test(id)) notFound();
   const viewer = await getViewer();
   const { editorialResource: lesson } = await editorQuery(EditorialLessonDocument, { id });
@@ -72,6 +76,7 @@ export default async function EditLesson({
         topics={topics}
         websiteUrl={serverEnv().WEBSITE_URL}
         voiceError={voiceError}
+        initialStep={step}
       />
     </div>
   );

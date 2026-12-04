@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { DASHBOARD, EDITOR, makeTestVoiceover, saveAndEdit, signIn, WEBSITE } from "./helpers";
+import { DASHBOARD, EDITOR, makeTestVoiceover, saveAndEdit, signIn, WEBSITE, publishNow, goToStep } from "./helpers";
 
 const fixture = (name: string) => ({
   name,
@@ -41,6 +41,7 @@ test("an editor makes a lesson from its script, questions and vocabulary files",
   await expect(page.getByRole("button", { name: "Script saved" })).toBeVisible();
 
   // The questions: three sets, answers from the key.
+  await goToStep(page, "Question bank");
   await page
     .getByLabel("Choose a questions file (.txt or .docx)")
     .setInputFiles(fixture("vanishing-dark-questions.txt"));
@@ -52,6 +53,7 @@ test("an editor makes a lesson from its script, questions and vocabulary files",
   await expect(page.getByRole("button", { name: "Exercises saved" })).toBeVisible();
 
   // The vocabulary sheet.
+  await goToStep(page, "Vocabulary");
   const section = page.locator("#vocabulary");
   await section.getByLabel("Choose a file (.txt or .docx)").setInputFiles(fixture("vanishing-dark-vocabulary.txt"));
   await section.getByRole("button", { name: "Add the sheet" }).click();
@@ -60,9 +62,7 @@ test("an editor makes a lesson from its script, questions and vocabulary files",
   await expect(section.getByText("30 approved · 0 to check")).toBeVisible();
 
   await makeTestVoiceover(page);
-  page.once("dialog", (d) => void d.accept());
-  await page.getByRole("button", { name: "Publish now" }).click();
-  await expect(page.getByText(/Published as revision 1\./)).toBeVisible();
+  await publishNow(page);
 
   // Learners: the article shows the keywords in bold.
   await page.goto(`${WEBSITE}/reading/${slug}`);

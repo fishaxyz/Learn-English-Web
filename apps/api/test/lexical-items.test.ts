@@ -265,6 +265,7 @@ describe.skipIf(!testDatabaseUrl)("lexical vocabulary", () => {
 
   const owner = () => ({ token: h.people.ownerA.token });
   const viewer = () => ({ token: h.people.viewerA.token });
+  const editor = () => ({ token: h.people.editorA.token });
   const draft = async () =>
     (
       (await h.gql(STATE, { id: resourceId }, owner())).data?.editorialResource as {
@@ -322,6 +323,8 @@ describe.skipIf(!testDatabaseUrl)("lexical vocabulary", () => {
 
     // Approve one; then a French sheet adds French to the same item (sending it back to draft) and a new item.
     expect(codeOf(await approve([{ id: tip!.id, kind: "IDIOM" }], viewer()))).toBe("FORBIDDEN");
+    // Editors add the sheet; only an owner or admin approves it (ADR 0030).
+    expect(codeOf(await approve([{ id: tip!.id, kind: "IDIOM" }], editor()))).toBe("FORBIDDEN");
     expect((await approve([{ id: disrupt!.id, kind: "KEYWORD" }])).data).toEqual({ approveLexicalItems: 1 });
     expect((await add(FR, "fr")).data).toEqual({ addLexicalSheet: { added: 1, updated: 1 } });
     const [both, , switchOff] = (await draft()).lexicalItems;

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { DASHBOARD, EDITOR, makeTestVoiceover, saveAndEdit, signIn, WEBSITE } from "./helpers";
+import { DASHBOARD, EDITOR, makeTestVoiceover, saveAndEdit, signIn, WEBSITE, publishNow, goToStep } from "./helpers";
 
 const API = process.env.API_URL ?? "http://localhost:4400";
 const fixture = (name: string) => ({
@@ -39,20 +39,20 @@ test("a published lesson's words get Quick dictionary cards, and editors can cor
   await page.getByLabel("Choose a script file (.txt or .docx)").setInputFiles(fixture("vanishing-dark-reading.txt"));
   await page.getByRole("button", { name: "Save script" }).click();
   await expect(page.getByRole("button", { name: "Script saved" })).toBeVisible();
+  await goToStep(page, "Question bank");
   await page
     .getByLabel("Choose a questions file (.txt or .docx)")
     .setInputFiles(fixture("vanishing-dark-questions.txt"));
   await page.getByRole("button", { name: "Save exercises" }).click();
   await expect(page.getByRole("button", { name: "Exercises saved" })).toBeVisible();
+  await goToStep(page, "Vocabulary");
   const section = page.locator("#vocabulary");
   await section.getByLabel("Choose a file (.txt or .docx)").setInputFiles(fixture("vanishing-dark-vocabulary.txt"));
   await section.getByRole("button", { name: "Add the sheet" }).click();
   await section.getByRole("button", { name: "✓ Approve all drafts (30)" }).click();
   await expect(section.getByText("30 approved · 0 to check")).toBeVisible();
   await makeTestVoiceover(page);
-  page.once("dialog", (d) => void d.accept());
-  await page.getByRole("button", { name: "Publish now" }).click();
-  await expect(page.getByText(/Published as revision 1\./)).toBeVisible();
+  await publishNow(page);
 
   // The worker finds the lesson's words; the page is refreshed once they're saved.
   await expect.poll(() => wordCount(slug), { timeout: 60_000 }).toBeGreaterThan(200);

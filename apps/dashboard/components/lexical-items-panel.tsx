@@ -167,6 +167,7 @@ export function LexicalItemsPanel({
   localizationId,
   lockVersion,
   editable,
+  canApprove = true,
   items,
   onItems: setItems,
 }: {
@@ -174,6 +175,8 @@ export function LexicalItemsPanel({
   localizationId: string;
   lockVersion: number;
   editable: boolean;
+  /** Owners and admins approve items (ADR 0030); editors add and remove them. */
+  canApprove?: boolean;
   /** Kept by the page (its header sums it up). */
   items: Item[];
   onItems: (items: Item[]) => void;
@@ -321,7 +324,7 @@ export function LexicalItemsPanel({
       ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
-        {editable && toCheck ? (
+        {editable && toCheck && canApprove ? (
           <button
             type="button"
             onClick={() => approve(items.filter((i) => i.status === "DRAFT"))}
@@ -330,6 +333,9 @@ export function LexicalItemsPanel({
           >
             ✓ Approve all drafts ({toCheck})
           </button>
+        ) : null}
+        {editable && toCheck && !canApprove ? (
+          <span className="text-sm text-muted">An owner or admin checks and approves these.</span>
         ) : null}
         {items.length ? (
           <span className="ml-auto text-sm text-muted" aria-live="polite">
@@ -390,7 +396,7 @@ export function LexicalItemsPanel({
                         Kind
                         <select
                           value={kind}
-                          disabled={!canAct}
+                          disabled={!canAct || !canApprove}
                           aria-label={`Kind of ${name}`}
                           onChange={(e) =>
                             setKinds((now) => ({ ...now, [item.id]: e.target.value as LexicalItemKind }))
@@ -415,7 +421,7 @@ export function LexicalItemsPanel({
                           >
                             Remove
                           </button>
-                          {item.status === "DRAFT" || changed ? (
+                          {canApprove && (item.status === "DRAFT" || changed) ? (
                             <button
                               type="button"
                               aria-label={`Approve ${name}`}

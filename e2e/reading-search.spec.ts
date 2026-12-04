@@ -1,5 +1,15 @@
 import { expect, test } from "@playwright/test";
-import { addQuestion, DASHBOARD, EDITOR, linkWord, makeTestVoiceover, saveAndEdit, signIn, WEBSITE } from "./helpers";
+import {
+  addQuestion,
+  DASHBOARD,
+  EDITOR,
+  linkWord,
+  makeTestVoiceover,
+  saveAndEdit,
+  signIn,
+  WEBSITE,
+  publishNow,
+} from "./helpers";
 
 // Learners find a lesson on the Reading page: by part of its title, or by a word in its text, with the level kept.
 test("a learner searches the Reading page for a lesson", async ({ page }) => {
@@ -18,9 +28,7 @@ test("a learner searches the Reading page for a lesson", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Script saved" })).toBeVisible();
   await makeTestVoiceover(page);
   await addQuestion(page, "She drives to work.", "NOT_GIVEN");
-  page.once("dialog", (d) => void d.accept());
-  await page.getByRole("button", { name: "Publish now" }).click();
-  await expect(page.getByText(/Published as revision 1\./)).toBeVisible();
+  await publishNow(page);
 
   await page.goto(`${WEBSITE}/reading`);
   const search = page.getByRole("searchbox", { name: "Find a lesson" });

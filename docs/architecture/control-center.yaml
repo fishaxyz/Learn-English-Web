@@ -173,13 +173,15 @@ flows:
     badge: C
     color: "#1f5fae"
     status: built
-    summary: An editor saves a script; the API stores the draft and queues the follow-up jobs; publishing freezes the revision and refreshes the website.
-    paths: [apps/dashboard/components/lesson-parts.tsx, apps/api/src/modules/resources/editorial.ts]
+    summary: A reading is made in five steps (ADR 0030). Script (from a script file or typed), then Vocabulary (a vocabulary file read into draft items that an owner or admin approves), Question bank, Voice-over and Publish. The API stores the draft and queues the follow-up jobs; publishing freezes the revision and refreshes the website.
+    paths: [apps/dashboard/components/lesson-steps.tsx, apps/dashboard/components/lesson-editor.tsx, apps/api/src/modules/lexical-items/sheet.ts, apps/api/src/modules/resources/editorial.ts]
     steps:
-      - { from: editor, to: dashboard, label: "save the script" }
+      - { from: editor, to: dashboard, label: "1 Script: choose the script file, save" }
+      - { from: editor, to: dashboard, label: "2 Vocabulary: add the vocabulary file; an admin approves" }
+      - { from: editor, to: dashboard, label: "3 Question bank, 4 Voice-over" }
       - { from: dashboard, to: api, label: "updateDraft (as the editor)" }
       - { from: api, to: postgres, label: "draft + queued jobs (translate, analysis, vocabulary)" }
-      - { from: editor, to: dashboard, label: "publish" }
+      - { from: editor, to: dashboard, label: "5 Publish" }
       - { from: api, to: website, label: "refresh the lesson's pages" }
   - id: voice
     name: Voice-over (listening to the text)
@@ -335,8 +337,8 @@ frontend:
     paths: [packages/ui/src/site-theme.css, packages/ui/src/theme-picker.tsx]
   - id: cms-editor
     name: Lesson editor (CMS)
-    description: Four parts (script, voice-over, vocabulary, questions) plus translations and Analysis Mode, with server actions calling the API.
-    paths: [apps/dashboard/components/lesson-parts.tsx, "apps/dashboard/app/(editor)/lessons/[id]/actions.ts"]
+    description: Five steps (Script, Vocabulary, Question bank, Voice-over, Publish), one at a time, the current one kept in the address; translations and Analysis Mode are optional extras in Publish. Server actions call the API.
+    paths: [apps/dashboard/components/lesson-steps.tsx, apps/dashboard/components/lesson-editor.tsx, "apps/dashboard/app/(editor)/lessons/[id]/actions.ts"]
   - id: cms-writing-bank
     name: Writing Bank (CMS)
     description: Owners and admins only. Make questions with the local AI (optionally with hints and samples made on approval), check drafts, filter approved ones by what they still need, act on many at once (approve, make or approve hints and samples, archive), and on each question edit and approve its hints per language and its sample answers.
@@ -516,6 +518,7 @@ roadmap:
   - { name: Writing bank, learner history so questions aren't repeated, status: planned, adr: "0027", note: needs learner accounts }
   - { name: "Rests for the local AI (bursts of 5 jobs, 5-minute cool-downs)", status: built, adr: "0028" }
   - { name: "Auto Create Lesson (local AI writes a reading lesson)", status: built, adr: "0029" }
+  - { name: "Reading lessons made step by step: script file, vocabulary file (admin-approved), questions, voice-over, publish", status: built, adr: "0030" }
   - { name: Writing check, short passages (v2), status: planned, adr: "0026" }
   - { name: Writing check, IELTS-style practice score (v3), status: proposed, adr: "0026" }
   - { name: Question Bank, Blog, Media Library, status: planned, note: '"Soon" in the CMS' }

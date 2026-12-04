@@ -9,6 +9,8 @@ import {
   saveAndEdit,
   signIn,
   WEBSITE,
+  publishNow,
+  goToStep,
 } from "./helpers";
 
 const API = process.env.API_URL ?? "http://localhost:4400";
@@ -44,6 +46,8 @@ test("an editor approves a lesson's analysis, and learners see it in Analysis Mo
   await page.getByRole("button", { name: "Save script" }).click();
   await expect(page.getByRole("button", { name: "Script saved" })).toBeVisible();
 
+  // Analysis and Translation are optional extras in the Publish step.
+  await goToStep(page, "Publish");
   const section = page.locator("#analysis");
   await expect(section.getByText("Optional · sentence parts and clauses")).toBeVisible();
   await section.getByRole("button", { name: "Draft the analysis" }).click();
@@ -88,9 +92,7 @@ test("an editor approves a lesson's analysis, and learners see it in Analysis Mo
 
   await makeTestVoiceover(page);
   await addQuestion(page, "She reads on the bus.", "FALSE");
-  page.once("dialog", (d) => void d.accept());
-  await page.getByRole("button", { name: "Publish now" }).click();
-  await expect(page.getByText(/Published as revision 1\./)).toBeVisible();
+  await publishNow(page);
   await expect.poll(() => wordCount(slug), { timeout: 60_000 }).toBeGreaterThan(0);
 
   // The voice-over bar is the article's: only on the Article tab, and leaving it stops the sound.

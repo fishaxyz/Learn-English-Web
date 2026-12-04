@@ -13,21 +13,19 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import * as actions from "../app/(editor)/lessons/[id]/actions";
 import { fromPayload, toPayload, type EditorSet } from "../lib/exercises";
 import { voiceText } from "../lib/voice-text";
-import { EditorSection, useCollapsed } from "./editor-section";
-import { HeadphonesIcon } from "./icons";
+import { EditorSection, type SectionState } from "./editor-section";
 import { ExercisesEditor } from "./exercises-editor";
 import {
   countWords,
   keyIds,
-  LessonFrame,
   linkedIds,
   ScriptFields,
   SECTION_IDS,
   sectionStates,
-  TITLES,
   VocabularyList,
   type ScriptValues,
 } from "./lesson-parts";
+import { LessonStepper, StepNav, StepPanel, stepTitle, type StepId } from "./lesson-steps";
 import { QuestionSuggestions } from "./question-suggestions";
 import { emptyTranslations, translationSummary, TranslationsPanel } from "./translations-panel";
 import { AnalysisPanel, analysisSummary, emptyAnalysis } from "./analysis-panel";
@@ -54,6 +52,7 @@ export function LessonEditor({
   topics,
   websiteUrl,
   voiceError,
+  initialStep,
 }: {
   lesson: Lesson;
   localization: Localization;
@@ -62,6 +61,8 @@ export function LessonEditor({
   websiteUrl: string;
   /** Why the voice-overs chosen when the lesson was created didn't start, if they didn't. */
   voiceError?: string | null;
+  /** The step in the address (?step=…); otherwise the first unfinished one. */
+  initialStep?: StepId | null;
 }) {
   const router = useRouter();
   const draft = localization.draft;
@@ -135,13 +136,19 @@ export function LessonEditor({
   /** "Suggest vocabulary / questions" read the saved script: save unsaved changes first. */
   const ensureSaved = async () => (textDirty ? saveScript() : true);
 
-  const saveSets = () =>
-    startTransition(async () => {
-      const payload = toPayload(sets);
-      if (typeof payload === "string") return setMessage({ tone: "bad", text: payload });
-      const result = await actions.saveExercises(localization.id, lockVersion, payload);
-      if (after(result, "Exercises saved.", false)) setExercisesDirty(false);
-    });
+  /** Saves the exercise sets; false when they couldn't be saved. */
+  async function saveExercises(): Promise<boolean> {
+    const payload = toPayload(sets);
+    if (typeof payload === "string") {
+      setMessage({ tone: "bad", text: payload });
+      return false;
+    }
+    const result = await actions.saveExercises(localization.id, lockVersion, payload);
+    if (!after(result, "Exercises saved.", false)) return false;
+    setExercisesDirty(false);
+    return true;
+  }
+  const saveSets = () => startTransition(async () => void (await saveExercises()));
 
   const vocabulary = useMemo(
     () => linked.map((id) => senses[id]).filter((s): s is SenseCardFragment => Boolean(s)),
@@ -161,7 +168,6 @@ export function LessonEditor({
   const translationPart = translationSummary(translations);
   const [analysis, setAnalysis] = useState(emptyAnalysis);
   const analysisPart = analysisSummary(analysis);
-  const sections = useCollapsed();
   const parts = sectionStates({
     words,
     level: script.level,
@@ -179,6 +185,24 @@ export function LessonEditor({
   });
   // Review and publishing wait for every part (the API checks too); saving never does.
   const unfinished = SECTION_IDS.filter((id) => parts[id].state !== "done");
+  const canApprove = role === "OWNER" || role === "ADMIN";
+
+  // The step being shown: from the address, else where work is left (a reviewer starts at Publish).
+  const [step, setStep] = useState<StepId>(
+    () =>
+      initialStep ??
+      (status === "IN_REVIEW"
+        ? "publish"
+        : ((["script", "vocabulary", "questions", "voice"] as const).find((id) => parts[id].state !== "done") ??
+          "publish"))
+  );
+  /** Shows a step, and keeps it in the address so a reload (or the editor reloading after a save) stays there. */
+  function go(id: StepId) {
+    setStep(id);
+    // The browser's own history (Next keeps its router in step): no server round trip, nothing reloaded.
+    window.history.replaceState(null, "", `/lessons/${lesson.id}?step=${id}`);
+    document.getElementById("lesson-steps")?.scrollIntoView({ block: "start" });
+  }
 
   if (!draft) {
     return (
@@ -221,72 +245,107 @@ export function LessonEditor({
     );
   }
 
-  return (
-    <LessonFrame
-      sections={
-        <>
-          <EditorSection
-            id="script"
-            step={1}
-            title="Script"
-            summary={parts.script.summary}
-            state={parts.script.state}
-            tint="bg-pink"
-          >
-            <ScriptFields
-              values={script}
-              onChange={(next) => {
-                setScript(next);
-                setTextDirty(true);
-              }}
-              topics={topics}
-              editable={editable}
-              site={lesson.site}
-              initialBody={draft.body}
-              onBody={(doc) => {
-                body.current = doc;
-                setWords(countWords(doc));
-                setLinked(linkedIds(doc));
-                setKeys(keyIds(doc));
-                setTextDirty(true);
-              }}
-              onSenseChosen={(sense) => setSenses((prev) => ({ ...prev, [sense.revisionId]: sense }))}
-              footer={
-                editable ? (
-                  <button
-                    type="button"
-                    onClick={saveText}
-                    disabled={pending || !textDirty}
-                    className="self-start rounded-full bg-accent px-5 py-2 font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-50"
-                  >
-                    {pending ? "Saving…" : textDirty ? "Save script" : "Script saved"}
-                  </button>
-                ) : null
-              }
-            />
-          </EditorSection>
+  const stepStates: Record<StepId, SectionState> = {
+    script: parts.script.state,
+    vocabulary: parts.vocabulary.state,
+    questions: parts.questions.state,
+    voice: parts.voice.state,
+    publish: status === "IN_REVIEW" ? "working" : dirty ? "unsaved" : "todo",
+  };
+  const publishSummary = unfinished.length
+    ? `Still to finish: ${unfinished.map((id) => stepTitle(id)).join(", ")}`
+    : status === "IN_REVIEW"
+      ? "In review: a reviewer publishes it or returns it"
+      : "Every step is done: preview it, then publish";
 
-          <EditorSection
-            id="vocabulary"
-            step={2}
-            title="Lexical vocabulary"
-            summary={parts.vocabulary.summary}
-            state={parts.vocabulary.state}
-            tint="bg-sun"
+  return (
+    <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)]">
+      <div className="flex min-w-0 flex-col gap-4">
+        <div id="lesson-steps" className="scroll-mt-4">
+          <LessonStepper current={step} states={stepStates} onStep={go} />
+        </div>
+
+        <StepPanel
+          id="script"
+          current={step}
+          summary={parts.script.summary}
+          state={parts.script.state}
+          intro="Choose the script file (.docx or .txt): the title, the summary and the paragraphs are filled in from it. Check them, pick the level and topics, then save."
+        >
+          <ScriptFields
+            values={script}
+            onChange={(next) => {
+              setScript(next);
+              setTextDirty(true);
+            }}
+            topics={topics}
+            editable={editable}
+            site={lesson.site}
+            initialBody={draft.body}
+            onBody={(doc) => {
+              body.current = doc;
+              setWords(countWords(doc));
+              setLinked(linkedIds(doc));
+              setKeys(keyIds(doc));
+              setTextDirty(true);
+            }}
+            onSenseChosen={(sense) => setSenses((prev) => ({ ...prev, [sense.revisionId]: sense }))}
+            footer={
+              editable ? (
+                <button
+                  type="button"
+                  onClick={saveText}
+                  disabled={pending || !textDirty}
+                  className="self-start rounded-full border border-line px-5 py-2 font-semibold hover:border-accent disabled:opacity-50"
+                >
+                  {pending ? "Saving…" : textDirty ? "Save script" : "Script saved"}
+                </button>
+              ) : null
+            }
+          />
+          {editable && textDirty ? (
+            <StepNav
+              current={step}
+              onStep={go}
+              nextLabel="Save and continue"
+              nextDisabled={pending || !script.title.trim()}
+              onNext={saveScript}
+            />
+          ) : (
+            <StepNav current={step} onStep={go} />
+          )}
+        </StepPanel>
+
+        <StepPanel
+          id="vocabulary"
+          current={step}
+          summary={parts.vocabulary.summary}
+          state={parts.vocabulary.state}
+          intro={
+            canApprove
+              ? "Add the vocabulary file: every word, phrase, idiom, structure and paraphrase in it becomes a draft item. Check each one and approve it."
+              : "Add the vocabulary file: every word, phrase, idiom, structure and paraphrase in it becomes a draft item. An owner or admin checks and approves them."
+          }
+        >
+          <LexicalItemsPanel
+            resourceId={lesson.id}
+            localizationId={localization.id}
+            lockVersion={lockVersion}
+            editable={editable}
+            canApprove={canApprove}
+            items={lexical}
+            onItems={setLexical}
+          />
+          <details
+            className="rounded-2xl border border-line"
+            // Open once there's something in it: suggestions to check or words already linked.
+            open={suggestions.items.length > 0 || vocabulary.length > 0 || undefined}
           >
-            <div className="flex flex-col gap-5">
-              <LexicalItemsPanel
-                resourceId={lesson.id}
-                localizationId={localization.id}
-                lockVersion={lockVersion}
-                editable={editable}
-                items={lexical}
-                onItems={setLexical}
-              />
-              <h3 className="mt-2 border-t border-line pt-4 font-semibold">
-                Words linked in the text{" "}
-                <span className="text-sm font-normal text-muted">(AI suggestions; not shown to learners for now)</span>
-              </h3>
+            <summary className="cursor-pointer p-4 font-semibold">
+              Words linked in the text{" "}
+              <span className="text-sm font-normal text-muted">(optional AI suggestions; not shown to learners)</span>
+            </summary>
+            <div className="flex flex-col gap-4 border-t border-line p-4">
               <VocabularySuggestions
                 resourceId={lesson.id}
                 localizationId={localization.id}
@@ -305,121 +364,103 @@ export function LessonEditor({
               />
               <VocabularyList vocabulary={vocabulary} keys={keys} />
             </div>
-          </EditorSection>
+          </details>
+          <StepNav current={step} onStep={go} />
+        </StepPanel>
 
-          <EditorSection
-            id="questions"
-            step={3}
-            title="Questions & quizzes"
-            summary={parts.questions.summary}
-            state={parts.questions.state}
-            tint="bg-good-soft"
-          >
-            <div className="flex flex-col gap-4">
-              <QuestionSuggestions
-                resourceId={lesson.id}
-                localizationId={localization.id}
-                lockVersion={lockVersion}
-                editable={editable}
-                saved={!dirty}
-                hasScript={words > 0}
-                ensureSaved={ensureSaved}
-                paragraphs={paragraphs(savedBody)}
-                data={questionDrafts}
-                onData={setQuestionDrafts}
-                onApproved={(text) => {
-                  setMessage({ tone: "good", text });
-                  router.refresh(); // the exercises changed on the server: the editor reloads with them
-                }}
-              />
-              <ExercisesEditor
-                sets={sets}
-                disabled={!editable}
-                onChange={(next) => {
-                  setSets(next);
-                  setExercisesDirty(true);
-                }}
-              />
-              {editable ? (
-                <button
-                  type="button"
-                  onClick={saveSets}
-                  disabled={pending || !exercisesDirty}
-                  className="self-start rounded-full bg-accent px-5 py-2 font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-50"
-                >
-                  {pending ? "Saving…" : exercisesDirty ? "Save exercises" : "Exercises saved"}
-                </button>
-              ) : null}
+        <StepPanel
+          id="questions"
+          current={step}
+          summary={parts.questions.summary}
+          state={parts.questions.state}
+          intro="The lesson's questions: add them from a questions file or by hand, or let the local AI draft some to check."
+        >
+          <QuestionSuggestions
+            resourceId={lesson.id}
+            localizationId={localization.id}
+            lockVersion={lockVersion}
+            editable={editable}
+            saved={!dirty}
+            hasScript={words > 0}
+            ensureSaved={ensureSaved}
+            paragraphs={paragraphs(savedBody)}
+            data={questionDrafts}
+            onData={setQuestionDrafts}
+            onApproved={(text) => {
+              setMessage({ tone: "good", text });
+              router.refresh(); // the exercises changed on the server: the editor reloads with them
+            }}
+          />
+          <ExercisesEditor
+            sets={sets}
+            disabled={!editable}
+            onChange={(next) => {
+              setSets(next);
+              setExercisesDirty(true);
+            }}
+          />
+          {editable ? (
+            <button
+              type="button"
+              onClick={saveSets}
+              disabled={pending || !exercisesDirty}
+              className="self-start rounded-full border border-line px-5 py-2 font-semibold hover:border-accent disabled:opacity-50"
+            >
+              {pending ? "Saving…" : exercisesDirty ? "Save exercises" : "Exercises saved"}
+            </button>
+          ) : null}
+          {editable && exercisesDirty ? (
+            <StepNav
+              current={step}
+              onStep={go}
+              nextLabel="Save and continue"
+              nextDisabled={pending}
+              onNext={saveExercises}
+            />
+          ) : (
+            <StepNav current={step} onStep={go} />
+          )}
+        </StepPanel>
+
+        <StepPanel
+          id="voice"
+          current={step}
+          summary={parts.voice.summary}
+          state={parts.voice.state}
+          intro="Make the voice-over from the saved script, listen to it and approve it. It uses ElevenLabs credits."
+        >
+          <VoiceoverPanel
+            resourceId={lesson.id}
+            localizationId={localization.id}
+            siteId={lesson.site.id}
+            editable={editable}
+            textSaved={!textDirty}
+            text={voiceText(savedBody)}
+            speakerNames={draft.speakerNames}
+            tracks={tracks}
+            onTracks={setTracks}
+            initialError={voiceError}
+          />
+          <StepNav current={step} onStep={go} />
+        </StepPanel>
+
+        <StepPanel id="publish" current={step} summary={publishSummary} state={stepStates.publish}>
+          {unfinished.length && status ? (
+            <div className="rounded-2xl bg-sun/50 p-4 text-sm text-on-pastel">
+              <p className="font-semibold">Finish before it can go out:</p>
+              <ul className="mt-1 flex flex-col gap-0.5">
+                {unfinished.map((id) => (
+                  <li key={id}>
+                    <button type="button" onClick={() => go(id)} className="underline underline-offset-2">
+                      {stepTitle(id)}
+                    </button>
+                    {parts[id].state === "unsaved" ? " (unsaved)" : ""}
+                  </li>
+                ))}
+              </ul>
             </div>
-          </EditorSection>
-
-          <EditorSection
-            id="translation"
-            step={4}
-            title="Translation"
-            summary={translationPart.summary}
-            state={translationPart.state}
-            tint="bg-sky"
-          >
-            <TranslationsPanel
-              resourceId={lesson.id}
-              localizationId={localization.id}
-              lockVersion={lockVersion}
-              editable={editable}
-              saved={!dirty}
-              hasScript={words > 0}
-              ensureSaved={ensureSaved}
-              paragraphs={paragraphs(savedBody)}
-              data={translations}
-              onData={setTranslations}
-            />
-          </EditorSection>
-
-          <EditorSection
-            id="analysis"
-            step={5}
-            title="Analysis Mode"
-            summary={analysisPart.summary}
-            state={analysisPart.state}
-            tint="bg-sun"
-          >
-            <AnalysisPanel
-              resourceId={lesson.id}
-              localizationId={localization.id}
-              lockVersion={lockVersion}
-              editable={editable}
-              saved={!dirty}
-              hasScript={words > 0}
-              ensureSaved={ensureSaved}
-              data={analysis}
-              onData={setAnalysis}
-            />
-          </EditorSection>
-        </>
-      }
-      side={
-        <>
-          <div className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-5">
-            <p className="text-sm text-muted">
-              {status === "IN_REVIEW" ? "In review" : "Draft"} · revision {draft.revisionNo}
-              {published ? ` · revision ${published.revisionNo} is live` : " · not published yet"}
-            </p>
-            {unfinished.length && status ? (
-              <div className="rounded-2xl bg-sun/50 p-3 text-sm text-on-pastel">
-                <p className="font-semibold">Finish before it can go out:</p>
-                <ul className="mt-1 flex flex-col gap-0.5">
-                  {unfinished.map((id) => (
-                    <li key={id}>
-                      <a href={`#${id}`} onClick={() => sections.open(id)} className="underline underline-offset-2">
-                        {TITLES[SECTION_IDS.indexOf(id)]}
-                      </a>
-                      {parts[id].state === "unsaved" ? " (unsaved)" : ""}
-                    </li>
-                  ))}
-                </ul>
-                <p className="mt-1 text-xs opacity-80">You can save at any time.</p>
-              </div>
-            ) : null}
+          ) : null}
+          <div className="flex flex-wrap items-center gap-3">
             <Link
               href={`/lessons/${lesson.id}/preview`}
               target="_blank"
@@ -431,7 +472,7 @@ export function LessonEditor({
               <button
                 type="button"
                 disabled={pending || dirty || unfinished.length > 0}
-                title={dirty ? "Save your changes first" : unfinished.length ? "Finish every part first" : undefined}
+                title={dirty ? "Save your changes first" : unfinished.length ? "Finish every step first" : undefined}
                 onClick={() => {
                   if (!window.confirm("Publish now? It goes live on the site straight away, without review.")) return;
                   startTransition(
@@ -451,7 +492,7 @@ export function LessonEditor({
               <button
                 type="button"
                 disabled={pending || dirty || unfinished.length > 0}
-                title={dirty ? "Save your changes first" : unfinished.length ? "Finish every part first" : undefined}
+                title={dirty ? "Save your changes first" : unfinished.length ? "Finish every step first" : undefined}
                 onClick={() =>
                   startTransition(
                     async () =>
@@ -508,54 +549,103 @@ export function LessonEditor({
             {status === "IN_REVIEW" && !canReview(role) ? (
               <p className="text-sm text-muted">Waiting for a reviewer.</p>
             ) : null}
-            <div aria-live="polite">
-              {message ? (
-                <p className={`text-sm ${message.tone === "bad" ? "text-bad" : "text-good"}`}>{message.text}</p>
-              ) : null}
-              {dirty && editable ? (
-                <p className="text-sm text-muted">You have unsaved changes. Save before publishing.</p>
-              ) : null}
-            </div>
           </div>
 
+          <h3 className="mt-2 border-t border-line pt-4 font-semibold">
+            Optional extras <span className="text-sm font-normal text-muted">(not needed to publish)</span>
+          </h3>
           <EditorSection
-            id="voice"
-            step={<HeadphonesIcon />}
-            title="Voice-over"
-            summary={parts.voice.summary}
-            state={parts.voice.state}
+            id="translation"
+            step={<span aria-hidden="true">+</span>}
+            title="Translation"
+            summary={translationPart.summary}
+            state={translationPart.state}
             tint="bg-sky"
           >
-            <VoiceoverPanel
+            <TranslationsPanel
               resourceId={lesson.id}
               localizationId={localization.id}
-              siteId={lesson.site.id}
+              lockVersion={lockVersion}
               editable={editable}
-              textSaved={!textDirty}
-              text={voiceText(savedBody)}
-              speakerNames={draft.speakerNames}
-              tracks={tracks}
-              onTracks={setTracks}
-              initialError={voiceError}
+              saved={!dirty}
+              hasScript={words > 0}
+              ensureSaved={ensureSaved}
+              paragraphs={paragraphs(savedBody)}
+              data={translations}
+              onData={setTranslations}
             />
           </EditorSection>
+          <EditorSection
+            id="analysis"
+            step={<span aria-hidden="true">+</span>}
+            title="Analysis Mode"
+            summary={analysisPart.summary}
+            state={analysisPart.state}
+            tint="bg-sun"
+          >
+            <AnalysisPanel
+              resourceId={lesson.id}
+              localizationId={localization.id}
+              lockVersion={lockVersion}
+              editable={editable}
+              saved={!dirty}
+              hasScript={words > 0}
+              ensureSaved={ensureSaved}
+              data={analysis}
+              onData={setAnalysis}
+            />
+          </EditorSection>
+          <StepNav current={step} onStep={go} />
+        </StepPanel>
+      </div>
 
-          {(role === "OWNER" || role === "ADMIN") && published && !lesson.archivedAt ? (
-            <button
-              type="button"
-              disabled={pending}
-              onClick={() => {
-                if (!window.confirm("Archive this lesson? It disappears from the site; nothing is deleted.")) return;
-                startTransition(async () => void after(await actions.archive(lesson.id), "Archived."));
-              }}
-              className="rounded-full border border-line px-4 py-2 text-sm text-bad hover:border-bad"
-            >
-              Archive lesson
-            </button>
+      <aside className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-5 lg:sticky lg:top-6">
+        <p className="text-sm text-muted">
+          {status === "IN_REVIEW" ? "In review" : "Draft"} · revision {draft.revisionNo}
+          {published ? ` · revision ${published.revisionNo} is live` : " · not published yet"}
+        </p>
+        <p className="text-sm">
+          Now: <span className="font-semibold">{stepTitle(step)}</span>
+          {step !== "publish" ? (
+            <>
+              {" "}
+              ·{" "}
+              <button type="button" onClick={() => go("publish")} className="text-accent underline underline-offset-2">
+                go to Publish
+              </button>
+            </>
           ) : null}
-        </>
-      }
-    />
+        </p>
+        <Link
+          href={`/lessons/${lesson.id}/preview`}
+          target="_blank"
+          className="rounded-full border border-line px-4 py-2 text-center text-sm hover:border-accent"
+        >
+          Preview
+        </Link>
+        <div aria-live="polite">
+          {message ? (
+            <p className={`text-sm ${message.tone === "bad" ? "text-bad" : "text-good"}`}>{message.text}</p>
+          ) : null}
+          {dirty && editable ? (
+            <p className="text-sm text-muted">You have unsaved changes. Save before publishing.</p>
+          ) : null}
+        </div>
+        {(role === "OWNER" || role === "ADMIN") && published && !lesson.archivedAt ? (
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => {
+              if (!window.confirm("Archive this lesson? It disappears from the site; nothing is deleted.")) return;
+              startTransition(async () => void after(await actions.archive(lesson.id), "Archived."));
+            }}
+            className="rounded-full border border-line px-4 py-2 text-sm text-bad hover:border-bad"
+          >
+            Archive lesson
+          </button>
+        ) : null}
+      </aside>
+    </div>
   );
 }
 

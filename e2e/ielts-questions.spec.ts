@@ -1,5 +1,15 @@
 import { expect, test } from "@playwright/test";
-import { DASHBOARD, EDITOR, linkWord, makeTestVoiceover, saveAndEdit, signIn, WEBSITE } from "./helpers";
+import {
+  DASHBOARD,
+  EDITOR,
+  linkWord,
+  makeTestVoiceover,
+  saveAndEdit,
+  signIn,
+  WEBSITE,
+  publishNow,
+  goToStep,
+} from "./helpers";
 
 // An editor writes IELTS-style questions by hand (choose TWO letters; a short answer with a word limit), publishes,
 // and a learner answers: one mark per correct letter, and an answer over the word limit is wrong.
@@ -11,13 +21,13 @@ test("IELTS question types are edited, published and marked", async ({ page }) =
   await page.goto(`${DASHBOARD}/lessons/new`);
   await page.getByLabel("Title").fill(title);
   await page.getByLabel("Web address").fill(slug);
-  await page.getByLabel("Make it now").uncheck();
   await page.getByLabel("Lesson text").click();
   await page.keyboard.type("Her commute takes forty minutes. She reads a book and listens to music on the train.");
   await linkWord(page, "commute");
   await saveAndEdit(page, title);
   await makeTestVoiceover(page);
 
+  await goToStep(page, "Question bank");
   const questions = page.locator("#questions");
   await questions.getByRole("button", { name: "Add an exercise set" }).click();
   await questions.getByRole("button", { name: "Multiple choice (choose more)" }).click();
@@ -37,9 +47,7 @@ test("IELTS question types are edited, published and marked", async ({ page }) =
   await questions.getByRole("button", { name: "Save exercises" }).click();
   await expect(questions.getByRole("button", { name: "Exercises saved" })).toBeVisible();
 
-  page.once("dialog", (d) => void d.accept());
-  await page.getByRole("button", { name: "Publish now" }).click();
-  await expect(page.getByText(/Published as revision 1\./)).toBeVisible();
+  await publishNow(page);
 
   await page.goto(`${WEBSITE}/reading/${slug}`);
   // The questions have their own tab, next to the article and its vocabulary.

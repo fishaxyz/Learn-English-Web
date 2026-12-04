@@ -15,11 +15,11 @@ test("an editor approves and removes suggested vocabulary from the saved script"
   await page.getByLabel("Level").selectOption("A2");
   await page.getByLabel("Lesson text").click();
   await page.keyboard.type("Zoë gave up her job because the bureaucracy was exhausting.");
-  // "Save script" at the end of the Script section saves the lesson and opens it for editing.
-  await expect(page.locator("#vocabulary").getByRole("button", { name: "Suggest vocabulary" })).toBeDisabled();
-  await page.locator("#script").getByRole("button", { name: "Save script" }).click();
+  // "Save and continue" saves the lesson and opens its Vocabulary step, where the AI suggestions are optional.
+  await page.getByRole("button", { name: "Save and continue: Vocabulary →" }).click();
   await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
-  await expect(page.locator("#script").getByRole("button", { name: "Script saved" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Step 2 · Vocabulary" })).toBeVisible();
+  await page.getByText("Words linked in the text").click();
 
   const suggestions = page.getByRole("region", { name: "Suggested for this script" });
   // Saving doesn't start it: the section's button does.

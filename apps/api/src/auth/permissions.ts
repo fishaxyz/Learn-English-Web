@@ -15,6 +15,8 @@ const RULES = {
   "content.archive": ["OWNER", "ADMIN"],
   "lexicon.write": ["OWNER", "ADMIN", "EDITOR"],
   "lexicon.publish": ["OWNER", "ADMIN", "REVIEWER"],
+  /** Approving a lesson's vocabulary sheet items (ADR 0030): editors add the sheet, an owner or admin approves. */
+  "vocabulary.approve": ["OWNER", "ADMIN"],
   /** The writing bank (ADR 0027): making, approving and seeing its questions. */
   "writing.bank": ["OWNER", "ADMIN"],
   /** Auto Create Lesson (ADR 0029): the local AI writes a lesson. */

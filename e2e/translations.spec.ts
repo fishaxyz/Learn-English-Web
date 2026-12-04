@@ -1,5 +1,16 @@
 import { expect, test } from "@playwright/test";
-import { addQuestion, DASHBOARD, EDITOR, linkWord, makeTestVoiceover, saveAndEdit, signIn, WEBSITE } from "./helpers";
+import {
+  addQuestion,
+  DASHBOARD,
+  EDITOR,
+  linkWord,
+  makeTestVoiceover,
+  saveAndEdit,
+  signIn,
+  WEBSITE,
+  publishNow,
+  goToStep,
+} from "./helpers";
 
 // Bilingual reading: an admin translates the script (the test worker's fake translator marks each sentence
 // "[VI] …" instead of calling the local AI), edits and approves, and learners see approved translations only.
@@ -20,7 +31,8 @@ test("an admin translates a lesson, approves with edits, and learners read it bi
   await page.getByRole("button", { name: "Save script" }).click();
   await expect(page.getByRole("button", { name: "Script saved" })).toBeVisible();
 
-  // Translation is its own section, optional for publishing.
+  // Translation is an optional extra in the Publish step.
+  await goToStep(page, "Publish");
   const section = page.locator("#translation");
   await expect(section.getByText("Optional · Vietnamese, French, German")).toBeVisible();
   await section.getByRole("button", { name: "Translate", exact: true }).click();
@@ -37,11 +49,13 @@ test("an admin translates a lesson, approves with edits, and learners read it bi
   await expect(section.getByText("2 approved · 0 to check · 0 not translated")).toBeVisible();
 
   // A changed sentence is translated again on save, as a draft; the unchanged one keeps its approved text.
+  await goToStep(page, "Script");
   await page.getByLabel("Lesson text").click();
   await page.keyboard.press("End");
   await page.keyboard.type(" It takes an hour.");
   await page.getByRole("button", { name: "Save script" }).click();
   await expect(page.getByRole("button", { name: "Script saved" })).toBeVisible();
+  await goToStep(page, "Publish");
   await expect(section.getByRole("textbox", { name: "Vietnamese translation of “It takes an hour.”" })).toHaveValue(
     "[VI] It takes an hour.",
     { timeout: 60_000 }
@@ -51,9 +65,7 @@ test("an admin translates a lesson, approves with edits, and learners read it bi
   // Publish: only the two approved translations reach learners.
   await makeTestVoiceover(page);
   await addQuestion(page, "She reads on the bus.", "FALSE");
-  page.once("dialog", (d) => void d.accept());
-  await page.getByRole("button", { name: "Publish now" }).click();
-  await expect(page.getByText(/Published as revision 1\./)).toBeVisible();
+  await publishNow(page);
 
   await page.goto(`${WEBSITE}/reading/${slug}`);
   await page.getByRole("switch", { name: "Translation" }).click();

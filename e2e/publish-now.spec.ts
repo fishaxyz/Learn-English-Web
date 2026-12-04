@@ -1,5 +1,16 @@
 import { expect, test } from "@playwright/test";
-import { addQuestion, DASHBOARD, EDITOR, linkWord, makeTestVoiceover, signIn, WEBSITE, saveAndEdit } from "./helpers";
+import {
+  addQuestion,
+  DASHBOARD,
+  EDITOR,
+  linkWord,
+  makeTestVoiceover,
+  signIn,
+  WEBSITE,
+  saveAndEdit,
+  publishNow,
+  goToStep,
+} from "./helpers";
 
 // An admin (here the owner) writes an essay and publishes it in one step, without the review queue.
 test("an admin publishes an essay with Publish now", async ({ page }) => {
@@ -19,13 +30,12 @@ test("an admin publishes an essay with Publish now", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Script saved" })).toBeVisible();
 
   // Saved, but not finished: Publish now waits for the voice-over and the questions.
+  await goToStep(page, "Publish");
   await expect(page.getByRole("button", { name: "Publish now" })).toBeDisabled();
   await makeTestVoiceover(page);
   await addQuestion(page, "Everyone goes for a run.", "FALSE");
 
-  page.once("dialog", (d) => void d.accept());
-  await page.getByRole("button", { name: "Publish now" }).click();
-  await expect(page.getByText(/Published as revision 1\./)).toBeVisible();
+  await publishNow(page);
 
   await page.goto(`${WEBSITE}/reading/${slug}`);
   await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();

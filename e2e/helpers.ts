@@ -68,11 +68,24 @@ export async function linkWord(page: Page, word: string) {
     .getByRole("button", { name: new RegExp(word) })
     .first()
     .click();
-  await expect(page.getByRole("list", { name: "Linked words" }).getByText(word, { exact: true })).toBeVisible();
+  // Linked in the text (the Vocabulary step lists the linked words too).
+  await expect(text.locator(".lexical-link", { hasText: word })).toBeVisible();
 }
 
-/** Adds one True/False/Not given question and saves the exercises. */
+/** Opens a step of the lesson page (Script, Vocabulary, Question bank, Voice-over, Publish: ADR 0030). */
+export async function goToStep(page: Page, title: string) {
+  await page
+    .getByRole("navigation", { name: "Lesson steps" })
+    .getByRole("button", { name: new RegExp(`^${title} `) })
+    .click();
+  await expect(page.getByRole("heading", { level: 2, name: `Step ${stepNumber(title)} · ${title}` })).toBeVisible();
+}
+const stepNumber = (title: string) =>
+  ["Script", "Vocabulary", "Question bank", "Voice-over", "Publish"].indexOf(title) + 1;
+
+/** Adds one True/False/Not given question and saves the exercises (in the Question bank step). */
 export async function addQuestion(page: Page, statement: string, answer: "TRUE" | "FALSE" | "NOT_GIVEN") {
+  await goToStep(page, "Question bank");
   await page.getByRole("button", { name: "Add an exercise set" }).click();
   await page.getByRole("button", { name: "True / False / Not given" }).click();
   await page.getByLabel("Statement").fill(statement);
@@ -86,6 +99,7 @@ export async function addQuestion(page: Page, statement: string, answer: "TRUE" 
  * so the voice is silent and nothing is spent.
  */
 export async function makeTestVoiceover(page: Page) {
+  await goToStep(page, "Voice-over");
   const voice = page.locator("#voice");
   await voice.locator('input[type="checkbox"][id^="voice-"]').first().check();
   page.once("dialog", (d) => void d.accept());
@@ -101,13 +115,23 @@ export async function approveWhenReady(page: Page) {
   await expect(voice.getByText("Approved", { exact: true })).toBeVisible();
 }
 
-/** "Save and Preview" on the New reading page: it opens the preview; then back to the lesson page to keep editing. */
+/**
+ * "Save and continue" on the New reading page (step 1): it saves the draft and opens the lesson at its Vocabulary
+ * step; then back to the Script step to keep editing.
+ */
 export async function saveAndEdit(page: Page, title: string) {
-  await page.getByRole("button", { name: "Save and Preview" }).click();
-  await expect(page.getByRole("note")).toContainText("Saved. Preview of the draft.");
+  await page.getByRole("button", { name: "Save and continue: Vocabulary →" }).click();
   await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
-  await page.getByRole("link", { name: "← Back to editing" }).click();
-  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Step 2 · Vocabulary" })).toBeVisible();
+  await goToStep(page, "Script");
+}
+
+/** Publishes from the Publish step with Publish now (accepting the confirmation). */
+export async function publishNow(page: Page) {
+  await goToStep(page, "Publish");
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Publish now" }).click();
+  await expect(page.getByText(/Published as revision \d+\./)).toBeVisible();
 }
 
 /** Clicks the middle of `word` inside the article's text `context` (a word in running text has no element). */
