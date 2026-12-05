@@ -663,8 +663,58 @@ export function ReadingExperience({
     document.getElementById(`tab-${next.id}`)?.focus();
   }
 
+  /** The article's switches, shown on the Article tab and always in view: see where they're placed below. */
+  const pill = "flex rounded-full border border-line/70 bg-surface py-1.5 pr-1.5 pl-4 shadow-soft [&>button]:w-full";
+  const articleSwitches = (
+    <>
+      <span className={pill}>
+        <Switch
+          label="Translation"
+          on={translateOn}
+          onChange={(translate) => {
+            closeChunk();
+            // Turning the translation on ends Shadowing.
+            update(translate ? { translate, shadowing: false } : { translate });
+          }}
+        />
+      </span>
+      {SHADOWING_SHOWN ? (
+        <span className={pill}>
+          <Switch
+            label="Shadowing"
+            on={shadowing}
+            onChange={(on) => {
+              closeChunk();
+              closeCard();
+              setShown(new Set());
+              update({ shadowing: on });
+            }}
+          />
+        </span>
+      ) : null}
+      {analysis.length ? (
+        <span className={pill}>
+          <Switch label="Analysis Mode" on={prefs.analysis} onChange={(on) => update({ analysis: on })} />
+        </span>
+      ) : null}
+    </>
+  );
+
   return (
     <div ref={top} className="flex scroll-mt-4 flex-col gap-6">
+      {/*
+        Wide screens: the switches float on the right of the text, in the margin beside it, fixed while the page
+        scrolls. (Outside the sticky bar: its blurred backdrop would pin them to the bar instead of the window.)
+      */}
+      {tab === "article" ? (
+        <div
+          role="group"
+          aria-label="Article view"
+          className="fixed top-40 left-[calc(50%+25.5rem)] z-20 hidden w-48 flex-col gap-2 font-sans xl:flex"
+        >
+          {articleSwitches}
+        </div>
+      ) : null}
       {/* The lesson's parts and its voice-over stay at the top of the screen while the learner scrolls. */}
       <div className="sticky top-0 z-30 -mx-4 flex flex-col gap-3 bg-paper/80 px-4 py-3 font-sans backdrop-blur-md">
         {/*
@@ -729,6 +779,12 @@ export function ReadingExperience({
           </button>
         </div>
         <ReadingSettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} anchor={settingsButton} />
+        {/* Narrower screens have no margin beside the text: the switches ride in this sticky bar, on the right. */}
+        {tab === "article" ? (
+          <div role="group" aria-label="Article view" className="flex flex-wrap justify-end gap-2 font-sans xl:hidden">
+            {articleSwitches}
+          </div>
+        ) : null}
         {/* The article's voice-over: shown on the Article tab only, kept loaded (and where it stopped) elsewhere. */}
         {tracks.length ? (
           <div hidden={tab !== "article"}>
@@ -746,7 +802,7 @@ export function ReadingExperience({
       >
         <TranslationNote available={hasTranslations} preview={previewTranslations} chunks={hasChunks} />
 
-        {/* The article's own controls: how to use it, then its Translation and Analysis Mode switches on a line of their own. */}
+        {/* How to use the article; its Translation and Analysis Mode switches stay in view at the right (see above). */}
         <div className="flex flex-col items-start gap-3 font-sans">
           <p className="text-sm text-muted">
             {(shadowing
@@ -768,38 +824,6 @@ export function ReadingExperience({
               <span className="pointer-fine:hidden"> Tap a phrase for its meaning.</span>
             ) : null}
           </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full border border-line/70 bg-surface py-1.5 pr-1.5 pl-4 shadow-soft">
-              <Switch
-                label="Translation"
-                on={translateOn}
-                onChange={(translate) => {
-                  closeChunk();
-                  // Turning the translation on ends Shadowing.
-                  update(translate ? { translate, shadowing: false } : { translate });
-                }}
-              />
-            </span>
-            {SHADOWING_SHOWN ? (
-              <span className="rounded-full border border-line/70 bg-surface py-1.5 pr-1.5 pl-4 shadow-soft">
-                <Switch
-                  label="Shadowing"
-                  on={shadowing}
-                  onChange={(on) => {
-                    closeChunk();
-                    closeCard();
-                    setShown(new Set());
-                    update({ shadowing: on });
-                  }}
-                />
-              </span>
-            ) : null}
-            {analysis.length ? (
-              <span className="rounded-full border border-line/70 bg-surface py-1.5 pr-1.5 pl-4 shadow-soft">
-                <Switch label="Analysis Mode" on={prefs.analysis} onChange={(on) => update({ analysis: on })} />
-              </span>
-            ) : null}
-          </div>
         </div>
 
         {analysisOn ? (
