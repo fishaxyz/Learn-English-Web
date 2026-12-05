@@ -215,6 +215,35 @@ test("a lesson's analysis is made automatically, an editor corrects one, and lea
   await expect(card.getByRole("button", { name: "▶ Play sentence" })).toBeVisible();
   await phone.close();
 
+  // ⬇ Download, beside the switches: the article as it's shown, with what's switched on.
+  await page.goto(page.url());
+  const download = page.getByRole("button", { name: "Download", exact: true });
+  const menu = page.getByRole("group", { name: "Download the article" });
+  const pdfLink = menu.getByRole("link", { name: "PDF" });
+  await download.click();
+  await expect(menu.getByRole("listitem")).toHaveText(["✓The passage"]);
+  expect(new URL((await pdfLink.getAttribute("href")) ?? "").search).toBe("");
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await page.getByRole("switch", { name: "Translation" }).click();
+  await page.getByRole("switch", { name: "Analysis Mode" }).click();
+  await download.click();
+  await expect(menu.getByRole("listitem")).toHaveText([
+    "✓The passage",
+    "✓Vietnamese translation under each sentence",
+    "✓Analysis Mode colours and letters",
+  ]);
+  const href = (await pdfLink.getAttribute("href")) ?? "";
+  expect(new URL(href).searchParams.get("translation")).toBe("vi");
+  expect(new URL(href).searchParams.get("analysis")).toBe("1");
+  expect(new URL(href).searchParams.get("color")).toBeNull(); // the default colour
+  const file = await page.request.get(href);
+  expect(file.status()).toBe(200);
+  expect(file.headers()["content-disposition"]).toMatch(/-article-vi-analysis\.pdf"$/);
+  await page.keyboard.press("Escape");
+  await page.getByRole("switch", { name: "Analysis Mode" }).click();
+  await page.getByRole("switch", { name: "Translation" }).click();
+
   // Shadowing (ADR 0024) is hidden for now; its check comes back with its switch.
   await expect(page.getByRole("switch", { name: "Shadowing" })).toHaveCount(0);
   // await page.getByRole("switch", { name: "Translation" }).click();

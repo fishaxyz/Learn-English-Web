@@ -6,6 +6,7 @@ import { schema } from "@english/database";
 import {
   analysisPassage,
   answerKey,
+  article,
   markedRuns,
   readingTest,
   vocabulary,
@@ -140,7 +141,7 @@ const texts = (blocks: Block[]) =>
         : b.type === "pageBreak"
           ? "---"
           : b.type === "marked"
-            ? `~ ${b.runs.map((r) => r.text).join("")}`
+            ? `~ ${b.label ? `${b.label}| ` : ""}${b.runs.map((r) => r.text).join("")}`
             : `${b.type}: ${b.text}`
   );
 
@@ -208,9 +209,9 @@ describe.skipIf(!testDatabaseUrl)("lesson downloads", () => {
       (await h.gql(PUBLIC)).data?.resourceBySlug as { downloads: { file: string; format: string; url: string }[] }
     ).downloads;
     expect(downloads.map((x) => [x.file, x.format, x.url])).toEqual(
-      ["reading-test", "answer-key", "vocabulary"].flatMap((f, i) =>
+      ["reading-test", "answer-key", "vocabulary", "article"].flatMap((f, i) =>
         ["PDF", "DOCX"].map((format) => [
-          ["READING_TEST", "ANSWER_KEY", "VOCABULARY"][i],
+          ["READING_TEST", "ANSWER_KEY", "VOCABULARY", "ARTICLE"][i],
           format,
           `http://api.test/downloads/${revisionId}/${f}.${format.toLowerCase()}`,
         ])
@@ -229,7 +230,7 @@ describe.skipIf(!testDatabaseUrl)("lesson downloads", () => {
         expect(body.subarray(0, 2).toString()).toBe("PK"); // a .docx is a zip
       }
       expect(res.headers.get("content-disposition")).toMatch(
-        /^attachment; filename="dark-(reading-test|answer-key|vocabulary-vi)\.(pdf|docx)"$/
+        /^attachment; filename="dark-(reading-test|answer-key|vocabulary-vi|article)\.(pdf|docx)"$/
       );
     }
     // The vocabulary in another language; an unknown language, file or format is refused.
@@ -327,6 +328,7 @@ describe.skipIf(!testDatabaseUrl)("lesson downloads", () => {
     const text = "Birds sing when it is dark.";
     const at = (w: string) => ({ start: text.indexOf(w), end: text.indexOf(w) + w.length });
     const runs = markedRuns({
+      blockId: "b",
       text,
       analyses: [
         {
@@ -386,5 +388,66 @@ describe.skipIf(!testDatabaseUrl)("lesson downloads", () => {
       "~ Roughly one in three of them died before dawn.",
       "~ SThat rhythm Vhas been disrupted on an extraordinary scale.",
     ]);
+  });
+
+  it("makes the article as the learner reads it: with the translation, Analysis Mode, or both", async () => {
+    const files = async () =>
+      ((await h.gql(PUBLIC)).data?.resourceBySlug as { downloads: { file: string; url: string }[] }).downloads;
+    const live = /downloads\/([0-9a-f-]{36})\//.exec((await files())[0]!.url)![1]!;
+    // Always listed: the reading page adds its switches to the link.
+    expect((await files()).filter((f) => f.file === "ARTICLE").map((f) => f.url)).toEqual([
+      `http://api.test/downloads/${live}/article.pdf`,
+      `http://api.test/downloads/${live}/article.docx`,
+    ]);
+    // An approved Vietnamese translation of the analysed sentence (the test before).
+    const sentence = "That rhythm has been disrupted on an extraordinary scale.";
+    await h.t.db.insert(schema.sentenceTranslations).values({
+      siteId: h.a.siteId,
+      revisionId: live,
+      locale: "vi",
+      blockId: "para-3",
+      start: 0,
+      end: sentence.length,
+      sourceText: sentence,
+      text: "Nhịp điệu đó đã bị phá vỡ trên quy mô phi thường.",
+      status: "APPROVED",
+    });
+    const lesson = (await publishedLesson(h.t.db, live))!;
+    const plain = article(lesson, { translation: null, analysis: false, color: "1f4e8c" });
+    expect(plain.title).toBe(lesson.title);
+    const passage = texts(plain.blocks).filter((t) => /^[A-Z]\| /.test(t));
+    expect(passage.at(-1)).toBe(`${String.fromCharCode(64 + lesson.passage.length)}| ${sentence}`);
+
+    // With the translation: the sentence, then its translation under it, in the learner's colour.
+    const translated = article(lesson, { translation: "vi", analysis: false, color: "1e6b4f" });
+    expect(translated.title).toBe(`${lesson.title} – with Vietnamese translation`);
+    expect(texts(translated.blocks).slice(-2)).toEqual([
+      `${String.fromCharCode(64 + lesson.passage.length)}| ${sentence}`,
+      "Nhịp điệu đó đã bị phá vỡ trên quy mô phi thường.",
+    ]);
+    expect(translated.blocks.at(-1)).toMatchObject({ type: "paragraph", label: "", runs: [{ color: "1e6b4f" }] });
+
+    // With both: the legend, then each coloured sentence with its translation under it.
+    const both = article(lesson, { translation: "vi", analysis: true, color: "1f4e8c" });
+    expect(both.title).toBe(`${lesson.title} – with Vietnamese translation and Analysis Mode`);
+    expect(texts(both.blocks)).toContain("heading: The passage");
+    expect(texts(both.blocks).slice(-2)).toEqual([
+      `~ ${String.fromCharCode(64 + lesson.passage.length)}| SThat rhythm Vhas been disrupted on an extraordinary scale.`,
+      "Nhịp điệu đó đã bị phá vỡ trên quy mô phi thường.",
+    ]);
+
+    // Served as PDF and Word, named after what they have; bad options are refused.
+    for (const ext of ["pdf", "docx"]) {
+      const res = await fetch(
+        local(`http://api.test/downloads/${live}/article.${ext}?translation=vi&analysis=1&color=1e6b4f`)
+      );
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-disposition")).toBe(`attachment; filename="dark-article-vi-analysis.${ext}"`);
+    }
+    expect(
+      (await fetch(local(`http://api.test/downloads/${live}/article.pdf`))).headers.get("content-disposition")
+    ).toBe('attachment; filename="dark-article.pdf"');
+    expect((await fetch(local(`http://api.test/downloads/${live}/article.pdf?translation=xx`))).status).toBe(400);
+    expect((await fetch(local(`http://api.test/downloads/${live}/article.pdf?color=red`))).status).toBe(400);
   });
 });

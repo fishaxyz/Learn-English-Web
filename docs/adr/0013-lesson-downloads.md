@@ -54,3 +54,24 @@ The menu in the lesson's top bar became a **Download** tab beside Article, Quest
 file is a card with a preview and its PDF and Word buttons. A preview shows the file's PDF inside the card on a
 computer, and opens it in a new tab on a phone (phones don't show PDFs inside a page). Previews ask for
 `?inline=1`, which serves the same file to be shown rather than saved.
+
+## Update (2026-12-05): the article as it's shown
+
+The owner wanted the passage downloadable the way the learner is reading it.
+
+- **"⬇ Download"** sits beside the article's Translation and Analysis Mode switches, on the line under the
+  listening bar. Its menu says what the file will have, with PDF and Word buttons.
+- **One more file, `article`** (`ARTICLE` in `ReadingResource.downloads`, always listed), takes the page's switches:
+  - `?translation=vi|fr|de`: each sentence followed by its approved translation, in the learner's translation colour
+    (`&color=` hex, default `1f4e8c`). Sentences come from the translations' own spans; text no translation covers
+    stays in place, untranslated.
+  - `&analysis=1`: Analysis Mode's colours, letters and clause brackets (as the Analysis Mode file), with its legend
+    first.
+  - Both: the coloured sentences, each with its translation under it. Neither: the title, summary and lettered
+    paragraphs.
+- **A document always shows translations sentence by sentence**, whichever display mode the page uses: "on demand"
+  (tap to show) can't be on paper, and "chunk by chunk" isn't laid out in files (yet).
+- The page sends the translation only when it's switched on and the lesson has some in the chosen language; Analysis
+  Mode only when it's on and the lesson has approved analyses.
+- Each combination is cached on its own; file names say what's in them (`…-article-vi-analysis.pdf`). Unknown
+  languages or colours are refused (400). The Download tab doesn't show this file (it lives beside the switches).

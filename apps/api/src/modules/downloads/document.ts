@@ -1,5 +1,5 @@
 import type { ExerciseSetInput } from "../assessment/schemas";
-import type { DownloadLesson, DownloadParagraph } from "./lesson";
+import type { DownloadLesson, DownloadParagraph, DownloadTranslation } from "./lesson";
 
 /**
  * A lesson's downloadable files (ADR 0013), described once and drawn by both the Word and the PDF writers:
@@ -28,8 +28,11 @@ export type Block =
   | { type: "paragraph"; runs: Run[]; label?: string; indent?: number }
   /** Lines in a frame: a list of headings, a word box. */
   | { type: "box"; lines: { label?: string; runs: Run[] }[] }
-  /** A passage paragraph with coloured runs (Analysis Mode), laid out word by word in the PDF. */
-  | { type: "marked"; runs: Run[] }
+  /**
+   * A passage paragraph with coloured runs (Analysis Mode), laid out word by word in the PDF. Like a paragraph, it
+   * may hang a `label`; an empty label lines it up with labelled ones.
+   */
+  | { type: "marked"; runs: Run[]; label?: string }
   | { type: "pageBreak" };
 export type LessonDocument = { title: string; blocks: Block[] };
 
@@ -385,11 +388,9 @@ export function markedRuns(paragraph: DownloadParagraph): Run[] {
   return runs;
 }
 
-/** The passage in Analysis Mode, with a legend: what each colour, letter and bracket means. */
-export function analysisPassage(lesson: DownloadLesson): LessonDocument {
-  const blocks: Block[] = [
-    { type: "title", text: `${lesson.title} – Analysis Mode` },
-    { type: "subtitle", text: "Each part of a sentence in its colour, its letter before it; clauses in brackets." },
+/** What each Analysis Mode colour, letter and bracket means, each letter in its colour as on the page. */
+function analysisLegend(): Block[] {
+  return [
     // The legend, each letter in its colour as on the page.
     ...(Object.keys(ROLE_COLOURS) as (keyof typeof ROLE_COLOURS)[]).map((r): Block => ({
       type: "marked",
@@ -409,8 +410,107 @@ export function analysisPassage(lesson: DownloadLesson): LessonDocument {
         ),
       ],
     },
+  ];
+}
+
+/** The passage in Analysis Mode, with a legend: what each colour, letter and bracket means. */
+export function analysisPassage(lesson: DownloadLesson): LessonDocument {
+  const blocks: Block[] = [
+    { type: "title", text: `${lesson.title} – Analysis Mode` },
+    { type: "subtitle", text: "Each part of a sentence in its colour, its letter before it; clauses in brackets." },
+    ...analysisLegend(),
     { type: "heading", text: "The passage" },
   ];
   for (const p of lesson.passage) blocks.push({ type: "marked", runs: markedRuns(p) });
   return { title: `${lesson.title} – Analysis Mode`, blocks };
+}
+
+/** The sentence translations' colour on the page by default (Reading settings can change it). */
+export const TRANSLATION_COLOR = "1f4e8c";
+const LANGUAGE_NAME: Record<string, string> = { vi: "Vietnamese", fr: "French", de: "German" };
+
+/** What the article download shows: the passage as the learner reads it, with these switches on. */
+export type ArticleOptions = {
+  /** The translation's language (each sentence's translation under it), or null for none. */
+  translation: string | null;
+  /** Analysis Mode: sentence parts coloured and lettered, clauses in brackets. */
+  analysis: boolean;
+  /** The translations' colour (hex, no #). */
+  color: string;
+};
+
+/** Part of a paragraph, from `from` to `to` (code points), with the analyses inside it moved to start at 0. */
+function slice(p: DownloadParagraph, from: number, to: number): DownloadParagraph {
+  const move = <T extends { start: number; end: number }>(s: T): T => ({
+    ...s,
+    start: s.start - from,
+    end: s.end - from,
+  });
+  return {
+    blockId: p.blockId,
+    text: [...p.text].slice(from, to).join(""),
+    analyses: p.analyses
+      .filter((a) => a.start >= from && a.end <= to)
+      .map((a) => ({ ...move(a), parts: a.parts.map(move), clauses: a.clauses.map(move) })),
+  };
+}
+
+/**
+ * A paragraph cut at its translated sentences: each piece of text, with its translation when it has one. Text no
+ * translation covers stays, untranslated, in its place.
+ */
+function pieces(p: DownloadParagraph, translations: DownloadTranslation[]) {
+  const length = [...p.text].length;
+  const own = translations.filter((t) => t.blockId === p.blockId && t.end <= length).sort((a, b) => a.start - b.start);
+  const out: { from: number; to: number; translation: string | null }[] = [];
+  let at = 0;
+  for (const t of own) {
+    if (t.start < at) continue;
+    if (t.start > at) out.push({ from: at, to: t.start, translation: null });
+    out.push({ from: t.start, to: t.end, translation: t.text });
+    at = t.end;
+  }
+  if (at < length) out.push({ from: at, to: length, translation: null });
+  return out.filter((x) => [...p.text].slice(x.from, x.to).join("").trim());
+}
+
+/**
+ * The passage as the learner reads it (ADR 0013, update 2026-12-05): the title, summary and paragraphs, lettered,
+ * with whatever is switched on. With the translation, each sentence's translation comes under it, in the learner's
+ * translation colour; with Analysis Mode, each part is coloured and lettered, clauses in brackets, and a legend comes
+ * first; with both, both.
+ */
+export function article(lesson: DownloadLesson, options: ArticleOptions): LessonDocument {
+  const language = options.translation ? (LANGUAGE_NAME[options.translation] ?? options.translation) : null;
+  const translations = options.translation ? lesson.translations.filter((t) => t.locale === options.translation) : [];
+  const analysis = options.analysis && lesson.analysed;
+  const with_ = [language ? `${language} translation` : null, analysis ? "Analysis Mode" : null].filter(Boolean);
+  const title = with_.length ? `${lesson.title} – with ${with_.join(" and ")}` : lesson.title;
+  const blocks: Block[] = [{ type: "title", text: lesson.title }];
+  if (lesson.summary) blocks.push({ type: "subtitle", text: lesson.summary });
+  if (analysis) blocks.push(...analysisLegend(), { type: "heading", text: "The passage" });
+  const lettered = lesson.passage.length > 1;
+  const sentence = (p: DownloadParagraph, label: string | undefined): Block =>
+    analysis
+      ? { type: "marked", runs: markedRuns(p), ...(label !== undefined ? { label } : {}) }
+      : { type: "paragraph", runs: [text(p.text.trim())], ...(label !== undefined ? { label } : {}) };
+  for (const [i, p] of lesson.passage.entries()) {
+    const label = lettered ? letter(i) : undefined;
+    if (!language) {
+      blocks.push(sentence(p, label));
+      continue;
+    }
+    // Sentence by sentence, each translation under its sentence; the paragraph's letter on its first line.
+    for (const [j, piece] of pieces(p, translations).entries()) {
+      blocks.push(sentence(slice(p, piece.from, piece.to), label === undefined ? undefined : j === 0 ? label : ""));
+      if (piece.translation) {
+        blocks.push({
+          type: "paragraph",
+          runs: [text(piece.translation, { color: options.color })],
+          ...(label !== undefined ? { label: "" } : {}),
+        });
+      }
+    }
+  }
+  return { title, blocks };
 }

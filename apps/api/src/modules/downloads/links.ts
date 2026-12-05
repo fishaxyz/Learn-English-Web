@@ -7,6 +7,8 @@ const FILES = [
   { file: "ANSWER_KEY", path: "answer-key" },
   { file: "VOCABULARY", path: "vocabulary" },
   { file: "ANALYSIS", path: "analysis" },
+  // The passage as the learner reads it: the reading page adds its switches (?translation=…&analysis=1&color=…).
+  { file: "ARTICLE", path: "article" },
 ] as const;
 const FORMATS = [
   { format: "PDF", ext: "pdf" },
@@ -34,6 +36,7 @@ export async function lessonDownloads(db: Database, baseUrl: string, revisionId:
     ANSWER_KEY: (sets?.n ?? 0) > 0,
     VOCABULARY: items > 0,
     ANALYSIS: (analysed?.n ?? 0) > 0,
+    ARTICLE: true,
   };
   return FILES.filter((f) => has[f.file]).flatMap((f) =>
     FORMATS.map((x) => ({

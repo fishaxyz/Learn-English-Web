@@ -33,7 +33,7 @@ const run = (r: Run, extra: IRunOptions = {}) =>
 function paragraph(block: Extract<Block, { type: "paragraph" }>) {
   const indent = block.indent ?? 0;
   const runs = block.runs.filter((r) => r.text).map((r) => run(r));
-  if (!block.label) {
+  if (block.label === undefined) {
     return new Paragraph({ children: runs, spacing: { after: 120 }, indent: { left: indent * STEP } });
   }
   return new Paragraph({
@@ -92,8 +92,17 @@ function blocks(list: Block[]): Paragraph[] {
       case "marked":
         out.push(
           new Paragraph({
-            children: b.runs.filter((r) => r.text).map((r) => run(r)),
+            children: [
+              // A hanging label, as a paragraph's (an empty one lines the text up with labelled ones).
+              ...(b.label !== undefined
+                ? [new TextRun({ text: b.label, bold: true }), new TextRun({ children: [new Tab()] })]
+                : []),
+              ...b.runs.filter((r) => r.text).map((r) => run(r)),
+            ],
             spacing: { after: 160, line: 360 },
+            ...(b.label !== undefined
+              ? { indent: { left: STEP, hanging: STEP }, tabStops: [{ type: "left" as const, position: STEP }] }
+              : {}),
           })
         );
         break;

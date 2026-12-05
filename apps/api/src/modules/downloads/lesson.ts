@@ -5,11 +5,14 @@ import { exerciseSetsForEditing } from "../assessment/service";
 import type { ExerciseSetInput } from "../assessment/schemas";
 import { approvedAnalyses } from "../analysis/service";
 import { approvedLexicalItems } from "../lexical-items/service";
+import { approvedTranslations } from "../translations/service";
 import { blockTexts, type RichTextDocument } from "../rich-text";
 
 type Analysis = Awaited<ReturnType<typeof approvedAnalyses>>[number];
 /** A passage paragraph with its approved sentence analyses (offsets into `text`, code points). */
-export type DownloadParagraph = { text: string; analyses: Analysis[] };
+export type DownloadParagraph = { blockId: string; text: string; analyses: Analysis[] };
+/** An approved sentence translation: its sentence's place in a paragraph (code points) and the translation. */
+export type DownloadTranslation = { locale: string; blockId: string; start: number; end: number; text: string };
 
 /** What a lesson's downloads are made from: its published version only (ADR 0013). */
 export type DownloadLesson = {
@@ -23,6 +26,8 @@ export type DownloadLesson = {
   /** The passage with Analysis Mode's approved analyses (ADR 0019). */
   passage: DownloadParagraph[];
   analysed: boolean;
+  /** Approved sentence translations, every language (ADR 0009). */
+  translations: DownloadTranslation[];
 };
 
 /**
@@ -40,15 +45,16 @@ export async function publishedLesson(db: Database, revisionId: string): Promise
     .limit(1);
   if (!row) return null;
   const r = row.revision;
-  const [sets, lexicalItems, analyses] = await Promise.all([
+  const [sets, lexicalItems, analyses, translations] = await Promise.all([
     exerciseSetsForEditing(db, r.id),
     approvedLexicalItems(db, { id: r.id, richText: r.richText }),
     approvedAnalyses(db, r.id),
+    approvedTranslations(db, r.id),
   ]);
   // Offsets are into the block's text as written: the passage keeps it untrimmed.
   const passage = [...blockTexts(r.richText as RichTextDocument)]
     .filter(([, text]) => text.trim())
-    .map(([blockId, text]) => ({ text, analyses: analyses.filter((a) => a.blockId === blockId) }));
+    .map(([blockId, text]) => ({ blockId, text, analyses: analyses.filter((a) => a.blockId === blockId) }));
   return {
     slug: row.slug,
     // Shown as learners see it on the site (ADR 0013): title case.
@@ -59,5 +65,6 @@ export async function publishedLesson(db: Database, revisionId: string): Promise
     lexicalItems,
     passage,
     analysed: analyses.length > 0,
+    translations: translations.map(({ locale, blockId, start, end, text }) => ({ locale, blockId, start, end, text })),
   };
 }

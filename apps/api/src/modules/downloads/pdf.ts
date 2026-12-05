@@ -75,8 +75,7 @@ export function toPdf(doc: LessonDocument): Promise<Buffer> {
    * A marked paragraph (Analysis Mode), laid out word by word: each piece is measured, lines wrap by hand, and a
    * part's colour is painted behind its words before they're written. Letters and labels are small and raised.
    */
-  const flow = (runs: Run[], size = SIZE.body) => {
-    const left = MARGIN;
+  const flow = (runs: Run[], size = SIZE.body, left = MARGIN) => {
     const right = MARGIN + width;
     const line = size * 1.95;
     let x = left;
@@ -154,7 +153,7 @@ export function toPdf(doc: LessonDocument): Promise<Buffer> {
         break;
       case "paragraph": {
         const left = MARGIN + (b.indent ?? 0) * STEP;
-        if (b.label) {
+        if (b.label !== undefined) {
           room(30);
           const y = pdf.y;
           pdf.font("bold").fontSize(SIZE.body).fillColor(INK);
@@ -168,7 +167,16 @@ export function toPdf(doc: LessonDocument): Promise<Buffer> {
       }
       case "marked":
         room(40);
-        flow(b.runs);
+        if (b.label !== undefined) {
+          // The label hangs on the left, as a paragraph's does; the coloured text flows beside it.
+          const top = pdf.y;
+          pdf.font("bold").fontSize(SIZE.body).fillColor(INK);
+          if (b.label) pdf.text(b.label, MARGIN, top + 4, { width: STEP + 8, lineBreak: false });
+          pdf.y = top;
+          flow(b.runs, SIZE.body, MARGIN + STEP + 8);
+        } else {
+          flow(b.runs);
+        }
         pdf.moveDown(0.2);
         break;
       case "box": {

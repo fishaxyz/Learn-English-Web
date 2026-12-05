@@ -9,6 +9,11 @@ enum LessonDownloadFile {
   VOCABULARY
   "The passage in Analysis Mode: sentence parts coloured and lettered, clauses in brackets (ADR 0019)."
   ANALYSIS
+  """
+  The passage as the learner reads it, with the reading page's switches: add ?translation=vi (fr, de) for each
+  sentence's translation under it, &analysis=1 for Analysis Mode, &color=1f4e8c for the translations' colour.
+  """
+  ARTICLE
 }
 
 enum LessonDownloadFormat {

@@ -31,6 +31,7 @@ import { linkAt, showLink, type TranslationLinks } from "./translation-links";
 import { LexicalItemPopover, LexicalPanel, type LexicalItem } from "./lexical-panel";
 import { lexicalSpots, spotAt, useLexicalHighlights } from "./lexical-marks";
 import { DownloadPanel, type LessonDownload } from "./download-panel";
+import { ArticleDownload } from "./article-download";
 import { QuickDictionaryCard, type LessonWord, type OpenWord } from "./quick-dictionary";
 import { ChunkCard, type OpenChunk } from "./chunk-card";
 
@@ -628,7 +629,8 @@ export function ReadingExperience({
             id: "downloads" as const,
             icon: "📥",
             label: "Download",
-            count: new Set(downloads.map((d) => d.file)).size,
+            // The article download sits beside the article's switches, not in this tab.
+            count: new Set(downloads.filter((d) => d.file !== "ARTICLE").map((d) => d.file)).size,
           },
         ]
       : []),
@@ -856,6 +858,13 @@ export function ReadingExperience({
             </p>
             <div role="group" aria-label="Article view" className="ml-auto flex flex-wrap justify-end gap-2">
               {articleSwitches}
+              {/* The article as the learner sees it now (with its translation, Analysis Mode, or both), as a file. */}
+              <ArticleDownload
+                downloads={downloads}
+                translation={translateOn && hasTranslations ? prefs.language : null}
+                analysis={analysisOn}
+                color={prefs.translationColor}
+              />
             </div>
           </div>
         ) : null}

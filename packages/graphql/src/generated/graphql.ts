@@ -131,6 +131,11 @@ export type LessonDownloadFile =
   | 'ANALYSIS'
   /** The answers with the editor's explanations. */
   | 'ANSWER_KEY'
+  /**
+   * The passage as the learner reads it, with the reading page's switches: add ?translation=vi (fr, de) for each
+   * sentence's translation under it, &analysis=1 for Analysis Mode, &color=1f4e8c for the translations' colour.
+   */
+  | 'ARTICLE'
   /** The passage and its questions, laid out like an IELTS paper (no answers). */
   | 'READING_TEST'
   /** The vocabulary sheet, in the learner's language: add ?language=vi (fr, de) to the link. */
