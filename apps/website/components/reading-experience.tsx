@@ -703,7 +703,15 @@ export function ReadingExperience({
   return (
     <div ref={top} className="flex scroll-mt-4 flex-col gap-6">
       {/* The lesson's parts and its voice-over stay at the top of the screen while the learner scrolls. */}
-      <div className="sticky top-0 z-30 -mx-4 flex flex-col gap-3 bg-paper/80 px-4 py-3 font-sans backdrop-blur-md">
+      <div
+        className={`sticky top-0 z-30 -mx-4 flex flex-col gap-3 bg-paper/80 px-4 py-3 font-sans backdrop-blur-md ${
+          // The Questions tab is wider than the text: the bar's frosted background widens with it, so the questions
+          // scrolling under it don't show beside it.
+          tab === "questions"
+            ? "lg:bg-transparent lg:backdrop-blur-none lg:before:absolute lg:before:inset-y-0 lg:before:left-1/2 lg:before:-z-10 lg:before:w-[min(82rem,_100vw_-_1rem)] lg:before:-translate-x-1/2 lg:before:bg-paper/80 lg:before:backdrop-blur-md lg:before:content-['']"
+            : ""
+        }`}
+      >
         {/*
           The lesson's parts as light coloured buttons, one colour each; the open one fuller, outlined and lifted. On a
           phone every tab gets an equal column (icon above a short name), so all of them always fit.
@@ -924,14 +932,38 @@ export function ReadingExperience({
         ) : null}
       </div>
 
+      {/*
+        The test, IELTS-style: the passage beside the questions. On a computer the tab takes the page's width, the
+        passage on the left (it stays in view, and scrolls on its own when long) and the questions on the right. Phones
+        and tablets show the passage above the questions, in a box of its own.
+      */}
       <div
         id="panel-questions"
         role="tabpanel"
         aria-labelledby="tab-questions"
         hidden={tab !== "questions"}
-        className="flex flex-col gap-6 font-sans"
+        className="flex flex-col gap-6 lg:ml-[calc(50%_-_min(40rem,_50vw_-_1.5rem))] lg:grid lg:w-[min(80rem,_100vw_-_3rem)] lg:grid-cols-2 lg:items-start lg:gap-8"
       >
-        {questionCount ? questions : <p className="text-muted">There are no questions for this lesson yet.</p>}
+        {/* Only while the tab is open, so the lesson text is never on the page twice. */}
+        {tab === "questions" ? (
+          <section
+            aria-labelledby="passage-heading"
+            className="max-h-[40vh] overflow-y-auto rounded-3xl border border-line/70 bg-surface p-5 shadow-soft lg:sticky lg:top-24 lg:max-h-[calc(100dvh_-_7rem)] lg:p-6"
+          >
+            <h2
+              id="passage-heading"
+              className="mb-3 font-sans text-xs font-semibold tracking-wider text-muted uppercase"
+            >
+              Reading passage
+            </h2>
+            <div className="lesson-text font-reading text-[1.0625rem] leading-[1.75] text-ink">
+              <RichTextRenderer doc={body} speakers={speakers} />
+            </div>
+          </section>
+        ) : null}
+        <div className="flex min-w-0 flex-col gap-6 font-sans">
+          {questionCount ? questions : <p className="text-muted">There are no questions for this lesson yet.</p>}
+        </div>
       </div>
 
       <div
