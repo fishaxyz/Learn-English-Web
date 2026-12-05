@@ -28,7 +28,8 @@ import { emptyTranslations, translationSummary, TranslationsPanel } from "./tran
 import { AnalysisPanel, analysisSummary, emptyAnalysis } from "./analysis-panel";
 import { lexicalCounts, LexicalItemsPanel } from "./lexical-items-panel";
 import { VoiceoverPanel } from "./voiceover-panel";
-import { PreparationPanel } from "./preparation-panel";
+import { PreparationPanel, PreparationStatus } from "./preparation-panel";
+import { TranslationChoice } from "./translation-choice";
 
 type Lesson = NonNullable<EditorialLessonQuery["editorialResource"]>;
 type Localization = Lesson["localizations"][number];
@@ -120,8 +121,14 @@ export function LessonEditor({
       cefrLevel: script.level || null,
       body: saved,
       topicSlugs: script.topicSlugs,
+      ...(lesson.kind === "READING" ? { translationLocales: languages } : {}),
     });
     if (!after(result, "Saved.", false)) return false;
+    // A reading's translation and grammar start from the saved script: show it at once.
+    if (lesson.kind === "READING") {
+      const fresh = await actions.draftPreparation(lesson.id);
+      if (fresh.ok) setPreparation(fresh.preparation);
+    }
     setTextDirty(false);
     // Voice-overs read the saved text: count it, and see which voice-overs it made out of date.
     setSavedBody(saved);
@@ -162,6 +169,8 @@ export function LessonEditor({
   const translationPart = translationSummary(translations);
   const [analysis, setAnalysis] = useState(emptyAnalysis);
   const [preparation, setPreparation] = useState(draft?.preparation ?? null);
+  // A reading's translation languages (ADR 0034): saved with the script, which starts the work.
+  const [languages, setLanguages] = useState<string[]>(draft?.translationLocales ?? ["vi"]);
   // Bumped when the automatic work finishes: the review panels are mounted again, loading what was made.
   const [reviewRound, setReviewRound] = useState(0);
   // Publishing waits while the translation and grammar are being made (the API refuses too).
@@ -170,7 +179,7 @@ export function LessonEditor({
   const voiceWaits =
     lesson.kind === "READING" && (preparing || !!preparation?.voiceOverAt)
       ? preparing
-        ? "Waits for the translation & grammar above (and a short pause after them)."
+        ? "Waits for the translation & grammar (made in the Script step), and a short pause after them."
         : "Opens after a short pause, once the computer has rested (see above)."
       : null;
   const analysisPart = analysisSummary(analysis);
@@ -368,6 +377,31 @@ export function LessonEditor({
               setTextDirty(true);
             }}
             onSenseChosen={(sense) => setSenses((prev) => ({ ...prev, [sense.revisionId]: sense }))}
+            afterUpload={
+              lesson.kind === "READING" ? (
+                <TranslationChoice
+                  value={languages}
+                  editable={editable}
+                  onChange={(next) => {
+                    setLanguages(next);
+                    setTextDirty(true);
+                  }}
+                >
+                  {preparation ? (
+                    <PreparationPanel
+                      lockVersion={lockVersion}
+                      resourceId={lesson.id}
+                      localizationId={localization.id}
+                      editable={editable}
+                      data={preparation}
+                      onData={setPreparation}
+                      review={<div key={reviewRound}>{reviewPanels}</div>}
+                      onFinished={() => setReviewRound((n) => n + 1)}
+                    />
+                  ) : null}
+                </TranslationChoice>
+              ) : null
+            }
             highlights={lexical.map((i) => ({
               id: i.id,
               text: i.text,
@@ -493,20 +527,10 @@ export function LessonEditor({
               </ul>
             </div>
           ) : null}
-          {/* Made automatically from the saved script when this step opens, one step at a time (ADR 0032, 0033);
-              publishing waits while it's being made, the voice-over until after a last pause. */}
+          {/* Made in the Script step from the saved script, one step at a time (ADR 0032–0034); publishing waits
+              while it's being made, the voice-over until after a last pause. */}
           {preparation && lesson.kind === "READING" ? (
-            <PreparationPanel
-              lockVersion={lockVersion}
-              active={step === "publish"}
-              resourceId={lesson.id}
-              localizationId={localization.id}
-              editable={editable}
-              data={preparation}
-              onData={setPreparation}
-              review={<div key={reviewRound}>{reviewPanels}</div>}
-              onFinished={() => setReviewRound((n) => n + 1)}
-            />
+            <PreparationStatus data={preparation} onOpen={() => go("script")} />
           ) : (
             <>
               <h3 className="font-semibold">

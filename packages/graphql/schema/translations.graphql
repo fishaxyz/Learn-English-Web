@@ -50,41 +50,51 @@ type DraftTranslations {
   sentences: [TranslationSentence!]!
 }
 
-"The steps of a reading's automatic translation and grammar, in order (ADR 0033)."
+"The steps of a reading's automatic translation and grammar, in order (ADR 0033, 0034)."
 enum PreparationStep {
-  TRANSLATE
   ANALYSIS
+  TRANSLATE
   CHUNKS
   LINKS
 }
 
+"One translation language's part of the automatic work."
+type PreparationLanguage {
+  "vi, fr or de."
+  locale: String!
+  "Sentences with an approved translation."
+  translated: Int!
+  "Analysed sentences with chunks to translate."
+  chunkable: Int!
+  chunked: Int!
+  "False when the local language model didn't answer this language's last translation."
+  usedLanguageModel: Boolean
+}
+
 """
-How far a reading's automatic translation and grammar have got (ADR 0032): the Vietnamese sentence translation,
-Analysis Mode, and the chunk-by-chunk translation, each approved as it comes, one step at a time with a pause after
-each (ADR 0033).
+How far a reading's automatic translation and grammar have got (ADR 0032, 0034): Analysis Mode, then each chosen
+language's sentence translation, then each one's chunk-by-chunk translation, each approved as it comes, one step at
+a time with a pause after each (ADR 0033).
 """
 type Preparation {
-  "vi."
-  locale: String!
+  "The chosen translation languages, in order."
+  locales: [String!]!
   "True while any of it is still being made or waiting its turn: publishing waits."
   working: Boolean!
   "The step under way, or waiting out the pause before it."
   step: PreparationStep
+  "That step's language (none for Analysis Mode)."
+  stepLocale: String
   "When the waiting step starts (the pause before it), if it hasn't yet."
   startsAt: DateTime
   "When everything is done: the voice-over opens after a last pause, at this time."
   voiceOverAt: DateTime
   "The script's sentences."
   sentences: Int!
-  translated: Int!
   analysed: Int!
   "Analysed sentences whose parse looked doubtful: worth a look."
   unsure: Int!
-  "Analysed sentences with chunks to translate."
-  chunkable: Int!
-  chunked: Int!
-  "False when the local language model didn't answer the last translation."
-  usedLanguageModel: Boolean
+  languages: [PreparationLanguage!]!
 }
 
 extend type Revision {
@@ -92,6 +102,8 @@ extend type Revision {
   translations(locale: String!): DraftTranslations!
   "Editorial: the automatic translation and grammar (ADR 0032)."
   preparation: Preparation!
+  "A reading's chosen translation languages (ADR 0034)."
+  translationLocales: [String!]!
 }
 
 input TranslationApproval {
@@ -117,11 +129,6 @@ extend type ReadingResource {
 }
 
 extend type Mutation {
-  """
-  Editors, on opening the Publish step: start the automatic translation and grammar of a reading's draft, if the
-  script's translation and analysis haven't been made (or tried) yet. True when it started.
-  """
-  startPreparation(localizationId: ID!): Boolean!
   "Editors: make whatever the automatic translation and grammar are still missing (after the local AI was down)."
   prepareAgain(localizationId: ID!): Boolean!
   "Editors: translate the draft's sentences that have none yet (redoDrafts: unapproved ones too). In the background."

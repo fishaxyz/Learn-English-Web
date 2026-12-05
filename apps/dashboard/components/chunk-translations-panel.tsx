@@ -7,7 +7,7 @@ import * as actions from "../app/(editor)/lessons/[id]/actions";
 import { Working } from "./working";
 
 /** The languages chunk translations are made in for now (ADR 0021); the others follow later. */
-export const CHUNK_LOCALES = ["vi"];
+export const CHUNK_LOCALES = ["vi", "fr", "de"];
 const empty = (locale: string): DraftChunkTranslationsFieldsFragment => ({
   locale,
   state: "IDLE",

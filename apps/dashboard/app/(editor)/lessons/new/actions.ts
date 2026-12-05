@@ -18,6 +18,11 @@ const newLesson = z.object({
   level: z.enum(LEVELS).or(z.literal("")),
   topicSlugs: z.array(z.string().max(80)).max(20),
   body: z.unknown(),
+  /** The translation languages (ADR 0034). */
+  translationLocales: z
+    .array(z.enum(["vi", "fr", "de"]))
+    .max(3)
+    .default(["vi"]),
   /** The web address was made from the title (not typed): if it's taken, a free one ("-2") is used instead. */
   autoSlug: z.boolean().default(false),
 });
@@ -62,6 +67,7 @@ export async function createLesson(raw: NewLesson): Promise<CreateResult> {
           cefrLevel: (input.level || null) as CefrLevel | null,
           topicSlugs: input.topicSlugs,
           body: input.body ?? null,
+          translationLocales: input.translationLocales,
         },
       })
     ).createResource.id;

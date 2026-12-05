@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   check,
   foreignKey,
   index,
@@ -105,6 +106,13 @@ export const resourceRevisions = pgTable(
     schemaVersion: integer().notNull().default(1),
     /** Optimistic concurrency: an update must name the version it read. */
     lockVersion: integer().notNull().default(0),
+    /** A reading's translation languages, chosen in the Script step (ADR 0034); made automatically on save. */
+    translationLocales: text()
+      .array()
+      .notNull()
+      .default(sql`ARRAY['vi']::text[]`),
+    /** The script changed while its translation and grammar were being made: they start again when that's done. */
+    preparationRestart: boolean().notNull().default(false),
     createdBy: uuid().references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -128,6 +136,10 @@ export const resourceRevisions = pgTable(
     index("revisions_browse").on(t.siteId, t.status, t.cefrLevel),
     check("revisions_no_positive", sql`${t.revisionNo} > 0`),
     check("revisions_title_length", sql`char_length(${t.title}) between 1 and 200`),
+    check(
+      "revisions_translation_locales",
+      sql`${t.translationLocales} <@ ARRAY['vi','fr','de']::text[] and cardinality(${t.translationLocales}) <= 3`
+    ),
     check(
       "revisions_published_has_date",
       sql`${t.status} not in ('PUBLISHED', 'SUPERSEDED') or ${t.publishedAt} is not null`

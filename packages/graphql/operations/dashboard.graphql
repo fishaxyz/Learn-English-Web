@@ -27,6 +27,7 @@ fragment RevisionFields on Revision {
     host2
   }
   lockVersion
+  translationLocales
   updatedAt
   submittedAt
   publishedAt
@@ -937,18 +938,22 @@ mutation AutoWriteLessonAgain($localizationId: ID!) {
 }
 
 fragment PreparationFields on Preparation {
-  locale
+  locales
   working
   step
+  stepLocale
   startsAt
   voiceOverAt
   sentences
-  translated
   analysed
   unsure
-  chunkable
-  chunked
-  usedLanguageModel
+  languages {
+    locale
+    translated
+    chunkable
+    chunked
+    usedLanguageModel
+  }
 }
 
 query DraftPreparation($id: ID!) {
@@ -964,10 +969,6 @@ query DraftPreparation($id: ID!) {
       }
     }
   }
-}
-
-mutation StartPreparation($localizationId: ID!) {
-  startPreparation(localizationId: $localizationId)
 }
 
 mutation PrepareAgain($localizationId: ID!) {

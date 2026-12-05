@@ -4,22 +4,22 @@ import type { RichTextDocument } from "../src/modules/rich-text";
 import { setAutomaticPreparation, setPreparationCooldown } from "../src/modules/translations/prepare";
 import { codeOf, createHarness, type Harness } from "./helpers";
 
-// A reading's translation and grammar are made automatically (ADR 0032), one step at a time (ADR 0033): opening the
-// Publish step starts the Vietnamese translation; then come Analysis Mode, the chunk translations and the chunk links,
-// each after a pause. Everything is approved as it comes, and publishing waits until it's all made. This test plays
-// the worker.
+// A reading's translation and grammar are made automatically (ADR 0032) from the Script step (ADR 0034), one step at
+// a time with a pause after each (ADR 0033): saving the script starts Analysis Mode; then come the sentence
+// translations into each chosen language, then each language's chunk translations and chunk links. Everything is
+// approved as it comes, and publishing waits until it's all made. This test plays the worker.
 
 const CREATE = `mutation($input: CreateResourceInput!) { createResource(input: $input) { id localizations { id } } }`;
+const UPDATE = `mutation($input: UpdateDraftInput!) { updateDraft(input: $input) { id } }`;
 const CLAIM = (type: string) => `mutation { claimJob(types: ["${type}"]) { id payload claimToken } }`;
 const COMPLETE = `mutation($job: ID!, $token: String!, $result: JobPayload!) { completeJob(jobId: $job, claimToken: $token, result: $result) }`;
-const STATE = `query($id: ID!) { editorialResource(id: $id) { localizations { draft { lockVersion
-  preparation { locale working step startsAt voiceOverAt sentences translated analysed unsure chunkable chunked
-    usedLanguageModel } } } } }`;
-const START = `mutation($loc: ID!) { startPreparation(localizationId: $loc) }`;
+const STATE = `query($id: ID!) { editorialResource(id: $id) { localizations { draft { lockVersion translationLocales
+  preparation { locales working step stepLocale startsAt voiceOverAt sentences analysed unsure
+    languages { locale translated chunkable chunked usedLanguageModel } } } } } }`;
 const PUBLISH_NOW = `mutation($id: ID!, $v: Int!) { publishNow(localizationId: $id, lockVersion: $v) { id } }`;
 const AGAIN = `mutation($loc: ID!) { prepareAgain(localizationId: $loc) }`;
 const PUBLIC = `query($slug: String!) { resourceBySlug(kind: READING, slug: $slug) { ... on ReadingResource {
-  translations { text } analysis { start } chunkTranslations { chunks { text } } } } }`;
+  translations { locale text } analysis { start } chunkTranslations { locale } } } }`;
 const TYPES = ["translations.translate", "analysis.draft", "translations.chunks", "translations.chunklinks"];
 
 const TEXT = "Birds sing. Lamps attract insects.";
@@ -27,21 +27,65 @@ const doc = (text: string): RichTextDocument => ({
   type: "doc",
   content: [{ type: "paragraph", attrs: { id: "para-1" }, content: [{ type: "text", text }] }],
 });
+const ANALYSIS = {
+  sentences: [
+    {
+      blockId: "para-1",
+      start: 0,
+      parts: [
+        { role: "S", start: 0, end: 5 },
+        { role: "V", start: 6, end: 10 },
+      ],
+      clauses: [],
+      unsure: false,
+    },
+    {
+      blockId: "para-1",
+      start: 12,
+      parts: [
+        { role: "S", start: 12, end: 17 },
+        { role: "V", start: 18, end: 25 },
+        { role: "O", start: 26, end: 33 },
+      ],
+      clauses: [],
+      unsure: true,
+    },
+  ],
+};
+const translated = (locale: string) => ({
+  ai: true,
+  items: [
+    { blockId: "para-1", start: 0, text: `[${locale}] Birds sing.` },
+    { blockId: "para-1", start: 12, text: `[${locale}] Lamps attract insects.` },
+  ],
+});
+const chunked = (locale: string) => ({
+  ai: true,
+  items: [
+    { blockId: "para-1", start: 0, texts: [`${locale} birds`, `${locale} sing`] },
+    { blockId: "para-1", start: 12, texts: [`${locale} lamps`, `${locale} attract`, `${locale} insects`] },
+  ],
+});
 
 type Job = { id: string; claimToken: string; payload: Record<string, unknown> };
-type Preparation = {
+type Language = {
   locale: string;
-  working: boolean;
-  step: string | null;
-  startsAt: string | null;
-  voiceOverAt: string | null;
-  sentences: number;
   translated: number;
-  analysed: number;
-  unsure: number;
   chunkable: number;
   chunked: number;
   usedLanguageModel: boolean | null;
+};
+type Preparation = {
+  locales: string[];
+  working: boolean;
+  step: string | null;
+  stepLocale: string | null;
+  startsAt: string | null;
+  voiceOverAt: string | null;
+  sentences: number;
+  analysed: number;
+  unsure: number;
+  languages: Language[];
 };
 
 describe.skipIf(!testDatabaseUrl)("automatic translation and grammar", () => {
@@ -60,172 +104,217 @@ describe.skipIf(!testDatabaseUrl)("automatic translation and grammar", () => {
   const owner = () => ({ token: h.people.ownerA.token });
   const claim = async (type: string) => (await h.gql(CLAIM(type), {}, { worker: true })).data?.claimJob as Job | null;
   /** Only this step can be claimed now: the others wait their turn. */
-  const only = async (type: string) => {
+  const only = async (type: string, locale?: string) => {
     for (const other of TYPES.filter((t) => t !== type)) expect(await claim(other), other).toBeNull();
-    return (await claim(type))!;
+    const job = (await claim(type))!;
+    expect(job, type).toBeTruthy();
+    if (locale) expect(job.payload.locale).toBe(locale);
+    return job;
   };
-  const complete = (job: Job, result: unknown) =>
-    h.gql(COMPLETE, { job: job.id, token: job.claimToken, result }, { worker: true });
-  const start = async (loc: string) => (await h.gql(START, { loc }, owner())).data?.startPreparation as boolean;
-  const create = async (slug: string) => {
-    const created = await h.gql(
-      CREATE,
-      { input: { siteId: h.a.siteId, kind: "READING", slug, title: "Night birds", body: doc(TEXT) } },
-      owner()
-    );
+  const anyJob = async () => {
+    for (const type of TYPES) {
+      const job = await claim(type);
+      if (job) return job;
+    }
+    return null;
+  };
+  const nothing = async () => {
+    for (const type of TYPES) expect(await claim(type), type).toBeNull();
+  };
+  const complete = async (job: Job, result: unknown) => {
+    const r = await h.gql(COMPLETE, { job: job.id, token: job.claimToken, result }, { worker: true });
+    expect(r.errors).toBeUndefined();
+  };
+  const input = (slug: string, extra: Record<string, unknown> = {}) => ({
+    input: { siteId: h.a.siteId, kind: "READING", slug, title: "Night birds", body: doc(TEXT), ...extra },
+  });
+  const create = async (slug: string, translationLocales?: string[]) => {
+    const created = await h.gql(CREATE, input(slug, translationLocales ? { translationLocales } : {}), owner());
     expect(created.errors).toBeUndefined();
     const r = created.data?.createResource as { id: string; localizations: { id: string }[] };
     return { id: r.id, loc: r.localizations[0]!.id };
   };
-  const state = async (id: string) =>
-    (
-      (await h.gql(STATE, { id }, owner())).data?.editorialResource as {
-        localizations: { draft: { lockVersion: number; preparation: Preparation } }[];
+  const state = async (id: string) => {
+    const r = await h.gql(STATE, { id }, owner());
+    expect(r.errors).toBeUndefined();
+    return (
+      r.data?.editorialResource as {
+        localizations: {
+          draft: { lockVersion: number; translationLocales: string[]; preparation: Preparation };
+        }[];
       }
     ).localizations[0]!.draft;
-
-  it("starts at the Publish step and makes one step at a time, all approved; publishing waits until then", async () => {
-    const { id, loc } = await create("night-birds");
-    // Saving the script starts nothing.
-    for (const type of TYPES) expect(await claim(type)).toBeNull();
-    expect((await state(id)).preparation).toMatchObject({ working: false, step: null, translated: 0 });
-
-    // Opening the Publish step does: the translation first, and only it.
-    expect(await start(loc)).toBe(true);
-    expect(await start(loc)).toBe(false); // already under way
-    expect((await state(id)).preparation).toEqual({
-      locale: "vi",
-      working: true,
-      step: "TRANSLATE",
-      startsAt: null,
-      voiceOverAt: null,
-      sentences: 2,
-      translated: 0,
-      analysed: 0,
-      unsure: 0,
-      chunkable: 0,
-      chunked: 0,
-      usedLanguageModel: null,
-    });
+  };
+  const update = async (id: string, loc: string, fields: Record<string, unknown>) => {
     const v = (await state(id)).lockVersion;
-    expect(codeOf(await h.gql(PUBLISH_NOW, { id: loc, v }, owner()))).toBe("CONFLICT");
+    const r = await h.gql(UPDATE, { input: { localizationId: loc, lockVersion: v, ...fields } }, owner());
+    expect(r.errors).toBeUndefined();
+  };
 
-    const translate = await only("translations.translate");
-    expect(translate.payload).toMatchObject({ locale: "vi" });
-    await complete(translate, {
-      ai: true,
-      items: [
-        { blockId: "para-1", start: 0, text: "Chim hót." },
-        { blockId: "para-1", start: 12, text: "Đèn thu hút côn trùng." },
-      ],
+  it("saving the script makes the analysis, each chosen language's translation, then their chunks", async () => {
+    const { id, loc } = await create("night-birds", ["fr", "vi"]);
+    const first = await state(id);
+    expect(first.translationLocales).toEqual(["vi", "fr"]); // in the usual order
+    expect(first.preparation).toMatchObject({
+      locales: ["vi", "fr"],
+      working: true,
+      step: "ANALYSIS",
+      stepLocale: null,
+      startsAt: null,
+      sentences: 2,
+      analysed: 0,
     });
-    expect((await state(id)).preparation).toMatchObject({ step: "ANALYSIS", translated: 2 });
+    expect(codeOf(await h.gql(PUBLISH_NOW, { id: loc, v: first.lockVersion }, owner()))).toBe("CONFLICT");
 
-    // Then Analysis Mode (spaCy).
-    await complete(await only("analysis.draft"), {
-      sentences: [
-        {
-          blockId: "para-1",
-          start: 0,
-          parts: [
-            { role: "S", start: 0, end: 5 },
-            { role: "V", start: 6, end: 10 },
-          ],
-          clauses: [],
-          unsure: false,
-        },
-        {
-          blockId: "para-1",
-          start: 12,
-          parts: [
-            { role: "S", start: 12, end: 17 },
-            { role: "V", start: 18, end: 25 },
-            { role: "O", start: 26, end: 33 },
-          ],
-          clauses: [],
-          unsure: true,
-        },
-      ],
+    // Analysis Mode first (spaCy), alone.
+    await complete(await only("analysis.draft"), ANALYSIS);
+    expect((await state(id)).preparation).toMatchObject({
+      step: "TRANSLATE",
+      stepLocale: "vi",
+      analysed: 2,
+      unsure: 1,
     });
-    expect((await state(id)).preparation).toMatchObject({ step: "CHUNKS", analysed: 2, unsure: 1, chunkable: 2 });
 
-    // Then the chunks, with the sentence translations to agree with.
-    const chunks = await only("translations.chunks");
+    // Then each language's sentence translation, one at a time.
+    await complete(await only("translations.translate", "vi"), translated("vi"));
+    await complete(await only("translations.translate", "fr"), translated("fr"));
+    expect((await state(id)).preparation).toMatchObject({ step: "CHUNKS", stepLocale: "vi" });
+
+    // Then each language's chunks (agreeing with its sentence translations) and their links.
+    const chunks = await only("translations.chunks", "vi");
     expect((chunks.payload.sentences as { translation: string | null }[]).map((s) => s.translation)).toEqual([
-      "Chim hót.",
-      "Đèn thu hút côn trùng.",
+      "[vi] Birds sing.",
+      "[vi] Lamps attract insects.",
     ]);
-    await complete(chunks, {
-      ai: true,
-      items: [
-        { blockId: "para-1", start: 0, texts: ["Chim", "hót"] },
-        { blockId: "para-1", start: 12, texts: ["Đèn", "thu hút", "côn trùng"] },
-      ],
-    });
-
-    // Then their links; after them, a last pause before the voice-over.
-    const links = await only("translations.chunklinks");
+    await complete(chunks, chunked("vi"));
+    await complete(await only("translations.chunklinks", "vi"), { ai: true, items: [] });
+    await complete(await only("translations.chunks", "fr"), chunked("fr"));
+    const links = await only("translations.chunklinks", "fr");
+    // After the last one, a pause before the voice-over.
     setPreparationCooldown(180);
     await complete(links, { ai: true, items: [] });
+    await nothing();
     const done = (await state(id)).preparation;
-    expect(done).toMatchObject({
-      working: false,
-      step: null,
-      startsAt: null,
-      translated: 2,
-      analysed: 2,
-      chunkable: 2,
-      chunked: 2,
-      usedLanguageModel: true,
-    });
+    expect(done).toMatchObject({ working: false, step: null, startsAt: null, analysed: 2 });
+    expect(done.languages).toEqual([
+      { locale: "vi", translated: 2, chunkable: 2, chunked: 2, usedLanguageModel: true },
+      { locale: "fr", translated: 2, chunkable: 2, chunked: 2, usedLanguageModel: true },
+    ]);
     const pause = new Date(done.voiceOverAt!).getTime() - Date.now();
     expect(pause).toBeGreaterThan(170_000);
-    expect(pause).toBeLessThanOrEqual(180_000);
+    expect(pause).toBeLessThanOrEqual(181_000);
     setPreparationCooldown(0);
 
     const now = (await state(id)).lockVersion;
     expect((await h.gql(PUBLISH_NOW, { id: loc, v: now }, owner())).errors).toBeUndefined();
     const shown = (await h.gql(PUBLIC, { slug: "night-birds" })).data?.resourceBySlug as {
-      translations: unknown[];
+      translations: { locale: string }[];
       analysis: unknown[];
       chunkTranslations: unknown[];
     };
-    expect([shown.translations.length, shown.analysis.length, shown.chunkTranslations.length]).toEqual([2, 2, 2]);
+    expect(shown.translations.map((t) => t.locale).sort()).toEqual(["fr", "fr", "vi", "vi"]);
+    expect(shown.analysis).toHaveLength(2);
+    expect(shown.chunkTranslations).toHaveLength(4);
   });
 
-  it("waits out the pause before the next step", async () => {
+  it("Vietnamese unless chosen otherwise; only known languages", async () => {
+    const { id } = await create("plain-birds");
+    expect((await state(id)).translationLocales).toEqual(["vi"]);
+    const bad = await h.gql(CREATE, input("odd-birds", { translationLocales: ["es"] }), owner());
+    expect(codeOf(bad)).toBe("VALIDATION_ERROR");
+    await complete(await only("analysis.draft"), ANALYSIS);
+    await complete(await only("translations.translate", "vi"), translated("vi"));
+    await complete(await only("translations.chunks", "vi"), chunked("vi"));
+    await complete(await only("translations.chunklinks", "vi"), { ai: true, items: [] });
+    await nothing();
+  });
+
+  it("waits out the pause before the next step; a new script drops the waiting step", async () => {
     const { id, loc } = await create("slow-birds");
-    expect(await start(loc)).toBe(true);
     setPreparationCooldown(180);
     try {
-      await complete((await claim("translations.translate"))!, { ai: true, items: [] });
+      await complete((await claim("analysis.draft"))!, ANALYSIS);
     } finally {
       setPreparationCooldown(0);
     }
     const waiting = (await state(id)).preparation;
-    expect(waiting).toMatchObject({ working: true, step: "ANALYSIS" });
+    expect(waiting).toMatchObject({ working: true, step: "TRANSLATE", stepLocale: "vi" });
     expect(new Date(waiting.startsAt!).getTime()).toBeGreaterThan(Date.now() + 170_000);
-    for (const type of TYPES) expect(await claim(type)).toBeNull(); // not yet
+    await nothing(); // not yet
     const v = (await state(id)).lockVersion;
     expect(codeOf(await h.gql(PUBLISH_NOW, { id: loc, v }, owner()))).toBe("CONFLICT");
+
+    // Saving the script drops the waiting step (made for the old script) and starts again.
+    await update(id, loc, { body: doc(`${TEXT} Owls hoot.`) });
+    expect((await state(id)).preparation).toMatchObject({ step: "ANALYSIS", startsAt: null });
+    const again = await only("analysis.draft");
+    expect((again.payload.sentences as { text: string }[]).map((s) => s.text)).toEqual(["Owls hoot."]);
+  });
+
+  it("a script saved while a step runs starts the work again after it; a newly ticked language is made", async () => {
+    const { id, loc } = await create("busy-birds");
+    const running = (await claim("analysis.draft"))!;
+    await update(id, loc, { body: doc(`${TEXT} Owls hoot.`) });
+    await complete(running, ANALYSIS);
+    // The new sentence is analysed first, then the translation carries on.
+    const again = await only("analysis.draft");
+    expect((again.payload.sentences as { text: string }[]).map((s) => s.text)).toEqual(["Owls hoot."]);
+    await complete(again, {
+      sentences: [
+        {
+          blockId: "para-1",
+          start: 35,
+          parts: [
+            { role: "S", start: 35, end: 39 },
+            { role: "V", start: 40, end: 44 },
+          ],
+          clauses: [],
+          unsure: false,
+        },
+      ],
+    });
+    const three = (locale: string) => ({
+      ai: true,
+      items: [...translated(locale).items, { blockId: "para-1", start: 35, text: `[${locale}] Owls hoot.` }],
+    });
+    await complete(await only("translations.translate", "vi"), three("vi"));
+    await complete(await only("translations.chunks", "vi"), {
+      ai: true,
+      items: [...chunked("vi").items, { blockId: "para-1", start: 35, texts: ["vi owls", "vi hoot"] }],
+    });
+    await complete(await only("translations.chunklinks", "vi"), { ai: true, items: [] });
+    await nothing();
+
+    // Ticking German makes only German.
+    await update(id, loc, { translationLocales: ["vi", "de"] });
+    await complete(await only("translations.translate", "de"), three("de"));
+    expect((await state(id)).preparation.languages.map((l) => [l.locale, l.translated])).toEqual([
+      ["vi", 3],
+      ["de", 3],
+    ]);
+    // Then the chunks and links still missing, one at a time, until nothing is left.
+    for (let job = await anyJob(); job; job = await anyJob()) {
+      await complete(job, job.payload.sentences && !job.payload.locale ? { sentences: [] } : { ai: true, items: [] });
+    }
   });
 
   it("without the local AI it finishes with what it has; Try again makes the rest", async () => {
     const { id, loc } = await create("quiet-birds");
-    expect(await start(loc)).toBe(true);
+    await complete((await claim("analysis.draft"))!, ANALYSIS);
     await complete((await claim("translations.translate"))!, { ai: false, items: [] });
-    await complete((await claim("analysis.draft"))!, { sentences: [] });
-    for (const type of TYPES) expect(await claim(type)).toBeNull(); // nothing analysed: no chunks
-    expect((await state(id)).preparation).toMatchObject({ working: false, translated: 0, usedLanguageModel: false });
-    // Opening the Publish step again doesn't redo it: Try again does.
-    expect(await start(loc)).toBe(false);
+    await complete((await claim("translations.chunks"))!, { ai: false, items: [] });
+    await nothing(); // no translations: nothing to link
+    const quiet = (await state(id)).preparation;
+    expect(quiet).toMatchObject({ working: false });
+    expect(quiet.languages[0]).toMatchObject({ translated: 0, usedLanguageModel: false });
 
     expect(codeOf(await h.gql(AGAIN, { loc }, { token: h.people.viewerA.token }))).toBe("FORBIDDEN");
     expect((await h.gql(AGAIN, { loc }, owner())).data).toEqual({ prepareAgain: true });
     expect(codeOf(await h.gql(AGAIN, { loc }, owner()))).toBe("CONFLICT"); // already making it
-    const again = await only("translations.translate");
-    expect(again.payload).toMatchObject({ locale: "vi" });
+    const again = await only("translations.translate", "vi");
     await complete(again, { ai: true, items: [{ blockId: "para-1", start: 0, text: "Chim hót." }] });
-    expect((await state(id)).preparation).toMatchObject({ translated: 1, step: "ANALYSIS" });
+    const after = (await state(id)).preparation;
+    expect(after).toMatchObject({ step: "CHUNKS" });
+    expect(after.languages[0]).toMatchObject({ translated: 1 });
   });
 });

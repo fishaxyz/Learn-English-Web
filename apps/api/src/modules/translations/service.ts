@@ -135,7 +135,7 @@ export async function syncTranslations(
   if (kept.length) await tx.insert(rows).values(kept);
   const current = { ...revision, richText: doc };
   for (const locale of languages) {
-    if (queue || locale !== "vi") await queueTranslation(tx, current, locale, actorUserId);
+    if (queue) await queueTranslation(tx, current, locale, actorUserId);
   }
 }
 

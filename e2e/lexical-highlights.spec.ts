@@ -40,8 +40,8 @@ async function placeOf(page: Page, word: string) {
     }
     return null;
   }, word);
-  expect(place).not.toBeNull();
-  return place!;
+  if (!place) throw new Error(`"${word}" isn't in the article`);
+  return place;
 }
 
 // Step 2 (ADR 0031): the vocabulary comes from the file or the AI, one at a time ("Start over" switches). Its items

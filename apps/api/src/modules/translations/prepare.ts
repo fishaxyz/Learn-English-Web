@@ -5,25 +5,30 @@ import type { RevisionModel } from "../../models";
 import { one } from "../../rows";
 import { analysesFor, prefix as analysisPrefix, queueAnalysis } from "../analysis/service";
 import { lockLocalization } from "../resources/editorial";
-import { scriptHash } from "../lexicon/suggestions";
 import type { RichTextDocument } from "../rich-text";
 import { prefix as linkPrefix, queueChunkLinks } from "./chunk-links";
 import { chunkTranslationsFor, prefix as chunkPrefix, queueChunks } from "./chunks";
-import { prefix as translatePrefix, queueTranslation, sentencesOfDoc, translationsFor } from "./service";
+import {
+  prefix as translatePrefix,
+  queueTranslation,
+  sentencesOfDoc,
+  TRANSLATION_LOCALES,
+  translationsFor,
+  type TranslationLocale,
+} from "./service";
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type Db = Database | Tx;
-type Revision = Pick<RevisionModel, "id" | "siteId" | "richText">;
+type Revision = Pick<RevisionModel, "id" | "siteId" | "richText" | "translationLocales">;
 
 /**
- * Translation and grammar, made automatically (ADR 0032), one step at a time (ADR 0033). Opening the Publish step
- * starts it: the Vietnamese sentence translation (the local language model), then Analysis Mode (spaCy), then the
- * chunk-by-chunk translations and their chunk links. Each step waits for the one before and a pause after it, so the
- * computer isn't kept busy without a break; the voice-over opens after a last pause. Every result is approved as it
- * comes; editors can still edit any of it. Only sentences without one are done, so a script change redoes just what
- * changed. Publishing waits while any of it is still being made.
+ * A reading's translation and grammar, made automatically (ADR 0032) from the Script step (ADR 0034), one step at a
+ * time with a pause after each (ADR 0033). Saving the script starts it: Analysis Mode (spaCy), then the sentence
+ * translation into each language the editor chose (the local language model), then each language's chunk-by-chunk
+ * translation and chunk links. Every result is approved as it comes; editors can still edit any of it. Only
+ * sentences without one are done, so a script change redoes just what changed. Publishing waits while any of it is
+ * still being made; the voice-over, after a last pause.
  */
-export const AUTO_LOCALE = "vi";
 
 /**
  * On, except where no worker will come: the sample lessons the seed publishes straight away, and the API tests (which
@@ -33,7 +38,7 @@ let automatic = true;
 export function setAutomaticPreparation(on: boolean) {
   automatic = on;
 }
-/** Whether a reading's translation and grammar wait for the Publish step (else they're queued as before). */
+/** Whether a reading's translation and grammar are made by this chain (else they're queued as before ADR 0032). */
 export const isAutomatic = () => automatic;
 /** Runs `work` with it off, then puts it back as it was. */
 export async function withoutAutomaticPreparation<T>(work: () => Promise<T>): Promise<T> {
@@ -52,102 +57,128 @@ export function setPreparationCooldown(seconds: number) {
   cooldownSeconds = Math.max(0, seconds);
 }
 
-const prefixes = (revisionId: string) => [
-  translatePrefix(revisionId, AUTO_LOCALE),
-  analysisPrefix(revisionId),
-  chunkPrefix(revisionId, AUTO_LOCALE),
-  linkPrefix(revisionId, AUTO_LOCALE),
-];
-const keyLike = (keys: string[]) => or(...keys.map((k) => like(schema.jobs.idempotencyKey, `${k}%`)));
+type Kind = "analysis" | "translate" | "chunks" | "links";
+type Step = { kind: "analysis"; locale: null } | { kind: Exclude<Kind, "analysis">; locale: TranslationLocale };
+const KIND_NAMES = { analysis: "ANALYSIS", translate: "TRANSLATE", chunks: "CHUNKS", links: "LINKS" } as const;
+/** Analysis first, then every translation, then every language's chunks and links. */
+const RANK: Record<Kind, number> = { analysis: 0, translate: 1, chunks: 2, links: 2 };
 
-/** Whether one of these jobs is queued (perhaps waiting out a pause) or running for the revision. */
-async function busy(db: Db, siteId: string, keys: string[]) {
+/** The steps for these languages, in order. */
+function stepsFor(locales: readonly string[]): Step[] {
+  const langs = TRANSLATION_LOCALES.filter((l) => locales.includes(l));
+  return [
+    { kind: "analysis" as const, locale: null },
+    ...langs.map((locale) => ({ kind: "translate" as const, locale })),
+    ...langs.flatMap((locale) => [
+      { kind: "chunks" as const, locale },
+      { kind: "links" as const, locale },
+    ]),
+  ];
+}
+
+const keyOf = (step: Step, revisionId: string) =>
+  step.kind === "analysis"
+    ? analysisPrefix(revisionId)
+    : (step.kind === "translate" ? translatePrefix : step.kind === "chunks" ? chunkPrefix : linkPrefix)(
+        revisionId,
+        step.locale
+      );
+/** Every step's job key, whatever the languages: a language unticked mid-way still counts while it runs. */
+const allKeys = (revisionId: string) => stepsFor(TRANSLATION_LOCALES).map((s) => keyOf(s, revisionId));
+const keyLike = (keys: string[]) => or(...keys.map((k) => like(schema.jobs.idempotencyKey, `${k}%`)));
+const stepOfKey = (key: string, revisionId: string) =>
+  stepsFor(TRANSLATION_LOCALES).find((s) => key.startsWith(keyOf(s, revisionId))) ?? null;
+
+const chainJobs = (siteId: string, revisionId: string) =>
+  and(eq(schema.jobs.siteId, siteId), keyLike(allKeys(revisionId)));
+
+/** Whether any of the translation and grammar work is queued (perhaps waiting out a pause) or running. */
+export async function isPreparing(db: Db, revision: Pick<RevisionModel, "id" | "siteId">) {
   const [job] = await db
     .select({ id: schema.jobs.id })
     .from(schema.jobs)
-    .where(and(eq(schema.jobs.siteId, siteId), keyLike(keys), inArray(schema.jobs.status, ["QUEUED", "RUNNING"])))
+    .where(and(chainJobs(revision.siteId, revision.id), inArray(schema.jobs.status, ["QUEUED", "RUNNING"])))
     .limit(1);
   return Boolean(job);
 }
 
-/** Whether any of the translation and grammar work is still being made (or waiting its turn) for this revision. */
-export const isPreparing = (db: Db, revision: Pick<RevisionModel, "id" | "siteId">) =>
-  busy(db, revision.siteId, prefixes(revision.id));
-
-/** The steps, in order. Each queues what's missing (a job) or nothing (null). */
-const STEPS = ["translate", "analysis", "chunks", "links"] as const;
-type Step = (typeof STEPS)[number];
-const STEP_NAMES = { translate: "TRANSLATE", analysis: "ANALYSIS", chunks: "CHUNKS", links: "LINKS" } as const;
-
-function queueStep(tx: Tx, step: Step, revision: Revision, actor: string | null, again: boolean, delay?: number) {
-  switch (step) {
-    case "translate":
-      return queueTranslation(tx, revision, AUTO_LOCALE, actor, again, delay);
+function queueStep(tx: Tx, step: Step, revision: Revision, actor: string | null, delay?: number) {
+  // Fresh job keys (`again`): the chain only moves forward, so a step never repeats on its own.
+  switch (step.kind) {
     case "analysis":
-      return queueAnalysis(tx, revision, actor, again, delay);
+      return queueAnalysis(tx, revision, actor, true, delay);
+    case "translate":
+      return queueTranslation(tx, revision, step.locale, actor, true, delay);
     case "chunks":
-      return queueChunks(tx, revision, AUTO_LOCALE, actor, delay);
+      return queueChunks(tx, revision, step.locale, actor, delay);
     case "links":
-      return queueChunkLinks(tx, revision, AUTO_LOCALE, actor, false, delay);
+      return queueChunkLinks(tx, revision, step.locale, actor, false, delay);
   }
 }
 
 /** Queues the first of these steps that has something missing; the others follow when it's done. */
-async function queueFirst(tx: Tx, steps: readonly Step[], revision: Revision, actor: string | null, again = false) {
-  for (const step of steps) if (await queueStep(tx, step, revision, actor, again)) return step;
+async function queueFirst(tx: Tx, steps: Step[], revision: Revision, actor: string | null, delay?: number) {
+  for (const step of steps) if (await queueStep(tx, step, revision, actor, delay)) return step;
   return null;
 }
 
 /**
- * The Publish step was opened: the work starts, with the first step that's missing. Nothing happens while it's
- * already under way, or when the sentence translation and the analysis were already made (or tried) for this script:
- * then only Try again starts it.
+ * After the script (or the language choice) is saved, or a lesson is created or written by the AI: the work starts
+ * with the first step that's missing. Steps still waiting for their turn were made for the old script: they're
+ * dropped. If one is running now, the work starts again once it's done.
  */
-export async function startPreparation(db: Database, actorUserId: string | null, localizationId: string) {
-  if (!automatic) return false;
-  return db.transaction(async (tx) => {
-    const draft = await draftOf(tx, localizationId);
-    if (!draft || draft.status !== "DRAFT" || !(await isReadingRevision(tx, draft))) return false;
-    if (!sentencesOfDoc(draft.richText as RichTextDocument).length) return false;
-    if (await isPreparing(tx, draft)) return false;
-    // Made (or tried) for this script already: Try again is for the rest.
-    const hash = scriptHash(draft.richText as RichTextDocument);
-    const tried = [`${translatePrefix(draft.id, AUTO_LOCALE)}${hash}`, `${analysisPrefix(draft.id)}${hash}`];
-    const [job] = await tx
-      .select({ id: schema.jobs.id })
-      .from(schema.jobs)
-      .where(and(eq(schema.jobs.siteId, draft.siteId), keyLike(tried)))
-      .limit(1);
-    if (job) return false;
-    return Boolean(await queueFirst(tx, ["translate", "analysis"], draft, actorUserId));
-  });
+export async function prepareScript(tx: Tx, revision: Revision, actorUserId: string | null) {
+  if (!automatic) return;
+  if (!sentencesOfDoc(revision.richText as RichTextDocument).length) return;
+  await tx
+    .update(schema.jobs)
+    .set({ status: "FAILED", lastError: "Replaced: the script changed", updatedAt: new Date() })
+    .where(and(chainJobs(revision.siteId, revision.id), eq(schema.jobs.status, "QUEUED")));
+  if (await isPreparing(tx, revision)) {
+    await tx
+      .update(schema.resourceRevisions)
+      .set({ preparationRestart: true })
+      .where(eq(schema.resourceRevisions.id, revision.id));
+    return;
+  }
+  await queueFirst(tx, stepsFor(revision.translationLocales), revision, actorUserId);
 }
 
 /**
- * After a step's job is done: the next step that has something missing, after the pause. Chunks come after the
- * sentence translation (it helps the model choose agreeing words); links need both a translation and the chunks.
+ * After a step's job is done: the next step that has something missing, after the pause; or, if the script changed
+ * meanwhile, the first one again.
  */
 export async function prepareNext(
   tx: Tx,
   job: { revisionId: string; locale?: string; createdBy: string | null },
-  finished: Step
+  finished: Kind
 ) {
   const [revision] = await tx
     .select()
     .from(schema.resourceRevisions)
     .where(eq(schema.resourceRevisions.id, job.revisionId));
   if (!revision || revision.status !== "DRAFT") return;
-  const locale = job.locale ?? AUTO_LOCALE;
-  // Outside the automatic work (tests, other languages, other kinds of lesson), new translations still get their
-  // chunk links (ADR 0022), straight away.
-  if (!automatic || locale !== AUTO_LOCALE || !(await isReadingRevision(tx, revision))) {
-    if (finished === "translate") await queueChunkLinks(tx, revision, locale, job.createdBy);
+  // Outside the automatic work (tests, other kinds of lesson), new translations still get their chunk links
+  // (ADR 0022), straight away.
+  if (!automatic || !(await isReadingRevision(tx, revision))) {
+    if (finished === "translate" && job.locale) await queueChunkLinks(tx, revision, job.locale, job.createdBy);
     return;
   }
   if (await isPreparing(tx, revision)) return; // another step is already under way
-  const next = STEPS.slice(STEPS.indexOf(finished) + 1);
-  // Only ever forwards, so a fresh job key (`again`) can't repeat a step: it just isn't skipped for an older attempt.
-  for (const step of next) if (await queueStep(tx, step, revision, null, true, cooldownSeconds)) return;
+  const steps = stepsFor(revision.translationLocales);
+  if (revision.preparationRestart) {
+    await tx
+      .update(schema.resourceRevisions)
+      .set({ preparationRestart: false })
+      .where(eq(schema.resourceRevisions.id, revision.id));
+    await queueFirst(tx, steps, revision, null, cooldownSeconds);
+    return;
+  }
+  const at = steps.findIndex((s) => s.kind === finished && (s.locale ?? undefined) === job.locale);
+  // A language unticked while it ran: carry on with the steps after its kind.
+  const next =
+    at >= 0 ? steps.slice(at + 1) : RANK[finished] < 2 ? steps.filter((s) => RANK[s.kind] > RANK[finished]) : [];
+  await queueFirst(tx, next, revision, null, cooldownSeconds);
 }
 
 /** Where the work stands: the step under way (or waiting out its pause, until when), or when the last one ended. */
@@ -165,11 +196,13 @@ async function progressOf(db: Db, revision: Pick<RevisionModel, "id" | "siteId">
       paused: sql<boolean>`${schema.jobs.updatedAt} + make_interval(secs => ${cooldownSeconds}) > now()`,
     })
     .from(schema.jobs)
-    .where(and(eq(schema.jobs.siteId, revision.siteId), keyLike(prefixes(revision.id))))
+    .where(
+      and(chainJobs(revision.siteId, revision.id), inArray(schema.jobs.status, ["QUEUED", "RUNNING", "SUCCEEDED"]))
+    )
     .orderBy(desc(schema.jobs.updatedAt));
   const active = jobs.find((j) => j.status === "QUEUED" || j.status === "RUNNING");
   if (active) {
-    const step = STEPS[prefixes(revision.id).findIndex((p) => active.key.startsWith(p))] ?? null;
+    const step = stepOfKey(active.key, revision.id);
     const waiting = active.status === "QUEUED" && active.waiting;
     return { step, startsAt: waiting ? active.availableAt : null, voiceOverAt: null };
   }
@@ -177,32 +210,44 @@ async function progressOf(db: Db, revision: Pick<RevisionModel, "id" | "siteId">
   return { step: null, startsAt: null, voiceOverAt: last?.paused ? last.pauseEnds : null };
 }
 
-/** For the Publish step: how far the translation and grammar work has got. */
+/** For the Script and Publish steps: how far the translation and grammar work has got. */
 export async function preparationOf(db: Database, revision: RevisionModel) {
-  const [translations, analysis, chunks, progress] = await Promise.all([
-    translationsFor(db, revision, AUTO_LOCALE),
+  const locales = TRANSLATION_LOCALES.filter((l) => revision.translationLocales.includes(l));
+  const [analysis, progress, languages] = await Promise.all([
     analysesFor(db, revision),
-    chunkTranslationsFor(db, revision, AUTO_LOCALE),
     progressOf(db, revision),
+    Promise.all(
+      locales.map(async (locale) => {
+        const [translations, chunks] = await Promise.all([
+          translationsFor(db, revision, locale),
+          chunkTranslationsFor(db, revision, locale),
+        ]);
+        return {
+          locale,
+          translated: translations.sentences.filter((s) => s.translation?.status === "APPROVED").length,
+          chunkable: chunks.sentences.length,
+          chunked: chunks.sentences.filter((s) => s.status === "APPROVED").length,
+          usedLanguageModel: translations.usedLanguageModel,
+        };
+      })
+    ),
   ]);
   const analysed = analysis.sentences.filter((s) => s.analysis?.status === "APPROVED");
   return {
-    locale: AUTO_LOCALE,
+    locales,
     working: progress.step !== null,
-    step: progress.step ? STEP_NAMES[progress.step] : null,
+    step: progress.step ? KIND_NAMES[progress.step.kind] : null,
+    stepLocale: progress.step?.locale ?? null,
     startsAt: progress.startsAt,
     voiceOverAt: progress.voiceOverAt,
-    sentences: translations.sentences.length,
-    translated: translations.sentences.filter((s) => s.translation?.status === "APPROVED").length,
+    sentences: analysis.sentences.length,
     analysed: analysed.length,
     unsure: analysed.filter((s) => s.analysis?.unsure).length,
-    chunkable: chunks.sentences.length,
-    chunked: chunks.sentences.filter((s) => s.status === "APPROVED").length,
-    usedLanguageModel: translations.usedLanguageModel,
+    languages,
   };
 }
 
-/** The localization's draft, if it has one (locked: one start at a time). */
+/** The localization's draft, if it has one (locked: one change at a time). */
 async function draftOf(tx: Tx, localizationId: string) {
   const l = await lockLocalization(tx, localizationId);
   if (!l.draftRevisionId) return null;
@@ -226,7 +271,8 @@ export async function prepareChunks(db: Database, localizationId: string) {
   await db.transaction(async (tx) => {
     const draft = await draftOf(tx, localizationId);
     if (!draft || draft.status !== "DRAFT" || (await isPreparing(tx, draft))) return;
-    await queueFirst(tx, ["chunks", "links"], draft, null);
+    const steps = stepsFor(draft.translationLocales).filter((s) => RANK[s.kind] === 2);
+    await queueFirst(tx, steps, draft, null);
   });
 }
 
@@ -236,9 +282,9 @@ export async function prepareAgain(db: Database, actorUserId: string | null, loc
     const draft = await draftOf(tx, localizationId);
     if (!draft) throw conflict("There's no draft: start one first");
     if (draft.status !== "DRAFT") throw conflict("The draft is in review; a reviewer must return it first");
-    if (await isPreparing(tx, draft)) throw conflict("The translation and grammar are still being made");
+    if (await isPreparing(tx, draft)) throw conflict("The translations and grammar are still being made");
     if (!sentencesOfDoc(draft.richText as RichTextDocument).length) return false;
-    await queueFirst(tx, STEPS, draft, actorUserId, true);
+    await queueFirst(tx, stepsFor(draft.translationLocales), draft, actorUserId);
     return true;
   });
 }
@@ -246,8 +292,6 @@ export async function prepareAgain(db: Database, actorUserId: string | null, loc
 /** Refuses to send a lesson on while its translation and grammar are still being made. */
 export async function assertPrepared(tx: Tx, revision: Pick<RevisionModel, "id" | "siteId">) {
   if (await isPreparing(tx, revision)) {
-    throw conflict(
-      "The Vietnamese translation and the grammar analysis are still being made: publish once they're done"
-    );
+    throw conflict("The translations and the grammar analysis are still being made: publish once they're done");
   }
 }

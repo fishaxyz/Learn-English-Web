@@ -6,6 +6,7 @@ import { useEffect, useState, useTransition } from "react";
 import { countWords, field, ScriptFields, type ScriptValues, type Topic } from "../../../../components/lesson-parts";
 import { LessonStepper, StepPanel } from "../../../../components/lesson-steps";
 import { createLesson, slugStatus } from "./actions";
+import { TranslationChoice } from "../../../../components/translation-choice";
 
 /** "My First Lesson!" → "my-first-lesson". Editors can still change it before creating. */
 export const slugify = (title: string) =>
@@ -38,6 +39,8 @@ export function NewLessonForm({
   const [slugEdited, setSlugEdited] = useState(false);
   const [body, setBody] = useState<JSONContent | null>(null);
   const [words, setWords] = useState(0);
+  // The translation languages (ADR 0034): made automatically once the lesson is saved.
+  const [languages, setLanguages] = useState<string[]>(["vi"]);
   const [error, setError] = useState<string | null>(null);
   // Whether the web address is free, checked while typing (and fixed by itself when it came from the title).
   const [slugCheck, setSlugCheck] = useState<{ slug: string; taken: boolean; suggestion: string | null } | null>(null);
@@ -80,6 +83,7 @@ export function NewLessonForm({
         // Plain JSON: Tiptap's attribute objects aren't plain, and React can't send them to a server action as-is.
         body: body ? (JSON.parse(JSON.stringify(body)) as unknown) : null,
         autoSlug: !slugEdited,
+        translationLocales: languages as ("vi" | "fr" | "de")[],
       });
       setError(r.message); // only returned when creating failed; success opens the lesson
     });
@@ -146,6 +150,7 @@ export function NewLessonForm({
               setWords(countWords(doc));
             }}
             onSenseChosen={() => undefined}
+            afterUpload={<TranslationChoice value={languages} onChange={setLanguages} editable />}
             addressField={
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="slug" className="font-medium">

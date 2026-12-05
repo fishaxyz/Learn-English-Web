@@ -247,6 +247,8 @@ export type CreateResourceInput = {
   summary?: InputMaybe<Scalars['String']['input']>;
   title: Scalars['String']['input'];
   topicSlugs?: InputMaybe<Array<Scalars['String']['input']>>;
+  /** A reading's translation languages (vi, fr, de; ADR 0034). Vietnamese when left out. */
+  translationLocales?: InputMaybe<Array<Scalars['String']['input']>>;
 };
 
 /** A Quick dictionary card's entry. */
@@ -945,11 +947,6 @@ export type Mutation = {
   setWritingQuestionStatus: WritingBankQuestion;
   /** Editors: a new draft copied from the published revision (exercises included). */
   startDraft: EditorialResource;
-  /**
-   * Editors, on opening the Publish step: start the automatic translation and grammar of a reading's draft, if the
-   * script's translation and analysis haven't been made (or tried) yet. True when it started.
-   */
-  startPreparation: Scalars['Boolean']['output'];
   /** Editors: hand the draft to a reviewer. */
   submitForReview: EditorialResource;
   /**
@@ -1292,11 +1289,6 @@ export type MutationStartDraftArgs = {
 };
 
 
-export type MutationStartPreparationArgs = {
-  localizationId: Scalars['ID']['input'];
-};
-
-
 export type MutationSubmitForReviewArgs = {
   localizationId: Scalars['ID']['input'];
   lockVersion: Scalars['Int']['input'];
@@ -1382,36 +1374,47 @@ export type PracticeResult = {
 };
 
 /**
- * How far a reading's automatic translation and grammar have got (ADR 0032): the Vietnamese sentence translation,
- * Analysis Mode, and the chunk-by-chunk translation, each approved as it comes, one step at a time with a pause after
- * each (ADR 0033).
+ * How far a reading's automatic translation and grammar have got (ADR 0032, 0034): Analysis Mode, then each chosen
+ * language's sentence translation, then each one's chunk-by-chunk translation, each approved as it comes, one step at
+ * a time with a pause after each (ADR 0033).
  */
 export type Preparation = {
   __typename?: 'Preparation';
   analysed: Scalars['Int']['output'];
-  /** Analysed sentences with chunks to translate. */
-  chunkable: Scalars['Int']['output'];
-  chunked: Scalars['Int']['output'];
-  /** vi. */
-  locale: Scalars['String']['output'];
+  languages: Array<PreparationLanguage>;
+  /** The chosen translation languages, in order. */
+  locales: Array<Scalars['String']['output']>;
   /** The script's sentences. */
   sentences: Scalars['Int']['output'];
   /** When the waiting step starts (the pause before it), if it hasn't yet. */
   startsAt?: Maybe<Scalars['DateTime']['output']>;
   /** The step under way, or waiting out the pause before it. */
   step?: Maybe<PreparationStep>;
-  translated: Scalars['Int']['output'];
+  /** That step's language (none for Analysis Mode). */
+  stepLocale?: Maybe<Scalars['String']['output']>;
   /** Analysed sentences whose parse looked doubtful: worth a look. */
   unsure: Scalars['Int']['output'];
-  /** False when the local language model didn't answer the last translation. */
-  usedLanguageModel?: Maybe<Scalars['Boolean']['output']>;
   /** When everything is done: the voice-over opens after a last pause, at this time. */
   voiceOverAt?: Maybe<Scalars['DateTime']['output']>;
   /** True while any of it is still being made or waiting its turn: publishing waits. */
   working: Scalars['Boolean']['output'];
 };
 
-/** The steps of a reading's automatic translation and grammar, in order (ADR 0033). */
+/** One translation language's part of the automatic work. */
+export type PreparationLanguage = {
+  __typename?: 'PreparationLanguage';
+  /** Analysed sentences with chunks to translate. */
+  chunkable: Scalars['Int']['output'];
+  chunked: Scalars['Int']['output'];
+  /** vi, fr or de. */
+  locale: Scalars['String']['output'];
+  /** Sentences with an approved translation. */
+  translated: Scalars['Int']['output'];
+  /** False when the local language model didn't answer this language's last translation. */
+  usedLanguageModel?: Maybe<Scalars['Boolean']['output']>;
+};
+
+/** The steps of a reading's automatic translation and grammar, in order (ADR 0033, 0034). */
 export type PreparationStep =
   | 'ANALYSIS'
   | 'CHUNKS'
@@ -1869,6 +1872,8 @@ export type Revision = {
   summary?: Maybe<Scalars['String']['output']>;
   title: Scalars['String']['output'];
   topics: Array<Topic>;
+  /** A reading's chosen translation languages (ADR 0034). */
+  translationLocales: Array<Scalars['String']['output']>;
   /** Editorial: the draft's sentences in one language (vi, fr or de), with their translations. */
   translations: DraftTranslations;
   updatedAt: Scalars['DateTime']['output'];
@@ -2135,6 +2140,8 @@ export type UpdateDraftInput = {
   title?: InputMaybe<Scalars['String']['input']>;
   /** Replaces the draft's topics. */
   topicSlugs?: InputMaybe<Array<Scalars['String']['input']>>;
+  /** Replaces a reading's translation languages (vi, fr, de; ADR 0034). */
+  translationLocales?: InputMaybe<Array<Scalars['String']['input']>>;
 };
 
 /** The signed-in editor. Learners have no accounts until a later phase. */
@@ -2726,6 +2733,7 @@ export type ResolversTypes = {
   PracticeAnswerInput: PracticeAnswerInput;
   PracticeResult: ResolverTypeWrapper<Omit<PracticeResult, 'questions'> & { questions: Array<ResolversTypes['QuestionResult']> }>;
   Preparation: ResolverTypeWrapper<Preparation>;
+  PreparationLanguage: ResolverTypeWrapper<PreparationLanguage>;
   PreparationStep: PreparationStep;
   Pronunciation: ResolverTypeWrapper<Pronunciation>;
   PronunciationInput: PronunciationInput;
@@ -2908,6 +2916,7 @@ export type ResolversParentTypes = {
   PracticeAnswerInput: PracticeAnswerInput;
   PracticeResult: Omit<PracticeResult, 'questions'> & { questions: Array<ResolversParentTypes['QuestionResult']> };
   Preparation: Preparation;
+  PreparationLanguage: PreparationLanguage;
   Pronunciation: Pronunciation;
   PronunciationInput: PronunciationInput;
   PublicChunk: PublicChunk;
@@ -3519,7 +3528,6 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   setDictionaryVoices?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationSetDictionaryVoicesArgs, 'siteId' | 'voiceUk' | 'voiceUs'>>;
   setWritingQuestionStatus?: Resolver<ResolversTypes['WritingBankQuestion'], ParentType, ContextType, RequireFields<MutationSetWritingQuestionStatusArgs, 'id' | 'siteId' | 'status'>>;
   startDraft?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationStartDraftArgs, 'localizationId'>>;
-  startPreparation?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationStartPreparationArgs, 'localizationId'>>;
   submitForReview?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationSubmitForReviewArgs, 'localizationId' | 'lockVersion'>>;
   suggestLexicalItems?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationSuggestLexicalItemsArgs, 'language' | 'localizationId'>>;
   suggestQuestions?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationSuggestQuestionsArgs, 'localizationId'>>;
@@ -3545,17 +3553,23 @@ export type PracticeResultResolvers<ContextType = GraphQLContext, ParentType ext
 
 export type PreparationResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['Preparation'] = ResolversParentTypes['Preparation']> = {
   analysed?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
-  chunkable?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
-  chunked?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
-  locale?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  languages?: Resolver<Array<ResolversTypes['PreparationLanguage']>, ParentType, ContextType>;
+  locales?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   sentences?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   startsAt?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   step?: Resolver<Maybe<ResolversTypes['PreparationStep']>, ParentType, ContextType>;
-  translated?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  stepLocale?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   unsure?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
-  usedLanguageModel?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
   voiceOverAt?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   working?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+};
+
+export type PreparationLanguageResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['PreparationLanguage'] = ResolversParentTypes['PreparationLanguage']> = {
+  chunkable?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  chunked?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  locale?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  translated?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  usedLanguageModel?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
 };
 
 export type PronunciationResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['Pronunciation'] = ResolversParentTypes['Pronunciation']> = {
@@ -3748,6 +3762,7 @@ export type RevisionResolvers<ContextType = GraphQLContext, ParentType extends R
   summary?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   title?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   topics?: Resolver<Array<ResolversTypes['Topic']>, ParentType, ContextType>;
+  translationLocales?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   translations?: Resolver<ResolversTypes['DraftTranslations'], ParentType, ContextType, RequireFields<RevisionTranslationsArgs, 'locale'>>;
   updatedAt?: Resolver<ResolversTypes['DateTime'], ParentType, ContextType>;
   vocabulary?: Resolver<Array<ResolversTypes['LexicalSense']>, ParentType, ContextType>;
@@ -4168,6 +4183,7 @@ export type Resolvers<ContextType = GraphQLContext> = {
   PageInfo?: PageInfoResolvers<ContextType>;
   PracticeResult?: PracticeResultResolvers<ContextType>;
   Preparation?: PreparationResolvers<ContextType>;
+  PreparationLanguage?: PreparationLanguageResolvers<ContextType>;
   Pronunciation?: PronunciationResolvers<ContextType>;
   PublicChunk?: PublicChunkResolvers<ContextType>;
   PublicChunkTranslation?: PublicChunkTranslationResolvers<ContextType>;

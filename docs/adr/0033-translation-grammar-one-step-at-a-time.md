@@ -1,6 +1,7 @@
 # ADR 0033: Translation and grammar one step at a time, from the Publish step
 
-- Status: accepted (changes ADR 0032: when the work starts and in what order)
+- Status: accepted (changes ADR 0032: when the work starts and in what order); where it starts, its order and its
+  languages changed in ADR 0034 (the Script step); the pauses stay
 - Date: 2026-12-05
 
 ## Context

@@ -178,6 +178,7 @@ export function ScriptFields({
   addressField,
   footer,
   highlights,
+  afterUpload,
 }: {
   values: ScriptValues;
   onChange: (values: ScriptValues) => void;
@@ -193,6 +194,8 @@ export function ScriptFields({
   footer?: ReactNode;
   /** The lesson's lexical items, highlighted in the script (ADR 0031). */
   highlights?: ScriptHighlight[];
+  /** Right under the script file box: the Translation choice (ADR 0034). */
+  afterUpload?: ReactNode;
 }) {
   const set = (changes: Partial<ScriptValues>) => onChange({ ...values, ...changes });
   // A script file replaces the text: the editor starts again with it.
@@ -306,6 +309,7 @@ export function ScriptFields({
           ) : null}
         </div>
       ) : null}
+      {afterUpload}
 
       <section aria-labelledby={`${fileId}-content`} className="flex flex-col gap-4">
         <h3 id={`${fileId}-content`} className="border-t border-line pt-4 font-semibold">

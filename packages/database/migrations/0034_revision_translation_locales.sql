@@ -1,0 +1,3 @@
+ALTER TABLE "resource_revisions" ADD COLUMN "translation_locales" text[] DEFAULT ARRAY['vi']::text[] NOT NULL;--> statement-breakpoint
+ALTER TABLE "resource_revisions" ADD COLUMN "preparation_restart" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "resource_revisions" ADD CONSTRAINT "revisions_translation_locales" CHECK ("resource_revisions"."translation_locales" <@ ARRAY['vi','fr','de']::text[] and cardinality("resource_revisions"."translation_locales") <= 3);

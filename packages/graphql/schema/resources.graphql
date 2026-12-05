@@ -233,6 +233,8 @@ input CreateResourceInput {
   cefrLevel: CefrLevel
   body: RichText
   topicSlugs: [String!]
+  "A reading's translation languages (vi, fr, de; ADR 0034). Vietnamese when left out."
+  translationLocales: [String!]
 }
 
 input UpdateDraftInput {
@@ -246,6 +248,8 @@ input UpdateDraftInput {
   body: RichText
   "Replaces the draft's topics."
   topicSlugs: [String!]
+  "Replaces a reading's translation languages (vi, fr, de; ADR 0034)."
+  translationLocales: [String!]
 }
 
 extend type Mutation {

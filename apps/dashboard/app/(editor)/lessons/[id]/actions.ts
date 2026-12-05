@@ -7,7 +7,6 @@ import {
   SuggestLexicalItemsDocument,
   DraftPreparationDocument,
   PrepareAgainDocument,
-  StartPreparationDocument,
   type PreparationFieldsFragment,
   type VocabularySuggestionsState,
   DraftLexicalItemsDocument,
@@ -74,6 +73,8 @@ export type DraftFields = {
   cefrLevel: CefrLevel | null;
   body: unknown;
   topicSlugs: string[];
+  /** A reading's translation languages (ADR 0034). */
+  translationLocales?: string[];
 };
 
 export async function saveDraft(localizationId: string, lockVersion: number, fields: DraftFields) {
@@ -450,16 +451,6 @@ export async function draftPreparation(
     const draft = r.editorialResource?.localizations[0]?.draft;
     if (!draft) return { ok: false, message: "There's no draft." };
     return { ok: true, preparation: draft.preparation };
-  } catch (error) {
-    return { ok: false, message: explain(error) };
-  }
-}
-
-/** The Publish step was opened: the translation and grammar start, one step at a time (ADR 0033). */
-export async function startPreparation(localizationId: string): Promise<{ ok: true } | { ok: false; message: string }> {
-  try {
-    await editorMutation(StartPreparationDocument, { localizationId });
-    return { ok: true };
   } catch (error) {
     return { ok: false, message: explain(error) };
   }

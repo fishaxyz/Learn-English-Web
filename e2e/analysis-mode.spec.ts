@@ -10,7 +10,6 @@ import {
   signIn,
   WEBSITE,
   publishNow,
-  goToStep,
   waitForTranslationAndGrammar,
 } from "./helpers";
 
@@ -50,8 +49,7 @@ test("a lesson's analysis is made automatically, an editor corrects one, and lea
   await page.getByRole("button", { name: "Save script" }).click();
   await expect(page.getByRole("button", { name: "Script saved" })).toBeVisible();
 
-  // Translation & grammar in the Publish step: made automatically, nothing to press.
-  await goToStep(page, "Publish");
+  // Translation & grammar, made automatically from the saved script, in the Script step: nothing to press.
   await waitForTranslationAndGrammar(page);
   const auto = page.locator("#translation-grammar");
   await expect(page.locator("#preparation-status")).toHaveText(/All done/);

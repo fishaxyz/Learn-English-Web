@@ -239,6 +239,13 @@
       "when": 1796399376388,
       "tag": "0033_lexical_item_source",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796449418284,
+      "tag": "0034_revision_translation_locales",
+      "breakpoints": true
     }
   ]
 }

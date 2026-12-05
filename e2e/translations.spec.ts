@@ -9,13 +9,13 @@ import {
   signIn,
   WEBSITE,
   publishNow,
-  goToStep,
   waitForTranslationAndGrammar,
 } from "./helpers";
 
-// Bilingual reading (ADRs 0009, 0032): the script is translated into Vietnamese automatically when it's saved (the
-// test worker's fake translator marks each sentence "[VI] …" instead of calling the local AI), approved as it comes;
-// an admin can still edit one. Saving a changed script translates just the changed sentence.
+// Bilingual reading (ADRs 0009, 0032, 0034): in the Script step the editor chooses the translation languages; saving
+// the script translates it into each automatically (the test worker's fake translator marks each sentence "[VI] …" or
+// "[FR] …" instead of calling the local AI), approved as it comes; an admin can still edit one. Saving a changed
+// script translates just the changed sentence.
 test("a lesson is translated automatically, an admin edits one, and learners read it bilingually", async ({ page }) => {
   test.setTimeout(150_000);
   const slug = `bilingual-${Date.now().toString(36)}`;
@@ -29,15 +29,24 @@ test("a lesson is translated automatically, an admin edits one, and learners rea
   await page.getByLabel("Lesson text").click();
   await page.keyboard.type("Her commute is long. She reads on the train.");
   await linkWord(page, "commute");
+  // The Translation choice, under the script file box: Vietnamese is ticked; French too.
+  const choice = page.locator("#translation-choice");
+  await expect(choice.getByRole("checkbox", { name: /Vietnamese/ })).toBeChecked();
+  await choice.getByRole("checkbox", { name: /French/ }).check();
   await page.getByRole("button", { name: "Save script" }).click();
   await expect(page.getByRole("button", { name: "Script saved" })).toBeVisible();
 
-  // Translation & grammar in the Publish step: made automatically, nothing to press.
-  await goToStep(page, "Publish");
+  // Then made automatically, one step at a time, right there: nothing to press.
   const auto = page.locator("#translation-grammar");
   await waitForTranslationAndGrammar(page);
   await expect(page.locator("#preparation-status")).toHaveText(/All done/);
-  await expect(auto.getByText("2 of 2 sentences").first()).toBeVisible();
+  await expect(auto.getByRole("listitem")).toHaveText([
+    /Grammar colours.*2 of 2 sentences/,
+    /Vietnamese translation.*2 of 2 sentences/,
+    /French translation.*2 of 2 sentences/,
+    /Vietnamese chunk-by-chunk translation.*2 of 2 sentences/,
+    /French chunk-by-chunk translation.*2 of 2 sentences/,
+  ]);
   await auto.getByText("Review and edit").click();
   const section = page.locator("#translation");
   const first = section.getByRole("textbox", { name: "Vietnamese translation of “Her commute is long.”" });
@@ -52,14 +61,12 @@ test("a lesson is translated automatically, an admin edits one, and learners rea
   await expect(section.getByText("Approved 1 translation.")).toBeVisible();
   await expect(section.getByText("Auto-approved")).toHaveCount(3); // the edited one is the admin's now
 
-  // A new sentence is translated when the Publish step opens again; the edited one keeps the admin's text.
-  await goToStep(page, "Script");
+  // A new sentence is translated when the script is saved; the edited one keeps the admin's text.
   await page.getByLabel("Lesson text").click();
   await page.keyboard.press("End");
   await page.keyboard.type(" It takes an hour.");
   await page.getByRole("button", { name: "Save script" }).click();
   await expect(page.getByRole("button", { name: "Script saved" })).toBeVisible();
-  await goToStep(page, "Publish");
   await waitForTranslationAndGrammar(page);
   await expect(auto.getByText("3 of 3 sentences").first()).toBeVisible();
   await expect(section.getByRole("textbox", { name: "Vietnamese translation of “It takes an hour.”" })).toHaveValue(
@@ -77,7 +84,7 @@ test("a lesson is translated automatically, an admin edits one, and learners rea
   await expect(page.getByText("Quãng đường đi làm của cô ấy dài.")).toBeVisible();
   await expect(page.getByText("[VI] She reads on the train.")).toBeVisible();
   await expect(page.getByText("[VI] It takes an hour.")).toBeVisible();
-  // No French yet: the page says so.
+  // And in French, the other chosen language.
   await page.getByRole("combobox", { name: "Translation language" }).first().selectOption("fr");
-  await expect(page.getByText("There’s no French translation for this lesson yet.")).toBeVisible();
+  await expect(page.getByText("[FR] She reads on the train.")).toBeVisible();
 });

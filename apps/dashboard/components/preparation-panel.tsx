@@ -4,6 +4,7 @@ import type { PreparationFieldsFragment } from "@english/graphql";
 import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import * as actions from "../app/(editor)/lessons/[id]/actions";
 import { Spinner } from "./editor-section";
+import { languageName } from "./translation-choice";
 
 type Preparation = PreparationFieldsFragment;
 
@@ -15,33 +16,65 @@ export function countdown(until: string | null | undefined, now: number) {
   return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
 }
 
-/** Each row's steps, in order: the chunk translations and their links are one row. */
-const ROWS = [["TRANSLATE"], ["ANALYSIS"], ["CHUNKS", "LINKS"]] as const;
-const rowOf = (step: Preparation["step"]) => ROWS.findIndex((r) => (r as readonly string[]).includes(step ?? ""));
-
-type RowState = "done" | "making" | "waiting" | "next" | "idle";
-
-/** One of the three parts: what it gives learners, and how far it has got. */
-function Row({
-  n,
-  title,
-  gives,
-  done,
-  of,
-  state,
-  startsIn,
-  note,
-}: {
-  n: number;
+/** One row per step, in the order they're made; a language's chunks and their links are one row. */
+type RowSpec = {
+  key: string;
   title: string;
   gives: string;
   done: number;
   of: number;
-  state: RowState;
-  startsIn: string;
   note?: string | null;
-}) {
-  const complete = state === "done" || (state === "idle" && of > 0 && done >= of);
+  /** Which of the API's steps this row is. */
+  is: (step: Preparation["step"], locale: string | null | undefined) => boolean;
+};
+
+function rowsOf(data: Preparation): RowSpec[] {
+  return [
+    {
+      key: "analysis",
+      title: "Grammar colours (Analysis Mode)",
+      gives: "Each sentence's Subject, Verb, Object, Complement and Adverbial in colour.",
+      done: data.analysed,
+      of: data.sentences,
+      note: data.unsure ? `${plural(data.unsure, "sentence")} worth a look` : null,
+      is: (step) => step === "ANALYSIS",
+    },
+    ...data.languages.map((l) => ({
+      key: `translate-${l.locale}`,
+      title: `${languageName(l.locale)} translation`,
+      gives: "Learners can show each sentence's translation.",
+      done: l.translated,
+      of: data.sentences,
+      is: (step: Preparation["step"], locale: string | null | undefined) => step === "TRANSLATE" && locale === l.locale,
+    })),
+    ...data.languages.map((l) => ({
+      key: `chunks-${l.locale}`,
+      title: `${languageName(l.locale)} chunk-by-chunk translation`,
+      gives: "Each coloured part with its own translation, built on the grammar colours and the translation.",
+      done: l.chunked,
+      of: l.chunkable,
+      is: (step: Preparation["step"], locale: string | null | undefined) =>
+        (step === "CHUNKS" || step === "LINKS") && locale === l.locale,
+    })),
+  ];
+}
+
+type RowState = "done" | "making" | "waiting" | "next" | "idle";
+
+/** Where the work stands, for the status lines here and in the Publish step. */
+function standing(data: Preparation) {
+  const rows = rowsOf(data);
+  const current = data.working ? rows.findIndex((r) => r.is(data.step, data.stepLocale)) : -1;
+  const missing =
+    data.sentences > 0 &&
+    (data.analysed < data.sentences ||
+      data.languages.some((l) => l.translated < data.sentences || l.chunked < l.chunkable));
+  const aiDown = data.languages.some((l) => l.usedLanguageModel === false);
+  return { rows, current, missing, aiDown };
+}
+
+function Row({ n, spec, state, startsIn }: { n: number; spec: RowSpec; state: RowState; startsIn: string }) {
+  const complete = state === "done" || (state === "idle" && spec.of > 0 && spec.done >= spec.of);
   const label =
     state === "making"
       ? "Being made…"
@@ -67,13 +100,13 @@ function Row({
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex flex-wrap items-baseline gap-x-2">
-          <span className="font-semibold">{title}</span>
+          <span className="font-semibold">{spec.title}</span>
           <span className="text-sm text-muted">
-            {of ? `${done} of ${plural(of, "sentence")}` : "—"}
-            {note ? ` · ${note}` : ""}
+            {spec.of ? `${spec.done} of ${plural(spec.of, "sentence")}` : "—"}
+            {spec.note ? ` · ${spec.note}` : ""}
           </span>
         </span>
-        <span className="text-sm text-muted">{gives}</span>
+        <span className="text-sm text-muted">{spec.gives}</span>
         {label ? <span className="text-sm font-medium text-accent">{label}</span> : null}
       </span>
       {state === "making" ? <Spinner className="mt-1 size-4 shrink-0 text-accent" /> : null}
@@ -81,18 +114,27 @@ function Row({
   );
 }
 
+/** A clock for the countdowns, ticking while something waits. */
+function useNow(ticking: boolean) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!ticking) return;
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(tick);
+  }, [ticking]);
+  return now;
+}
+
 /**
- * Translation & grammar (ADR 0032, 0033): the Vietnamese translation, Analysis Mode and the chunk-by-chunk
- * translation, made automatically from the saved script, one step at a time with a pause after each, and approved as
- * they come. Opening the Publish step starts it. Shows how far each has got (publishing waits while they're being
- * made; the voice-over after a last pause), offers Try again when the local AI was down, and keeps the old panels
- * for reviewing and editing under "Review and edit".
+ * How far the translation and grammar have got (ADR 0032–0034): made automatically from the saved script, in the
+ * Script step, one step at a time with a pause after each, and approved as they come. Shows each step, offers Try
+ * again when the local AI was down, and keeps the panels for reviewing and editing under "Review and edit".
+ * Publishing waits while they're being made; the voice-over, until after a last pause.
  */
 export function PreparationPanel({
   resourceId,
   localizationId,
   lockVersion,
-  active,
   editable,
   data,
   onData,
@@ -103,8 +145,6 @@ export function PreparationPanel({
   localizationId: string;
   /** A saved script is a new version: look again then. */
   lockVersion: number;
-  /** The Publish step is open: the work starts (once per script). */
-  active: boolean;
   editable: boolean;
   data: Preparation;
   onData: (data: Preparation) => void;
@@ -115,34 +155,16 @@ export function PreparationPanel({
 }) {
   const [message, setMessage] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  // The saved script this step was opened with, once its start was asked for: until then, "Starting…".
-  const [startedFor, setStartedFor] = useState<number | null>(null);
-  const starting = active && editable && startedFor !== lockVersion;
-  const [now, setNow] = useState(() => Date.now());
 
   const refresh = useCallback(async () => {
     const r = await actions.draftPreparation(resourceId);
     if (r.ok) onData(r.preparation);
   }, [resourceId, onData]);
 
-  // Opening the Publish step (with this saved script) starts the work, then shows where it stands.
+  // Each saved version of the draft (a new script or language choice starts the work): load where it stands.
   useEffect(() => {
-    if (!active) return;
-    let cancelled = false;
-    void (async () => {
-      if (editable) {
-        const r = await actions.startPreparation(localizationId);
-        if (!cancelled && !r.ok) setMessage(r.message);
-      }
-      if (!cancelled) {
-        await refresh();
-        setStartedFor(lockVersion);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [active, editable, localizationId, lockVersion, refresh]);
+    void refresh();
+  }, [lockVersion, refresh]);
 
   // When the work finishes, the review panels below load what was made.
   const wasWorking = useRef(data.working);
@@ -151,26 +173,19 @@ export function PreparationPanel({
     wasWorking.current = data.working;
   }, [data.working, onFinished]);
 
-  // While anything is being made or waiting out a pause, look again every few seconds; count the pause down.
+  // While anything is being made or waiting out a pause, look again every few seconds.
   const waiting = data.working || !!data.voiceOverAt;
   useEffect(() => {
     if (!waiting) return;
     const look = setInterval(() => void refresh(), 4000);
-    const tick = setInterval(() => setNow(Date.now()), 1000);
-    return () => {
-      clearInterval(look);
-      clearInterval(tick);
-    };
+    return () => clearInterval(look);
   }, [waiting, refresh]);
+  const now = useNow(waiting);
 
-  const current = data.working ? rowOf(data.step) : -1;
-  const stateOf = (row: number): RowState =>
-    current < 0 ? "idle" : row < current ? "done" : row > current ? "next" : data.startsAt ? "waiting" : "making";
+  const { rows, current, missing, aiDown } = standing(data);
+  const stateOf = (i: number): RowState =>
+    current < 0 ? "idle" : i < current ? "done" : i > current ? "next" : data.startsAt ? "waiting" : "making";
   const startsIn = countdown(data.startsAt, now);
-
-  const missing =
-    data.sentences > 0 &&
-    (data.translated < data.sentences || data.analysed < data.sentences || data.chunked < data.chunkable);
 
   function again() {
     start(async () => {
@@ -181,72 +196,27 @@ export function PreparationPanel({
   }
 
   return (
-    <section
-      id="translation-grammar"
-      aria-labelledby="translation-grammar-title"
-      className="flex flex-col gap-3 rounded-2xl border border-line bg-paper p-4"
-    >
-      <header className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h3 id="translation-grammar-title" className="text-lg font-bold">
-          Translation &amp; grammar
-        </h3>
-        <span className="rounded-full bg-sky px-2 py-0.5 text-xs font-semibold text-on-pastel">Automatic</span>
-      </header>
-      <p className="text-sm text-muted">
-        Made for you from the saved script when you open this step, one at a time with a short pause after each so the
-        computer can rest, and approved as they come: nothing to press. A new script redoes only the sentences that
-        changed.
-      </p>
-      <ol className="flex flex-col gap-2">
-        <Row
-          n={1}
-          title="Vietnamese translation"
-          gives="Learners can show each sentence's translation."
-          done={data.translated}
-          of={data.sentences}
-          state={stateOf(0)}
-          startsIn={startsIn}
-        />
-        <Row
-          n={2}
-          title="Grammar colours (Analysis Mode)"
-          gives="Each sentence's Subject, Verb, Object, Complement and Adverbial in colour."
-          done={data.analysed}
-          of={data.sentences}
-          state={stateOf(1)}
-          startsIn={startsIn}
-          note={data.unsure ? `${plural(data.unsure, "sentence")} worth a look` : null}
-        />
-        <Row
-          n={3}
-          title="Chunk-by-chunk translation"
-          gives="Each coloured part with its own Vietnamese, built on steps 1 and 2."
-          done={data.chunked}
-          of={data.chunkable}
-          state={stateOf(2)}
-          startsIn={startsIn}
-        />
+    <div id="translation-grammar" className="flex flex-col gap-3">
+      <ol className="flex flex-col gap-2" aria-label="Translation and grammar, step by step">
+        {rows.map((spec, i) => (
+          <Row key={spec.key} n={i + 1} spec={spec} state={stateOf(i)} startsIn={startsIn} />
+        ))}
       </ol>
 
-      {data.working && !starting ? (
+      {data.working ? (
         <p id="preparation-status" role="status" className="flex items-center gap-2 text-sm font-medium">
           <Spinner className="size-4 text-accent" />
           {data.startsAt
-            ? `Step ${current + 1} of 3 starts in ${startsIn}: a pause between steps to rest the computer.`
-            : `Step ${current + 1} of 3 is being made by the local AI, one step at a time.`}{" "}
-          Publishing waits until all three are done.
-        </p>
-      ) : starting ? (
-        <p className="flex items-center gap-2 text-sm text-muted">
-          <Spinner className="size-4 text-accent" />
-          Starting…
+            ? `Step ${current + 1} of ${rows.length} starts in ${startsIn}: a pause between steps to rest the computer.`
+            : `Step ${current + 1} of ${rows.length} is being made, one step at a time.`}{" "}
+          Publishing waits until all are done.
         </p>
       ) : !data.sentences ? (
-        <p className="text-sm text-muted">Write and save the script first.</p>
+        <p className="text-sm text-muted">Write and save the script: they&apos;re made from it.</p>
       ) : missing ? (
         <div className="flex flex-wrap items-center gap-3 rounded-xl bg-sun/50 p-3 text-sm text-on-pastel">
           <span id="preparation-status" role="status" className="flex-1">
-            {data.usedLanguageModel === false
+            {aiDown
               ? "The local AI wasn't running, so some sentences have no translation yet. Start it, then try again."
               : "Some sentences couldn't be done. Try again, or publish without them."}
           </span>
@@ -279,6 +249,44 @@ export function PreparationPanel({
         </summary>
         <div className="flex flex-col gap-3 border-t border-line p-3">{review}</div>
       </details>
+    </div>
+  );
+}
+
+/** The Publish step's line about it: publishing waits while it's being made (ADR 0034: it's made in Step 1). */
+export function PreparationStatus({ data, onOpen }: { data: Preparation; onOpen: () => void }) {
+  const waiting = data.working || !!data.voiceOverAt;
+  const now = useNow(waiting);
+  const { rows, current, missing } = standing(data);
+  const text = data.working
+    ? data.startsAt
+      ? `Step ${current + 1} of ${rows.length} starts in ${countdown(data.startsAt, now)} (a pause to rest the computer). Publishing waits until all are done.`
+      : `Step ${current + 1} of ${rows.length} is being made. Publishing waits until all are done.`
+    : !data.sentences
+      ? "Made from the saved script."
+      : missing
+        ? "Some sentences couldn't be done: see the Script step to try again, or publish without them."
+        : "✓ All done.";
+  return (
+    <section
+      id="translation-grammar-publish"
+      aria-labelledby="translation-grammar-publish-title"
+      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-line bg-paper p-4"
+    >
+      <h3 id="translation-grammar-publish-title" className="font-semibold">
+        Translation &amp; grammar
+      </h3>
+      <p
+        id="publish-preparation-status"
+        role="status"
+        className={`flex flex-1 items-center gap-2 text-sm ${!data.working && !missing ? "text-good" : ""}`}
+      >
+        {data.working ? <Spinner className="size-4 text-accent" /> : null}
+        {text}
+      </p>
+      <button type="button" onClick={onOpen} className="text-sm font-semibold text-accent hover:underline">
+        See them in the Script step
+      </button>
     </section>
   );
 }

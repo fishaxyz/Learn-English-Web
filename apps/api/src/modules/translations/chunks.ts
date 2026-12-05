@@ -24,8 +24,8 @@ type Role = schema.ChunkTranslation["role"];
  * made from: if the sentence or its chunks change, they're drafted again.
  */
 export const CHUNK_JOB = "translations.chunks";
-/** The languages chunk translations are made in: Vietnamese first; French and German are planned. */
-export const CHUNK_LOCALES = ["vi"] as const;
+/** The languages chunk translations are made in: those of the sentence translations (ADR 0034). */
+export const CHUNK_LOCALES = ["vi", "fr", "de"] as const;
 const MAX_TEXT = 400;
 
 export const prefix = (revisionId: string, locale: string) => `chunks:${revisionId}:${locale}:`;

@@ -127,14 +127,19 @@ export async function saveAndEdit(page: Page, title: string) {
 }
 
 /**
- * Waits in the Publish step until the automatic translation and grammar are made (ADR 0032): publishing waits for
- * them. The test stack's stand-ins are quick.
+ * Waits until a reading's automatic translation and grammar are made (ADR 0032–0034): in the Publish step its status
+ * line, in the Script step the panel's. Publishing and the voice-over wait for them. The test stack's stand-ins are
+ * quick (and its pause between steps is 0).
  */
 export async function waitForTranslationAndGrammar(page: Page) {
-  if (!(await page.locator("#translation-grammar").count())) return; // not a reading: nothing made automatically
-  await expect(page.locator("#preparation-status")).toHaveText(/All done|couldn't|wasn't running/, {
-    timeout: 90_000,
-  });
+  const publish = page.locator("#translation-grammar-publish");
+  const status = (await publish.isVisible())
+    ? page.locator("#publish-preparation-status")
+    : (await page.locator("#translation-grammar").isVisible())
+      ? page.locator("#preparation-status")
+      : null;
+  if (!status) return; // not a reading: nothing made automatically
+  await expect(status).toHaveText(/All done|couldn't|wasn't running/, { timeout: 90_000 });
 }
 
 /** Publishes from the Publish step with Publish now (accepting the confirmation). */
