@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import {
+  textBox,
   addQuestion,
   DASHBOARD,
   EDITOR,
@@ -36,6 +37,7 @@ async function wordCount(slug: string) {
 // correct a sentence. Learners turn Analysis Mode on to see the article coloured by part, clauses in brackets.
 test("a lesson's analysis is made automatically, an editor corrects one, and learners see it in Analysis Mode", async ({
   page,
+  browser,
 }) => {
   test.setTimeout(180_000);
   const slug = `analysis-${Date.now().toString(36)}`;
@@ -186,25 +188,31 @@ test("a lesson's analysis is made automatically, an editor corrects one, and lea
   await hoverText(page, "[VI] She reads books", "books");
   await expect.poll(lit).toEqual(["translation-link-o:books", "translation-link-o:books"]); // Object: green
 
-  // Chunk cards (ADR 0023): with the translation off, resting on a word opens its chunk's card: the chunk, its part,
-  // and its piece of the sentence translation; the chunk lights up in its part's colour.
+  // Chunk cards (ADR 0023), with the translation off. Opening them by hovering is turned off for now
+  // (CHUNK_CARD_HOVER): resting the mouse on a word opens no card and lights nothing, and the hint doesn't offer it.
   await page.mouse.move(5, 5);
   await page.getByRole("switch", { name: "Translation" }).click();
-  await expect(article.getByText("Point at (or tap) a phrase for its meaning.")).toBeVisible();
+  await expect(article.getByText("Point at (or tap) a phrase for its meaning.")).toHaveCount(0);
+  await expect(article.getByText("Tap a phrase for its meaning.")).toBeHidden(); // a mouse can't tap
   await hoverText(page, "commute", "commute");
-  const card = page.getByRole("dialog", { name: "Her commute: meaning" });
+  await page.waitForTimeout(800); // longer than a hover card's wait
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(await lit()).toEqual([]);
+
+  // A tap on a touch screen still opens the chunk's card: the chunk, its part, and its piece of the sentence
+  // translation; the chunk lights up in its part's colour.
+  const phone = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+  const tapPage = await phone.newPage();
+  await tapPage.goto(page.url());
+  await expect(tapPage.locator("#panel-article").getByText("Tap a phrase for its meaning.")).toBeVisible();
+  const word = await textBox(tapPage, "commute", "commute");
+  await tapPage.touchscreen.tap(word.x, word.y);
+  const card = tapPage.getByRole("dialog", { name: "Her commute: meaning" });
   await expect(card).toBeVisible();
   await expect(card.getByText("S · Subject")).toBeVisible();
   await expect(card.getByText("In Vietnamese")).toBeVisible();
   await expect(card.getByRole("button", { name: "▶ Play sentence" })).toBeVisible();
-  await expect.poll(lit).toEqual(["translation-link-s:Her commute"]);
-  await hoverText(page, "books", "books");
-  await expect(page.getByRole("dialog", { name: "books: meaning" })).toBeVisible();
-  await expect(card).toBeHidden();
-  await expect.poll(lit).toEqual(["translation-link-o:books"]);
-  await page.mouse.move(5, 5);
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect.poll(lit).toEqual([]);
+  await phone.close();
 
   // Shadowing (ADR 0024) is hidden for now; its check comes back with its switch.
   await expect(page.getByRole("switch", { name: "Shadowing" })).toHaveCount(0);

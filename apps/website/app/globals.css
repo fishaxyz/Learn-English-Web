@@ -110,3 +110,23 @@
   text-decoration: underline 2px var(--color-pastel-butter-ink);
   text-underline-offset: 3px;
 }
+
+/* An item the keyword popup sent the learner to, in the Lexical Vocabulary tab: lit up briefly, then as usual. */
+@keyframes lexical-flash {
+  0%,
+  40% {
+    box-shadow: 0 0 0 4px var(--color-accent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+.lexical-flash {
+  animation: lexical-flash 2.4s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lexical-flash {
+    animation: none;
+    box-shadow: 0 0 0 3px var(--color-accent);
+  }
+}

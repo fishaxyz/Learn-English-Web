@@ -122,10 +122,22 @@ test("vocabulary from the file and the AI is highlighted in the script and in th
     .toEqual(["lexical-keyword"]);
   const { x, y } = await placeOf(page, "conservation");
   await page.mouse.click(x, y);
+  // The popup is the short version: the words, the meaning in the learner's language and a short definition.
   const card = page.getByRole("dialog", { name: "conservation: Keyword" });
   await expect(card).toBeVisible();
   await expect(card.getByText("(vi) conservation")).toBeVisible();
   await expect(card.getByText("A word from the text: conservation.")).toBeVisible();
+  await expect(card.getByText("In the text")).toHaveCount(0); // the full card's parts are in the Vocabulary tab
   await page.keyboard.press("Escape");
   await expect(card).toBeHidden();
+
+  // "See more detail in the Lexical Vocabulary" goes to the item there, its full card open.
+  await page.mouse.click(x, y);
+  await card.getByRole("button", { name: "See more detail in the Lexical Vocabulary" }).click();
+  await expect(card).toBeHidden();
+  await expect(page.getByRole("tab", { name: /^Lexical Vocabulary/ })).toHaveAttribute("aria-selected", "true");
+  const full = page.locator("#panel-vocabulary").getByRole("button", { name: /^conservation/, expanded: true });
+  await expect(full).toBeVisible();
+  await expect(full).toBeInViewport();
+  await expect(full).toBeFocused();
 });

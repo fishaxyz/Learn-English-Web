@@ -64,6 +64,32 @@ function withItem(sentence: string, item: string): ReactNode {
 const translationIn = (language: string, translations: { language: string; text: string }[]) =>
   translations.find((t) => t.language === language)?.text ?? null;
 
+/** The item said aloud, UK and US (ADR 0015). */
+function Sounds({ item }: { item: LexicalItem }) {
+  return (
+    <>
+      {(
+        [
+          ["UK", item.audioUk],
+          ["US", item.audioUs],
+        ] as const
+      ).map(([label, url]) =>
+        url ? (
+          <button
+            key={label}
+            type="button"
+            aria-label={`Hear “${item.text}”, ${label}`}
+            onClick={() => void new Audio(url).play().catch(() => {})}
+            className="rounded-full border border-line bg-surface px-2 py-0.5 text-xs font-semibold hover:border-accent"
+          >
+            🔊 {label}
+          </button>
+        ) : null
+      )}
+    </>
+  );
+}
+
 /** One item: closed, its words, kind and meaning; open, everything the sheet says about it. */
 function Card({
   item,
@@ -133,24 +159,7 @@ function Card({
         {/* The item said aloud (ADR 0015): outside the open/close button, so listening doesn't fold the card. */}
         {item.audioUk || item.audioUs ? (
           <span className="flex shrink-0 gap-1.5 py-5 pr-5">
-            {(
-              [
-                ["UK", item.audioUk],
-                ["US", item.audioUs],
-              ] as const
-            ).map(([label, url]) =>
-              url ? (
-                <button
-                  key={label}
-                  type="button"
-                  aria-label={`Hear “${item.text}”, ${label}`}
-                  onClick={() => void new Audio(url).play().catch(() => {})}
-                  className="rounded-full border border-line bg-surface px-2 py-0.5 text-xs font-semibold hover:border-accent"
-                >
-                  🔊 {label}
-                </button>
-              ) : null
-            )}
+            <Sounds item={item} />
           </span>
         ) : null}
       </div>
@@ -237,19 +246,24 @@ const POPOVER_WIDTH = 380;
 const PHONE = 640;
 
 /**
- * A highlighted item in the article, tapped (ADR 0031): its card, open, beside the words on a computer and as a sheet
- * at the bottom of a phone's screen. Escape, a tap elsewhere or ✕ closes it.
+ * A highlighted item in the article, tapped (ADR 0031): a short card, beside the words on a computer and as a sheet at
+ * the bottom of a phone's screen: its words, kind, pronunciation, meaning in the learner's language and a short
+ * definition. "See more detail in the Lexical Vocabulary" opens the item's full card in that tab. Escape, a tap
+ * elsewhere or ✕ closes it.
  */
 export function LexicalItemPopover({
   item,
   language,
   rect,
   onClose,
+  onSeeMore,
 }: {
   item: LexicalItem;
   language: string;
   rect: { top: number; bottom: number; left: number };
   onClose: () => void;
+  /** Goes to the item in the Lexical Vocabulary tab. */
+  onSeeMore: () => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -276,10 +290,11 @@ export function LexicalItemPopover({
     ? undefined
     : {
         left: Math.min(Math.max(12, rect.left), window.innerWidth - POPOVER_WIDTH - 12),
-        ...(below + 320 > window.innerHeight ? { bottom: window.innerHeight - rect.top + 8 } : { top: below }),
+        ...(below + 260 > window.innerHeight ? { bottom: window.innerHeight - rect.top + 8 } : { top: below }),
         width: POPOVER_WIDTH,
       };
   const k = KIND[item.kind];
+  const own = item.languages.find((l) => l.language === language);
   return (
     <div
       ref={box}
@@ -287,11 +302,11 @@ export function LexicalItemPopover({
       aria-label={`${item.text}: ${k.one}`}
       tabIndex={-1}
       style={style}
-      className={`z-50 flex max-h-[70vh] flex-col overflow-y-auto border border-line bg-surface font-sans text-ink shadow-xl outline-none ${
-        phone ? "fixed inset-x-0 bottom-0 rounded-t-2xl pb-4" : "fixed rounded-2xl"
+      className={`z-50 flex max-h-[70vh] flex-col gap-3 overflow-y-auto border border-line bg-surface p-5 font-sans text-ink shadow-xl outline-none ${
+        phone ? "fixed inset-x-0 bottom-0 rounded-t-2xl pb-6" : "fixed rounded-2xl"
       }`}
     >
-      <div className="flex items-center gap-2 px-5 pt-4">
+      <div className="flex items-center gap-2">
         <span className={`flex items-center gap-1.5 text-xs font-bold tracking-wide uppercase ${k.ink}`}>
           <span aria-hidden="true" className={`size-2 rounded-full ${k.dot}`} />
           {k.one}
@@ -305,7 +320,31 @@ export function LexicalItemPopover({
           ×
         </button>
       </div>
-      <Card item={item} language={language} open onToggle={onClose} inPopover />
+      <div className="flex flex-col gap-1">
+        <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+          <span className="text-lg font-semibold">{item.text}</span>
+          {item.partOfSpeech ? <span className="text-sm text-muted">({item.partOfSpeech})</span> : null}
+          {item.pronunciation ? <span className="text-sm text-muted">{item.pronunciation}</span> : null}
+        </p>
+        {item.audioUk || item.audioUs ? (
+          <span className="flex gap-1.5">
+            <Sounds item={item} />
+          </span>
+        ) : null}
+      </div>
+      {own?.meaning ? (
+        <p lang={language} className="text-base font-semibold text-accent">
+          {own.meaning}
+        </p>
+      ) : null}
+      {item.definition ? <p className="line-clamp-3 text-sm text-ink">{item.definition}</p> : null}
+      <button
+        type="button"
+        onClick={onSeeMore}
+        className="mt-1 flex items-center justify-center gap-1.5 rounded-full bg-accent px-4 py-2 text-sm font-semibold text-on-accent hover:bg-accent-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      >
+        See more detail in the Lexical Vocabulary <span aria-hidden="true">→</span>
+      </button>
     </div>
   );
 }
@@ -315,10 +354,37 @@ export function LexicalItemPopover({
  * idioms, structures and paraphrase pairs), with meanings and translations in the learner's chosen language. For
  * studying on one's own: nothing to save. The items are also highlighted in the article (ADR 0031).
  */
-export function LexicalPanel({ items, language }: { items: LexicalItem[]; language: string }) {
+export function LexicalPanel({
+  items,
+  language,
+  focus = null,
+}: {
+  items: LexicalItem[];
+  language: string;
+  /** An item to show (from the article's keyword popup): its card opens, scrolled to and briefly lit up. */
+  focus?: { id: string; at: number } | null;
+}) {
   const [kind, setKind] = useState<LexicalItemKind | null>(null);
   // Cards start closed: a list of words and meanings to scan, each opened to study it.
   const [opened, setOpened] = useState<Set<string>>(() => new Set());
+  // A new ask to show an item: open its card, and show every kind if a filter would hide it.
+  const [seenFocus, setSeenFocus] = useState<number | null>(null);
+  if (focus && focus.at !== seenFocus) {
+    setSeenFocus(focus.at);
+    const target = items.find((i) => i.id === focus.id);
+    if (target && kind && kind !== target.kind) setKind(null);
+    if (!opened.has(focus.id)) setOpened(new Set(opened).add(focus.id));
+  }
+  // …then bring it into view under the sticky tabs, with focus on its card for keyboards and screen readers.
+  useEffect(() => {
+    if (!focus) return;
+    const frame = requestAnimationFrame(() => {
+      const card = document.getElementById(`lexical-item-${focus.id}`);
+      card?.scrollIntoView({ behavior: "smooth", block: "start" });
+      card?.querySelector<HTMLButtonElement>("h3 button")?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focus]);
   if (!items.length) return <p className="text-muted">There is no lexical vocabulary for this lesson yet.</p>;
   const kinds = ORDER.filter((k) => items.some((i) => i.kind === k));
   const shown = kind ? items.filter((i) => i.kind === kind) : items;
@@ -391,7 +457,11 @@ export function LexicalPanel({ items, language }: { items: LexicalItem[]; langua
             </h3>
             <ul className="flex flex-col gap-2.5">
               {group.map((item) => (
-                <li key={item.id}>
+                <li
+                  key={focus?.id === item.id ? `${item.id}:${focus.at}` : item.id}
+                  id={`lexical-item-${item.id}`}
+                  className={`scroll-mt-28 rounded-2xl ${focus?.id === item.id ? "lexical-flash" : ""}`}
+                >
                   <Card item={item} language={language} open={opened.has(item.id)} onToggle={() => toggle(item.id)} />
                 </li>
               ))}

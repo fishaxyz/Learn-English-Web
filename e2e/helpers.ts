@@ -176,7 +176,7 @@ export async function hoverText(page: Page, context: string, word: string) {
 }
 
 /** The middle of `word` inside the article's text `context`, scrolled into view first. */
-async function textBox(page: Page, context: string, word: string) {
+export async function textBox(page: Page, context: string, word: string) {
   const measure = (scroll: boolean) =>
     page.evaluate(
       ({ context, word, scroll }) => {

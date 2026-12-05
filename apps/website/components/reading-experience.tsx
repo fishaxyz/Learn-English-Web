@@ -39,6 +39,12 @@ const WORD_HIGHLIGHT = "dictionary-word";
 /** How long the pointer rests on a word before its card opens, and lingers away before a hover card closes. */
 const HOVER_OPEN_MS = 350;
 const HOVER_CLOSE_MS = 250;
+/**
+ * Chunk cards (ADR 0023) open when the mouse rests on a phrase. Turned off for now at the owner's request
+ * (2026-12-05): pointing no longer lights a chunk or opens its card; a tap on a phone still does. Set to true to bring
+ * hovering back.
+ */
+const CHUNK_CARD_HOVER = false;
 /** Shadowing (ADR 0024) is built but hidden for now: set to true to show its switch again. */
 const SHADOWING_SHOWN = false;
 type HighlightRegistry = { set(name: string, h: unknown): void; delete(name: string): void };
@@ -158,6 +164,8 @@ export function ReadingExperience({
     null
   );
   const closeItem = useCallback(() => setOpenItem(null), []);
+  /** The item the keyword popup's "See more detail" asked the Lexical Vocabulary tab to show (`at` counts the asks). */
+  const [lexicalFocus, setLexicalFocus] = useState<{ id: string; at: number } | null>(null);
   /** The highlighted item under a point, with where it is on screen. */
   function itemUnder(x: number, y: number) {
     const container = text.current;
@@ -448,7 +456,7 @@ export function ReadingExperience({
     if (e.pointerType !== "mouse") return;
     // A highlighted item can be clicked: show it.
     if (lexicalOn && text.current) text.current.style.cursor = itemUnder(e.clientX, e.clientY) ? "pointer" : "";
-    if (chunkCardsOn && hoverChunk(e.clientX, e.clientY)) return;
+    if (chunkCardsOn && CHUNK_CARD_HOVER && hoverChunk(e.clientX, e.clientY)) return;
     lightLink(e.clientX, e.clientY, e.target);
     const found = dictionaryOn ? wordUnder(e.clientX, e.clientY) : null;
     if (found) {
@@ -636,6 +644,14 @@ export function ReadingExperience({
     if (at < 0) top.current?.scrollIntoView({ block: "start" });
   }
 
+  /** The keyword popup's "See more detail": its item's full card in the Lexical Vocabulary tab. */
+  function seeMoreDetail() {
+    const id = openItem?.id;
+    closeItem();
+    choose("vocabulary");
+    if (id) setLexicalFocus((now) => ({ id, at: (now?.at ?? 0) + 1 }));
+  }
+
   function onTabKey(e: ReactKeyboardEvent<HTMLDivElement>) {
     const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
     if (!step) return;
@@ -741,12 +757,16 @@ export function ReadingExperience({
                 ]
               : [
                   dictionaryOn ? "Tap a word for its meaning." : "",
-                  chunkCardsOn ? "Point at (or tap) a phrase for its meaning." : "",
+                  chunkCardsOn && CHUNK_CARD_HOVER ? "Point at (or tap) a phrase for its meaning." : "",
                   canHearSentences ? `Tap ${dictionaryOn ? "anywhere else in" : "any"} sentence to hear it.` : "",
                 ]
             )
               .filter(Boolean)
               .join(" ")}
+            {/* Without hovering, chunk cards open by a tap only: said on touch screens, where it works. */}
+            {!shadowing && chunkCardsOn && !CHUNK_CARD_HOVER ? (
+              <span className="pointer-fine:hidden"> Tap a phrase for its meaning.</span>
+            ) : null}
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-full border border-line/70 bg-surface py-1.5 pr-1.5 pl-4 shadow-soft">
@@ -880,6 +900,7 @@ export function ReadingExperience({
                   language={prefs.language}
                   rect={openItem.rect}
                   onClose={closeItem}
+                  onSeeMore={seeMoreDetail}
                 />
               ) : null;
             })()
@@ -908,7 +929,7 @@ export function ReadingExperience({
         hidden={tab !== "vocabulary"}
         className="font-sans"
       >
-        <LexicalPanel items={lexicalItems} language={prefs.language} />
+        <LexicalPanel items={lexicalItems} language={prefs.language} focus={lexicalFocus} />
       </div>
 
       <div
