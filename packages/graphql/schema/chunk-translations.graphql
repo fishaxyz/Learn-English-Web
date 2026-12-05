@@ -7,7 +7,10 @@ type ChunkPiece {
   role: SentenceRole!
   "The English chunk."
   source: String!
+  "Its translation, if it has one (empty when the chunk aligner found no piece for it)."
   text: String
+  "The chunk aligner wasn't sure of this piece (ADR 0037): worth a look."
+  unsure: Boolean!
 }
 
 "An analysed sentence of a draft, its chunks, and their translations (id and status once drafted)."

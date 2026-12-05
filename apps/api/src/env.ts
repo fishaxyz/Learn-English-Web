@@ -47,6 +47,11 @@ const schema = z.object({
    * computer busy without a break. The end-to-end tests set 0.
    */
   PREPARATION_COOLDOWN_SECONDS: z.coerce.number().int().min(0).max(3600).default(180),
+  /**
+   * How chunk-by-chunk translations are made (ADR 0037): "aligner" (the worker's chunk aligner: one light step) or
+   * "qwen" (the local language model: chunks, then chunk links).
+   */
+  CHUNK_TRANSLATION: z.enum(["aligner", "qwen"]).default("aligner"),
   /** Browser origins allowed to call the API, comma-separated. Server-to-server calls don't need it. */
   CORS_ORIGINS: z
     .string()

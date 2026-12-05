@@ -11,6 +11,7 @@ import { ANALYSE_JOB, completeAnalyseJob } from "../modules/analysis/service";
 import { completeTranslateJob, TRANSLATE_JOB } from "../modules/translations/service";
 import { CHUNK_JOB, completeChunkJob } from "../modules/translations/chunks";
 import { CHUNK_LINK_JOB, completeChunkLinkJob } from "../modules/translations/chunk-links";
+import { ALIGN_JOB, completeAlignJob } from "../modules/translations/align";
 import * as bank from "../modules/writing/bank";
 import { completeWriteJob, WRITE_JOB } from "../modules/lessons/auto";
 
@@ -29,13 +30,14 @@ type Completer = (
   result: unknown
 ) => Promise<boolean>;
 /** The jobs of the automatic translation and grammar, each followed by the next step (ADR 0033). */
-const PREPARATION_STEPS: Record<string, { name: "translate" | "analysis" | "chunks" | "links"; complete: Completer }> =
-  {
-    [TRANSLATE_JOB]: { name: "translate", complete: completeTranslateJob },
-    [ANALYSE_JOB]: { name: "analysis", complete: completeAnalyseJob },
-    [CHUNK_JOB]: { name: "chunks", complete: completeChunkJob },
-    [CHUNK_LINK_JOB]: { name: "links", complete: completeChunkLinkJob },
-  };
+type StepName = "translate" | "analysis" | "chunks" | "links" | "align";
+const PREPARATION_STEPS: Record<string, { name: StepName; complete: Completer }> = {
+  [TRANSLATE_JOB]: { name: "translate", complete: completeTranslateJob },
+  [ANALYSE_JOB]: { name: "analysis", complete: completeAnalyseJob },
+  [CHUNK_JOB]: { name: "chunks", complete: completeChunkJob },
+  [CHUNK_LINK_JOB]: { name: "links", complete: completeChunkLinkJob },
+  [ALIGN_JOB]: { name: "align", complete: completeAlignJob },
+};
 
 const worker = (ctx: GraphQLContext) => {
   if (!ctx.isWorker) throw new AppError("FORBIDDEN", "Only the worker can do that");

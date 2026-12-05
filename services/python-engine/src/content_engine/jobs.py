@@ -12,6 +12,7 @@ from urllib.parse import urlsplit, urlunsplit
 import httpx
 from pydantic import BaseModel, Field, ValidationError
 
+from .alignment.aligner import BertAligner, SameWordsAligner, WordAligner, pieces
 from .analysis.sentences import analyse_sentences
 from .dictionary.translate import fake_word_translations, translate_words
 from .dictionary.words import lesson_phrases, lesson_words
@@ -47,6 +48,8 @@ JOB_TYPES = [
     "translations.translate",
     "translations.chunks",
     "translations.chunklinks",
+    # Chunk alignment (ADR 0037): a small model, not the language model, so it never waits for the AI's rests.
+    "translations.align",
     "dictionary.words",
     "dictionary.translate",
     "dictionary.voice",
@@ -208,6 +211,27 @@ class ChunkLinksPayload(BaseModel):
     items: list[LinkItem] = Field(max_length=2000)
 
 
+class AlignChunk(BaseModel):
+    start: int = Field(ge=0)
+    end: int = Field(ge=1)
+
+
+class AlignSentence(BaseModel):
+    blockId: str = Field(min_length=1, max_length=200)
+    start: int = Field(ge=0)
+    source: str = Field(min_length=1, max_length=4000)
+    translation: str = Field(min_length=1, max_length=4000)
+    chunks: list[AlignChunk] = Field(max_length=100)
+
+
+class AlignPayload(BaseModel):
+    """Analysed sentences and their translations, to find each chunk's piece of the translation (ADR 0037)."""
+
+    revisionId: str
+    locale: Literal["vi", "fr", "de"]
+    sentences: list[AlignSentence] = Field(max_length=5000)
+
+
 class TextBlock(BaseModel):
     blockId: str = Field(min_length=1, max_length=200)
     text: str = Field(max_length=100_000)
@@ -319,6 +343,7 @@ class JobRunner:
         upload_transport: httpx.BaseTransport | None = None,
         language_model: LanguageModel | None = None,
         fake_translations: bool = False,
+        aligner: WordAligner | None = None,
         ai_chunk: int = 0,
         ai_rest_seconds: float = 300.0,
         clock: Callable[[], float] = time.monotonic,
@@ -333,6 +358,8 @@ class JobRunner:
         self._rest_until: float | None = None
         self._rest_reported = 0.0
         self._fake_translations = fake_translations
+        # Chunk alignment (ADR 0037): the test stack's translations repeat the English, so they align word for word.
+        self._aligner = aligner or (SameWordsAligner() if fake_translations else BertAligner())
         self._fake_corrector: FakeCorrector | None = None
         self._client = client
         self._provider = provider
@@ -405,6 +432,8 @@ class JobRunner:
                 self._dictionary_translate(job)
             elif job.type == "dictionary.voice":
                 self._dictionary_voice(job)
+            elif job.type == "translations.align":
+                self._align(job)
             elif job.type == "analysis.draft":
                 self._analysis(job)
             elif job.type.startswith("writing."):
@@ -569,6 +598,24 @@ class JobRunner:
         else:
             result = link_chunks(items, payload.locale, self._model, self._log, keep_alive=renew)
         self._client.execute(COMPLETE, {"job": job.id, "token": job.claimToken, "result": result})
+
+    def _align(self, job: Claimed) -> None:
+        payload = AlignPayload.model_validate(job.payload)
+        items = []
+        for sentence in payload.sentences:
+            found = pieces(
+                sentence.source, sentence.translation, [(c.start, c.end) for c in sentence.chunks], self._aligner
+            )
+            items.append(
+                {
+                    "blockId": sentence.blockId,
+                    "start": sentence.start,
+                    "texts": [p.text for p in found],
+                    "targets": [None if p.target_start is None else [p.target_start, p.target_end] for p in found],
+                    "unsure": [p.unsure for p in found],
+                }
+            )
+        self._client.execute(COMPLETE, {"job": job.id, "token": job.claimToken, "result": {"items": items}})
 
     def _analysis(self, job: Claimed) -> None:
         payload = AnalysisPayload.model_validate(job.payload)

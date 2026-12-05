@@ -54,6 +54,8 @@ type DraftTranslations {
 enum PreparationStep {
   TRANSLATE
   ANALYSIS
+  "The chunk aligner (ADR 0037); or, with the language model, CHUNKS then LINKS."
+  ALIGN
   CHUNKS
   LINKS
 }
@@ -67,6 +69,8 @@ type PreparationLanguage {
   "Analysed sentences with chunks to translate."
   chunkable: Int!
   chunked: Int!
+  "Chunks whose piece the chunk aligner wasn't sure of (ADR 0037): worth a look."
+  unsure: Int!
   "False when the local language model didn't answer this language's last translation."
   usedLanguageModel: Boolean
 }

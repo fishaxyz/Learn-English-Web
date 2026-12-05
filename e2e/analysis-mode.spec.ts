@@ -75,11 +75,12 @@ test("a lesson's analysis is made automatically, an editor corrects one, and lea
   await expect(section.getByText("Approved 1 sentence.")).toBeVisible();
   await expect(first.getByText("Approved", { exact: true })).toBeVisible();
 
-  // Chunk by chunk (ADR 0021): the chunks got their own Vietnamese (the test stack marks them "[VI] …"); the editor
+  // Chunk by chunk (ADR 0021, 0037): the chunk aligner found each chunk's piece of the Vietnamese (the test stack's
+  // translation repeats the English after "[VI]", so each chunk's piece is its own words); the editor
   // can still change one.
   const chunks = page.locator("#translation").getByRole("region", { name: "Chunk by chunk" });
   await expect(chunks.getByText("2 approved · 0 to check · 0 not translated")).toBeVisible();
-  await expect(chunks.getByRole("textbox", { name: "Vietnamese for “Her commute”" })).toHaveValue("[VI] Her commute");
+  await expect(chunks.getByRole("textbox", { name: "Vietnamese for “Her commute”" })).toHaveValue("Her commute");
   await chunks.getByRole("textbox", { name: "Vietnamese for “long”" }).fill("dài");
   await chunks.getByRole("button", { name: "Approve the chunks of “Her commute is long.”" }).click();
   await expect(chunks.getByRole("textbox", { name: "Vietnamese for “long”" })).toHaveValue("dài");
@@ -148,7 +149,8 @@ test("a lesson's analysis is made automatically, an editor corrects one, and lea
   await expect(article.getByText("Each chunk's translation is beneath it.", { exact: false })).toBeVisible();
   const longChunk = article.getByText("dài", { exact: true });
   await expect(longChunk).toBeVisible();
-  await expect(article.getByText("[VI] Her commute", { exact: true })).toBeVisible();
+  // The chunk's translation sits beneath it, outside the lesson text.
+  await expect(article.locator("[data-extra]").getByText("Her commute", { exact: true }).first()).toBeVisible();
   const background = () => longChunk.evaluate((el) => getComputedStyle(el).backgroundColor);
   const before = await background();
   await longChunk.hover();

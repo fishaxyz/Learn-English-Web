@@ -1,7 +1,7 @@
 import { testDatabaseUrl } from "@english/database/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { RichTextDocument } from "../src/modules/rich-text";
-import { setAutomaticPreparation, setPreparationCooldown } from "../src/modules/translations/prepare";
+import { setAutomaticPreparation, setChunkMethod, setPreparationCooldown } from "../src/modules/translations/prepare";
 import { codeOf, createHarness, type Harness } from "./helpers";
 
 // A reading's translation and grammar are made automatically (ADR 0032) from the Script step (ADR 0034), one step at
@@ -21,7 +21,13 @@ const AGAIN = `mutation($loc: ID!) { prepareAgain(localizationId: $loc) }`;
 const APPLY = `mutation($loc: ID!, $locales: [String!]!) { applyTranslation(localizationId: $loc, locales: $locales) }`;
 const PUBLIC = `query($slug: String!) { resourceBySlug(kind: READING, slug: $slug) { ... on ReadingResource {
   translations { locale text } analysis { start } chunkTranslations { locale } } } }`;
-const TYPES = ["translations.translate", "analysis.draft", "translations.chunks", "translations.chunklinks"];
+const TYPES = [
+  "translations.translate",
+  "analysis.draft",
+  "translations.chunks",
+  "translations.chunklinks",
+  "translations.align",
+];
 
 const TEXT = "Birds sing. Lamps attract insects.";
 const doc = (text: string): RichTextDocument => ({
@@ -96,10 +102,13 @@ describe.skipIf(!testDatabaseUrl)("automatic translation and grammar", () => {
     h = await createHarness();
     setAutomaticPreparation(true);
     setPreparationCooldown(0);
+    // These tests use the language model for the chunks (CHUNK_TRANSLATION=qwen); the aligner is tested below.
+    setChunkMethod("qwen");
   }, 60_000);
   afterAll(async () => {
     setAutomaticPreparation(false);
     setPreparationCooldown(180);
+    setChunkMethod("aligner");
     await h?.drop();
   });
 
@@ -323,5 +332,164 @@ describe.skipIf(!testDatabaseUrl)("automatic translation and grammar", () => {
     const after = (await state(id)).preparation;
     expect(after).toMatchObject({ step: "CHUNKS" });
     expect(after.languages[0]).toMatchObject({ translated: 1 });
+  });
+});
+
+// Chunk alignment (ADR 0037): with CHUNK_TRANSLATION=aligner (the default), each language's chunks are one step: the
+// worker's chunk aligner finds each chunk's piece of the sentence translation, its translation and its link at once.
+describe.skipIf(!testDatabaseUrl)("chunk alignment", () => {
+  let h: Harness;
+  beforeAll(async () => {
+    h = await createHarness();
+    setAutomaticPreparation(true);
+    setPreparationCooldown(0);
+    setChunkMethod("aligner");
+  }, 60_000);
+  afterAll(async () => {
+    setAutomaticPreparation(false);
+    setPreparationCooldown(180);
+    await h?.drop();
+  });
+
+  const owner = () => ({ token: h.people.ownerA.token });
+  const claim = async (type: string) => (await h.gql(CLAIM(type), {}, { worker: true })).data?.claimJob as Job | null;
+  const only = async (type: string, locale?: string) => {
+    for (const other of TYPES.filter((t) => t !== type)) expect(await claim(other), other).toBeNull();
+    const job = (await claim(type))!;
+    expect(job, type).toBeTruthy();
+    if (locale) expect(job.payload.locale).toBe(locale);
+    return job;
+  };
+  const complete = async (job: Job, result: unknown) => {
+    const r = await h.gql(COMPLETE, { job: job.id, token: job.claimToken, result }, { worker: true });
+    expect(r.errors).toBeUndefined();
+  };
+  const CHUNKS = `query($id: ID!) { editorialResource(id: $id) { localizations { draft {
+    chunkTranslations(locale: "vi") { sentences { autoApproved chunks { source text unsure } } }
+    translations(locale: "vi") { sentences { translation { chunkLinks { start end targetStart targetEnd } } } }
+    preparation { step languages { locale chunked unsure } } } } } }`;
+
+  it("aligns each chunk after the translation and Analysis Mode: its piece, its link, and worth a look", async () => {
+    const created = await h.gql(
+      CREATE,
+      { input: { siteId: h.a.siteId, kind: "READING", slug: "aligned-birds", title: "Birds", body: doc(TEXT) } },
+      owner()
+    );
+    const r = created.data?.createResource as { id: string; localizations: { id: string }[] };
+    const [id, loc] = [r.id, r.localizations[0]!.id];
+    expect((await h.gql(APPLY, { loc, locales: ["vi"] }, owner())).errors).toBeUndefined();
+    await complete(await only("translations.translate", "vi"), {
+      ai: true,
+      items: [
+        { blockId: "para-1", start: 0, text: "Chim hót." },
+        { blockId: "para-1", start: 12, text: "Đèn thu hút côn trùng." },
+      ],
+    });
+    await complete(await only("analysis.draft"), ANALYSIS);
+
+    // One step for the chunks: no language-model chunks or links.
+    const align = await only("translations.align", "vi");
+    expect(align.payload.sentences).toEqual([
+      {
+        blockId: "para-1",
+        start: 0,
+        source: "Birds sing.",
+        translation: "Chim hót.",
+        chunks: [
+          { start: 0, end: 5 },
+          { start: 6, end: 10 },
+        ],
+      },
+      {
+        blockId: "para-1",
+        start: 12,
+        source: "Lamps attract insects.",
+        translation: "Đèn thu hút côn trùng.",
+        chunks: [
+          { start: 0, end: 5 },
+          { start: 6, end: 13 },
+          { start: 14, end: 21 },
+        ],
+      },
+    ]);
+    await complete(align, {
+      items: [
+        {
+          blockId: "para-1",
+          start: 0,
+          texts: ["Chim", "hót"],
+          targets: [
+            [0, 4],
+            [5, 8],
+          ],
+          unsure: [false, false],
+        },
+        {
+          blockId: "para-1",
+          start: 12,
+          texts: ["Đèn", "thu hút", ""],
+          targets: [[0, 3], [4, 11], null],
+          unsure: [false, false, true],
+        },
+      ],
+    });
+    for (const type of TYPES) expect(await claim(type), type).toBeNull();
+
+    const draft = (
+      (await h.gql(CHUNKS, { id }, owner())).data?.editorialResource as {
+        localizations: { draft: Record<string, any> }[];
+      }
+    ).localizations[0]!.draft;
+    expect(draft.chunkTranslations.sentences.map((s: any) => s.chunks)).toEqual([
+      [
+        { source: "Birds", text: "Chim", unsure: false },
+        { source: "sing", text: "hót", unsure: false },
+      ],
+      [
+        { source: "Lamps", text: "Đèn", unsure: false },
+        { source: "attract", text: "thu hút", unsure: false },
+        { source: "insects", text: "", unsure: true },
+      ],
+    ]);
+    expect(draft.chunkTranslations.sentences.every((s: any) => s.autoApproved)).toBe(true);
+    // The pieces are the links too (the empty one has none).
+    expect(draft.translations.sentences[1].translation.chunkLinks).toEqual([
+      { start: 0, end: 5, targetStart: 0, targetEnd: 3 },
+      { start: 6, end: 13, targetStart: 4, targetEnd: 11 },
+    ]);
+    expect(draft.preparation).toMatchObject({ step: null, languages: [{ locale: "vi", chunked: 2, unsure: 1 }] });
+  });
+
+  it("drops pieces found for a translation that changed meanwhile", async () => {
+    const created = await h.gql(
+      CREATE,
+      { input: { siteId: h.a.siteId, kind: "READING", slug: "stale-birds", title: "Birds", body: doc(TEXT) } },
+      owner()
+    );
+    const r = created.data?.createResource as { id: string; localizations: { id: string }[] };
+    const loc = r.localizations[0]!.id;
+    await h.gql(APPLY, { loc, locales: ["vi"] }, owner());
+    await complete((await claim("translations.translate"))!, {
+      ai: true,
+      items: [
+        { blockId: "para-1", start: 0, text: "Chim hót." },
+        { blockId: "para-1", start: 12, text: "Đèn thu hút côn trùng." },
+      ],
+    });
+    await complete((await claim("analysis.draft"))!, ANALYSIS);
+    const align = (await claim("translations.align"))!;
+    // Wrong lengths and a translation it wasn't given: nothing is kept.
+    await complete(align, {
+      items: [
+        { blockId: "para-1", start: 0, texts: ["Chim"], targets: [[0, 4]], unsure: [false] },
+        { blockId: "para-1", start: 99, texts: ["x"], targets: [null], unsure: [true] },
+      ],
+    });
+    const draft = (
+      (await h.gql(CHUNKS, { id: r.id }, owner())).data?.editorialResource as {
+        localizations: { draft: Record<string, any> }[];
+      }
+    ).localizations[0]!.draft;
+    expect(draft.preparation.languages[0]).toMatchObject({ chunked: 0, unsure: 0 });
   });
 });

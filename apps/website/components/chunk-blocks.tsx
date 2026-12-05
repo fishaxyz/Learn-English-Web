@@ -55,7 +55,8 @@ export function chunkedChildren(
               lang={lang}
               className={`rounded-b-md px-0.5 pb-1 font-sans text-[0.72em] leading-snug font-semibold transition-colors ${tint.ink} ${tint.hover}`}
             >
-              {c.text}
+              {/* A chunk the aligner found no piece for (ADR 0037) keeps its line. */}
+              {c.text || "\u00a0"}
             </span>
           </span>
         );

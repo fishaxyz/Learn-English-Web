@@ -29,7 +29,7 @@ export const CHUNK_LOCALES = ["vi", "fr", "de"] as const;
 const MAX_TEXT = 400;
 
 export const prefix = (revisionId: string, locale: string) => `chunks:${revisionId}:${locale}:`;
-const at = (s: { blockId: string; start: number }) => `${s.blockId}:${s.start}`;
+export const at = (s: { blockId: string; start: number }) => `${s.blockId}:${s.start}`;
 
 function checkLocale(locale: string) {
   if (!(CHUNK_LOCALES as readonly string[]).includes(locale)) {
@@ -38,17 +38,17 @@ function checkLocale(locale: string) {
 }
 
 type Chunk = { start: number; end: number; role: Role; source: string };
-type AnalysedSentence = { blockId: string; start: number; end: number; source: string; chunks: Chunk[] };
+export type AnalysedSentence = { blockId: string; start: number; end: number; source: string; chunks: Chunk[] };
 
 /** The places and roles of a sentence's chunks, to tell whether a translation was made from these chunks. */
-const shape = (chunks: { start: number; end: number; role: Role }[]) =>
+export const shape = (chunks: { start: number; end: number; role: Role }[]) =>
   chunks.map((c) => `${c.start}-${c.end}-${c.role}`).join(",");
 
 /**
  * The draft's sentences that have an approved analysis, each with its chunks (Analysis Mode parts, now from the
  * sentence's start) and their English text.
  */
-async function analysedSentences(db: Db, revision: Pick<RevisionModel, "id" | "richText">) {
+export async function analysedSentences(db: Db, revision: Pick<RevisionModel, "id" | "richText">) {
   const approved = await db
     .select()
     .from(analyses)
@@ -72,7 +72,7 @@ async function analysedSentences(db: Db, revision: Pick<RevisionModel, "id" | "r
 }
 
 /** A row still fits its sentence: the same English, the same chunks. */
-const fits = (row: typeof rows.$inferSelect, sentence: AnalysedSentence) =>
+export const fits = (row: typeof rows.$inferSelect, sentence: AnalysedSentence) =>
   row.sourceText === sentence.source && shape(row.chunks) === shape(sentence.chunks);
 
 /** Asks the worker to translate the chunks of the analysed sentences that have no fitting translation yet. */
@@ -205,7 +205,7 @@ export async function chunkTranslationsFor(db: Database, revision: RevisionModel
         translationId: ok?.id ?? null,
         status: (ok?.status as "DRAFT" | "APPROVED" | undefined) ?? null,
         autoApproved: ok?.status === "APPROVED" && !ok.decidedBy,
-        chunks: s.chunks.map((c, i) => ({ ...c, text: ok?.chunks[i]?.text ?? null })),
+        chunks: s.chunks.map((c, i) => ({ ...c, text: ok?.chunks[i]?.text ?? null, unsure: !!ok?.chunks[i]?.unsure })),
       };
     }),
   };
