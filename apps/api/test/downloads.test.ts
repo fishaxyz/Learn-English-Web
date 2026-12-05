@@ -252,9 +252,10 @@ describe.skipIf(!testDatabaseUrl)("lesson downloads", () => {
     expect(texts(readingTest(lesson).blocks)).toEqual([
       "title: The Vanishing Dark",
       "You should spend about 20 minutes on Questions 1–6, which are based on the Reading Passage below.",
-      "A| More than 80 per cent of the world's population lives under artificial light.",
-      "B| Roughly one in three of them died before dawn.",
-      "C| That rhythm has been disrupted on an extraordinary scale.",
+      // Each paragraph starts with its letter in brackets, as the owner's script files write it.
+      "[A] More than 80 per cent of the world's population lives under artificial light.",
+      "[B] Roughly one in three of them died before dawn.",
+      "[C] That rhythm has been disrupted on an extraordinary scale.",
       "---",
       "heading: Questions 1–2",
       "Which paragraph contains the following information?",
@@ -384,9 +385,9 @@ describe.skipIf(!testDatabaseUrl)("lesson downloads", () => {
     }
     const lesson = (await publishedLesson(h.t.db, live))!;
     expect(texts(analysisPassage(lesson).blocks).slice(-3)).toEqual([
-      "~ More than 80 per cent of the world's population lives under artificial light.",
-      "~ Roughly one in three of them died before dawn.",
-      "~ SThat rhythm Vhas been disrupted on an extraordinary scale.",
+      "~ [A] More than 80 per cent of the world's population lives under artificial light.",
+      "~ [B] Roughly one in three of them died before dawn.",
+      "~ [C] SThat rhythm Vhas been disrupted on an extraordinary scale.",
     ]);
   });
 
@@ -415,24 +416,24 @@ describe.skipIf(!testDatabaseUrl)("lesson downloads", () => {
     const lesson = (await publishedLesson(h.t.db, live))!;
     const plain = article(lesson, { translation: null, analysis: false, color: "1f4e8c" });
     expect(plain.title).toBe(lesson.title);
-    const passage = texts(plain.blocks).filter((t) => /^[A-Z]\| /.test(t));
-    expect(passage.at(-1)).toBe(`${String.fromCharCode(64 + lesson.passage.length)}| ${sentence}`);
+    const passage = texts(plain.blocks).filter((t) => /^\[[A-Z]\] /.test(t));
+    expect(passage.at(-1)).toBe(`[${String.fromCharCode(64 + lesson.passage.length)}] ${sentence}`);
 
     // With the translation: the sentence, then its translation under it, in the learner's colour.
     const translated = article(lesson, { translation: "vi", analysis: false, color: "1e6b4f" });
     expect(translated.title).toBe(`${lesson.title} – with Vietnamese translation`);
     expect(texts(translated.blocks).slice(-2)).toEqual([
-      `${String.fromCharCode(64 + lesson.passage.length)}| ${sentence}`,
+      `[${String.fromCharCode(64 + lesson.passage.length)}] ${sentence}`,
       "Nhịp điệu đó đã bị phá vỡ trên quy mô phi thường.",
     ]);
-    expect(translated.blocks.at(-1)).toMatchObject({ type: "paragraph", label: "", runs: [{ color: "1e6b4f" }] });
+    expect(translated.blocks.at(-1)).toMatchObject({ type: "paragraph", runs: [{ color: "1e6b4f" }] });
 
     // With both: the legend, then each coloured sentence with its translation under it.
     const both = article(lesson, { translation: "vi", analysis: true, color: "1f4e8c" });
     expect(both.title).toBe(`${lesson.title} – with Vietnamese translation and Analysis Mode`);
     expect(texts(both.blocks)).toContain("heading: The passage");
     expect(texts(both.blocks).slice(-2)).toEqual([
-      `~ ${String.fromCharCode(64 + lesson.passage.length)}| SThat rhythm Vhas been disrupted on an extraordinary scale.`,
+      `~ [${String.fromCharCode(64 + lesson.passage.length)}] SThat rhythm Vhas been disrupted on an extraordinary scale.`,
       "Nhịp điệu đó đã bị phá vỡ trên quy mô phi thường.",
     ]);
 

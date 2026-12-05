@@ -82,3 +82,11 @@ Every document's text is black (#000000), as the owner chose: body text, titles,
 numbers (before: #1a1a1a, with notes in grey #555555). Word files set black as the document's default colour, not
 Word's "automatic" one. Only translations (the learner's translation colour) and Analysis Mode (its coloured letters
 and highlights) keep colour.
+
+## Update (2026-12-05): "[A] …" paragraph letters
+
+A passage's paragraphs start with their letter in bold brackets, as the owner's script files write them:
+"**[A]** For most of the Earth's history…", "**[B]** Insects are…". This replaces the letter hanging in a column to
+the left, in the Reading test, the article download and the Analysis Mode passage (which is now lettered too). With
+translations, the letter starts the paragraph's first sentence. A passage of one paragraph has no letter. Question
+numbers and option letters keep their hanging layout.

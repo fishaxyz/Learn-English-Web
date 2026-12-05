@@ -40,6 +40,8 @@ type Question = ExerciseSetInput["questions"][number];
 const letter = (i: number) => String.fromCharCode(65 + i);
 const ROMAN = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi", "xii", "xiii", "xiv", "xv"];
 const text = (t: string, more: Omit<Run, "text"> = {}): Run => ({ text: t, ...more });
+/** A passage paragraph's letter, at the start of its text as the owner's script files write it: "[A] …". */
+const paragraphMark = (i: number): Run => text(`[${letter(i)}] `, { bold: true });
 
 /** How many numbers a question takes on the paper: one per item, gap or letter to choose. */
 function marks(q: Question) {
@@ -174,7 +176,7 @@ function questionBlocks(q: Question, start: number): Block[] {
   }
 }
 
-/** The Reading test: the passage (paragraphs lettered A, B, C…) then every set of questions. */
+/** The Reading test: the passage (paragraphs lettered "[A] …", "[B] …") then every set of questions. */
 export function readingTest(lesson: DownloadLesson): LessonDocument {
   const sets = numbered(lesson.sets);
   const last = sets.at(-1)?.to ?? 0;
@@ -194,8 +196,7 @@ export function readingTest(lesson: DownloadLesson): LessonDocument {
   blocks.push(
     ...lesson.paragraphs.map((p, i): Block => ({
       type: "paragraph",
-      runs: [text(p)],
-      ...(lettered ? { label: letter(i) } : {}),
+      runs: lettered ? [paragraphMark(i), text(p)] : [text(p)],
     }))
   );
   for (const [i, { set, from, to, starts }] of sets.entries()) {
@@ -421,7 +422,10 @@ export function analysisPassage(lesson: DownloadLesson): LessonDocument {
     ...analysisLegend(),
     { type: "heading", text: "The passage" },
   ];
-  for (const p of lesson.passage) blocks.push({ type: "marked", runs: markedRuns(p) });
+  const lettered = lesson.passage.length > 1;
+  for (const [i, p] of lesson.passage.entries()) {
+    blocks.push({ type: "marked", runs: lettered ? [paragraphMark(i), ...markedRuns(p)] : markedRuns(p) });
+  }
   return { title: `${lesson.title} – Analysis Mode`, blocks };
 }
 
@@ -475,7 +479,7 @@ function pieces(p: DownloadParagraph, translations: DownloadTranslation[]) {
 }
 
 /**
- * The passage as the learner reads it (ADR 0013, update 2026-12-05): the title, summary and paragraphs, lettered,
+ * The passage as the learner reads it (ADR 0013, update 2026-12-05): the title, summary and paragraphs, lettered "[A] …",
  * with whatever is switched on. With the translation, each sentence's translation comes under it, in the learner's
  * translation colour; with Analysis Mode, each part is coloured and lettered, clauses in brackets, and a legend comes
  * first; with both, both.
@@ -490,25 +494,22 @@ export function article(lesson: DownloadLesson, options: ArticleOptions): Lesson
   if (lesson.summary) blocks.push({ type: "subtitle", text: lesson.summary });
   if (analysis) blocks.push(...analysisLegend(), { type: "heading", text: "The passage" });
   const lettered = lesson.passage.length > 1;
-  const sentence = (p: DownloadParagraph, label: string | undefined): Block =>
+  // A paragraph (or its first sentence) starts with its letter, "[A] …", when the passage has several.
+  const sentence = (p: DownloadParagraph, mark: Run | null): Block =>
     analysis
-      ? { type: "marked", runs: markedRuns(p), ...(label !== undefined ? { label } : {}) }
-      : { type: "paragraph", runs: [text(p.text.trim())], ...(label !== undefined ? { label } : {}) };
+      ? { type: "marked", runs: mark ? [mark, ...markedRuns(p)] : markedRuns(p) }
+      : { type: "paragraph", runs: mark ? [mark, text(p.text.trim())] : [text(p.text.trim())] };
   for (const [i, p] of lesson.passage.entries()) {
-    const label = lettered ? letter(i) : undefined;
+    const mark = lettered ? paragraphMark(i) : null;
     if (!language) {
-      blocks.push(sentence(p, label));
+      blocks.push(sentence(p, mark));
       continue;
     }
-    // Sentence by sentence, each translation under its sentence; the paragraph's letter on its first line.
+    // Sentence by sentence, each translation under its sentence; the paragraph's letter starts its first sentence.
     for (const [j, piece] of pieces(p, translations).entries()) {
-      blocks.push(sentence(slice(p, piece.from, piece.to), label === undefined ? undefined : j === 0 ? label : ""));
+      blocks.push(sentence(slice(p, piece.from, piece.to), j === 0 ? mark : null));
       if (piece.translation) {
-        blocks.push({
-          type: "paragraph",
-          runs: [text(piece.translation, { color: options.color })],
-          ...(label !== undefined ? { label: "" } : {}),
-        });
+        blocks.push({ type: "paragraph", runs: [text(piece.translation, { color: options.color })] });
       }
     }
   }
