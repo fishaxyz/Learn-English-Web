@@ -475,6 +475,135 @@ export async function archiveResource(db: Database, actorUserId: string | null, 
   });
 }
 
+/** What a deleted resource leaves to tidy up outside the database. */
+export type DeletedResource = {
+  siteId: string;
+  kind: Kind;
+  slugs: string[];
+  /** Stored files only this lesson used (its voice-overs and media): their records are gone, the bytes go next. */
+  objectKeys: string[];
+};
+
+/**
+ * Deletes a lesson for good, with every revision and part (ADR 0040). A lesson that was ever published must be
+ * archived first, so nothing disappears from the site by accident. Its background jobs are cancelled, and media
+ * nothing else uses (the Quick dictionary's audio is shared, so it stays) is removed.
+ */
+export async function deleteResource(
+  db: Database,
+  actorUserId: string | null,
+  resourceId: string
+): Promise<DeletedResource> {
+  return translateDbErrors(() =>
+    db.transaction(async (tx) => {
+      const [row] = await tx.select().from(resources).where(eq(resources.id, resourceId)).for("update");
+      if (!row) throw notFound("Resource");
+      const locs = await tx
+        .select({ id: loc.id, slug: loc.slug })
+        .from(loc)
+        .where(eq(loc.resourceId, resourceId))
+        .for("update");
+      const revs = locs.length
+        ? await tx
+            .select({ id: rev.id, status: rev.status, title: rev.title, revisionNo: rev.revisionNo })
+            .from(rev)
+            .where(
+              inArray(
+                rev.localizationId,
+                locs.map((l) => l.id)
+              )
+            )
+        : [];
+      const everPublished = revs.some((r) => r.status === "PUBLISHED" || r.status === "SUPERSEDED");
+      if (everPublished && !row.archivedAt) {
+        throw conflict("This lesson has been published: archive it first, then delete it");
+      }
+      const revIds = revs.map((r) => r.id);
+
+      // Its files, before their links go with the revisions.
+      const assetIds = revIds.length
+        ? [
+            ...new Set(
+              [
+                ...(await tx
+                  .select({ id: schema.audioTracks.assetId })
+                  .from(schema.audioTracks)
+                  .where(inArray(schema.audioTracks.revisionId, revIds))),
+                ...(await tx
+                  .select({ id: schema.revisionMedia.assetId })
+                  .from(schema.revisionMedia)
+                  .where(inArray(schema.revisionMedia.revisionId, revIds))),
+              ]
+                .map((a) => a.id)
+                .filter((id): id is string => !!id)
+            ),
+          ]
+        : [];
+
+      // Work still waiting or running for it stops: a worker's result is refused once its job isn't RUNNING.
+      if (revIds.length) {
+        await tx
+          .update(schema.jobs)
+          .set({ status: "CANCELLED", lastError: "The lesson was deleted", claimToken: null, leaseUntil: null })
+          .where(
+            and(
+              eq(schema.jobs.siteId, row.siteId),
+              inArray(schema.jobs.status, ["QUEUED", "RUNNING"]),
+              inArray(sql`${schema.jobs.payloadJson}->>'revisionId'`, revIds)
+            )
+          );
+      }
+
+      // The one exception to "published revisions are immutable" (migration 0035): this transaction only.
+      await tx.execute(sql`select set_config('app.deleting_resource', ${resourceId}, true)`);
+      await tx.delete(resources).where(eq(resources.id, resourceId));
+
+      const removed = assetIds.length
+        ? await tx
+            .delete(schema.mediaAssets)
+            .where(
+              and(
+                inArray(schema.mediaAssets.id, assetIds),
+                sql`not exists (select 1 from audio_tracks t where t.asset_id = ${schema.mediaAssets.id})`,
+                sql`not exists (select 1 from revision_media m where m.asset_id = ${schema.mediaAssets.id})`,
+                sql`not exists (select 1 from dictionary_entries d
+                  where ${schema.mediaAssets.id} in (d.audio_uk_asset_id, d.audio_us_asset_id))`,
+                sql`not exists (select 1 from dictionary_phrases p
+                  where ${schema.mediaAssets.id} in (p.audio_uk_asset_id, p.audio_us_asset_id))`
+              )
+            )
+            .returning({ objectKey: schema.mediaAssets.objectKey })
+        : [];
+
+      const latest = revs.reduce<(typeof revs)[number] | undefined>(
+        (a, r) => (!a || r.revisionNo > a.revisionNo ? r : a),
+        undefined
+      );
+      await audit(tx, {
+        siteId: row.siteId,
+        actorUserId,
+        action: "resource.deleted",
+        entityType: "resource",
+        entityId: row.id,
+        data: {
+          kind: row.kind,
+          title: latest?.title ?? null,
+          slugs: locs.map((l) => l.slug),
+          revisions: revs.length,
+          wasPublished: everPublished,
+          files: removed.length,
+        },
+      });
+      return {
+        siteId: row.siteId,
+        kind: row.kind,
+        slugs: locs.map((l) => l.slug),
+        objectKeys: removed.map((r) => r.objectKey),
+      };
+    })
+  );
+}
+
 /** Seed and tests: pins sense revisions into a collection draft. */
 export async function setCollectionItems(tx: Tx, siteId: string, revisionId: string, senseRevisionIds: string[]) {
   await tx.delete(schema.collectionItems).where(eq(schema.collectionItems.revisionId, revisionId));

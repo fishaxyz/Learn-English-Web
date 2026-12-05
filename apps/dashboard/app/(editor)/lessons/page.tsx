@@ -35,6 +35,7 @@ export default async function ReadingLibraryPage({
       topics={topics}
       newHref={can.write(membership.role) ? `/lessons/new?site=${membership.site.id}` : null}
       autoHref={can.autoLesson(membership.role) ? `/lessons/auto?site=${membership.site.id}` : null}
+      canDelete={can.delete(membership.role)}
       websiteUrl={serverEnv().WEBSITE_URL}
     />
   );

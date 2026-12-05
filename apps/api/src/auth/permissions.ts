@@ -13,6 +13,8 @@ const RULES = {
   /** Publish a draft straight away, without the review queue: people who may both write and approve. */
   "content.publishNow": ["OWNER", "ADMIN"],
   "content.archive": ["OWNER", "ADMIN"],
+  /** Delete a lesson for good (ADR 0040): never-published drafts, or archived lessons. */
+  "content.delete": ["OWNER", "ADMIN"],
   "lexicon.write": ["OWNER", "ADMIN", "EDITOR"],
   "lexicon.publish": ["OWNER", "ADMIN", "REVIEWER"],
   /** Approving a lesson's vocabulary sheet items (ADR 0030): editors add the sheet, an owner or admin approves. */

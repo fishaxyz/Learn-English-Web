@@ -35,6 +35,7 @@ import {
   SuggestQuestionsDocument,
   type QuestionSuggestionsFieldsFragment,
   ArchiveResourceDocument,
+  DeleteResourceDocument,
   DeleteAudioTrackDocument,
   DraftAudioDocument,
   RequestConversationVoiceoverDocument,
@@ -55,6 +56,7 @@ import {
   type EditorialSummaryFragment,
   type SenseSearchQuery,
 } from "@english/graphql";
+import { revalidatePath } from "next/cache";
 import { editorMutation, editorQuery, explain } from "../../../../lib/api";
 
 // Every action asks the API, which checks the editor's role and the draft's version; these only translate.
@@ -120,6 +122,20 @@ export async function startDraft(localizationId: string) {
 
 export async function archive(resourceId: string) {
   return attempt(async () => (await editorMutation(ArchiveResourceDocument, { resourceId })).archiveResource);
+}
+
+/**
+ * Owners and admins: delete a lesson for good (ADR 0040). Only a never-published lesson, or an archived one; the
+ * API checks again and refuses the rest.
+ */
+export async function deleteLesson(resourceId: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  try {
+    await editorMutation(DeleteResourceDocument, { resourceId });
+  } catch (error) {
+    return { ok: false, message: explain(error) };
+  }
+  revalidatePath("/lessons");
+  return { ok: true };
 }
 
 /** Published word senses on the lesson's site, for vocabulary links. */

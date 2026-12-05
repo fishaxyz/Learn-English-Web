@@ -213,6 +213,10 @@ mutation ArchiveResource($resourceId: ID!) {
   }
 }
 
+mutation DeleteResource($resourceId: ID!) {
+  deleteResource(resourceId: $resourceId)
+}
+
 fragment SenseRevisionFields on SenseRevision {
   id
   revisionNo

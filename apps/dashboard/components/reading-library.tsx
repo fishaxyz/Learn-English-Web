@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { deleteLesson } from "../app/(editor)/lessons/[id]/actions";
 import {
   inTab,
   isReady,
@@ -47,8 +48,25 @@ const placeBelowOrAbove = (r: DOMRect) => {
     : { top: r.bottom + 4, right };
 };
 
-/** The "…" menu on each reading: edit, preview, and the live page when there is one. */
-function RowMenu({ row, websiteUrl }: { row: ReadingRow; websiteUrl: string }) {
+type Notice = { tone: "good" | "bad"; text: string };
+
+/**
+ * The "…" menu on each reading: edit, preview, the live page when there is one, and, for owners and admins, Delete
+ * (ADR 0040): a never-published or archived lesson only; a published one must be archived first.
+ */
+function RowMenu({
+  row,
+  websiteUrl,
+  canDelete,
+  onNotice,
+}: {
+  row: ReadingRow;
+  websiteUrl: string;
+  canDelete: boolean;
+  onNotice: (notice: Notice) => void;
+}) {
+  const router = useRouter();
+  const [deleting, startDelete] = useTransition();
   // Placed against the window, so the table's sideways scrolling can't clip it; above the button near the bottom.
   const [open, setOpen] = useState<{ top?: number; bottom?: number; right: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -109,6 +127,36 @@ function RowMenu({ row, websiteUrl }: { row: ReadingRow; websiteUrl: string }) {
               View on the website<span className="sr-only"> (opens in a new tab)</span>
             </a>
           ) : null}
+          {canDelete ? (
+            row.deletable ? (
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => {
+                  const title = titleCase(row.title);
+                  if (
+                    !window.confirm(
+                      `Delete “${title}” for good?\n\nIts script, vocabulary, questions, translations and voice-overs are all deleted. This can't be undone.`
+                    )
+                  )
+                    return;
+                  setOpen(null);
+                  startDelete(async () => {
+                    const result = await deleteLesson(row.id);
+                    onNotice(
+                      result.ok ? { tone: "good", text: `Deleted “${title}”.` } : { tone: "bad", text: result.message }
+                    );
+                    if (result.ok) router.refresh();
+                  });
+                }}
+                className={`${item} w-full text-left text-bad disabled:opacity-50`}
+              >
+                Delete…
+              </button>
+            ) : (
+              <p className="px-3 py-2 text-xs text-muted">To delete a published lesson, archive it first.</p>
+            )
+          ) : null}
         </div>
       ) : null}
     </div>
@@ -152,6 +200,7 @@ export function ReadingLibrary({
   topics,
   newHref,
   autoHref,
+  canDelete,
   websiteUrl,
 }: {
   rows: ReadingRow[];
@@ -165,8 +214,11 @@ export function ReadingLibrary({
   newHref: string | null;
   /** Owners and admins: the AI writes a lesson (ADR 0029). */
   autoHref: string | null;
+  /** Owners and admins may delete lessons (ADR 0040). */
+  canDelete: boolean;
   websiteUrl: string;
 }) {
+  const [notice, setNotice] = useState<Notice | null>(null);
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -277,7 +329,7 @@ export function ReadingLibrary({
             <span aria-hidden="true" className="grid size-12 place-items-center rounded-2xl bg-paper text-2xl">
               {topicEmoji(r.topics[0]?.slug)}
             </span>
-            <RowMenu row={r} websiteUrl={websiteUrl} />
+            <RowMenu row={r} websiteUrl={websiteUrl} canDelete={canDelete} onNotice={setNotice} />
           </div>
           <Link href={`/lessons/${r.id}`} className="text-lg font-semibold leading-snug hover:underline">
             {titleCase(r.title)}
@@ -330,6 +382,16 @@ export function ReadingLibrary({
         </div>
       </div>
 
+      <div aria-live="polite">
+        {notice ? (
+          <p
+            className={`rounded-2xl border px-4 py-3 text-sm ${notice.tone === "bad" ? "border-bad text-bad" : "border-line bg-surface text-good"}`}
+          >
+            {notice.text}
+          </p>
+        ) : null}
+      </div>
+
       <ul className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         {stats.map((s) => (
           <li key={s.label}>
@@ -365,16 +427,11 @@ export function ReadingLibrary({
                   onClick={() => set({ topic: topic === t.slug ? "" : t.slug })}
                   className="flex w-40 flex-col items-center gap-2 rounded-3xl border border-line bg-surface p-4 text-center hover:border-accent aria-pressed:border-accent aria-pressed:ring-2 aria-pressed:ring-accent"
                 >
-                  <span
-                    aria-hidden="true"
-                    className={`grid size-16 place-items-center rounded-2xl text-4xl ${TINTS[i % TINTS.length]}`}
-                  >
-                    {topicEmoji(t.slug)}
-                  </span>
-                  <span className="font-semibold">{t.name}</span>
-                  <span className="text-sm text-muted">
+                  <span className="text-xl text-muted">
                     {perTopic.get(t.slug) ?? 0} reading{perTopic.get(t.slug) === 1 ? "" : "s"}
                   </span>
+                  <span className="font-semibold">{t.name}</span>
+                  
                 </button>
               </li>
             ))}
@@ -563,7 +620,7 @@ export function ReadingLibrary({
                       </time>
                     </td>
                     <td className="px-5 py-3 text-right">
-                      <RowMenu row={r} websiteUrl={websiteUrl} />
+                      <RowMenu row={r} websiteUrl={websiteUrl} canDelete={canDelete} onNotice={setNotice} />
                     </td>
                   </tr>
                 ))}

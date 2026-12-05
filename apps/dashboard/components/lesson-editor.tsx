@@ -744,6 +744,28 @@ export function LessonEditor({
             Archive lesson
           </button>
         ) : null}
+        {(role === "OWNER" || role === "ADMIN") && (!published || lesson.archivedAt) ? (
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => {
+              if (
+                !window.confirm(
+                  "Delete this lesson for good?\n\nIts script, vocabulary, questions, translations and voice-overs are all deleted. This can't be undone."
+                )
+              )
+                return;
+              startTransition(async () => {
+                const result = await actions.deleteLesson(lesson.id);
+                if (!result.ok) return void setMessage({ tone: "bad", text: result.message });
+                router.push("/lessons");
+              });
+            }}
+            className="rounded-full border border-line px-4 py-2 text-sm text-bad hover:border-bad"
+          >
+            Delete lesson
+          </button>
+        ) : null}
       </aside>
     </div>
   );

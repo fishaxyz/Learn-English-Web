@@ -270,6 +270,11 @@ extend type Mutation {
   publishNow(localizationId: ID!, lockVersion: Int!): EditorialResource!
   "Admins: take the resource off the site. Its revisions are kept."
   archiveResource(resourceId: ID!): EditorialResource!
+  """
+  Admins and owners: delete a lesson for good, with every revision, its questions, vocabulary, translations and
+  voice-overs. Only a lesson that was never published, or one that was archived first. Returns the deleted id.
+  """
+  deleteResource(resourceId: ID!): ID!
 }
 
 type SlugAvailability {

@@ -295,6 +295,22 @@ export const resourceResolvers: Resolvers = {
       const actor = authorize(await ctx.actor(), siteId, "content.archive");
       return revalidate(ctx, await editorial.archiveResource(ctx.db, actor.user.id, resourceId));
     },
+    deleteResource: async (_, { resourceId }, ctx) => {
+      const siteId = await editorial.siteOfResource(ctx.db, resourceId);
+      if (!siteId) throw notFound("Resource");
+      const actor = authorize(await ctx.actor(), siteId, "content.delete");
+      const gone = await editorial.deleteResource(ctx.db, actor.user.id, resourceId);
+      // After the commit: the files nothing uses any more, then the website's cached pages.
+      for (const key of gone.objectKeys) {
+        await ctx.storage
+          .remove(key)
+          .catch((error: Error) =>
+            ctx.log.warn({ key, reason: error.message }, "a deleted lesson's file stayed in storage")
+          );
+      }
+      void ctx.revalidator.notify([...new Set(gone.slugs.flatMap((slug) => tagsForResource(gone.kind, slug)))]);
+      return resourceId;
+    },
   },
 
   Resource: { __resolveType: (p) => TYPE_BY_KIND[p.resource.kind] },

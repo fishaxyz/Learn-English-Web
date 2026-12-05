@@ -368,4 +368,25 @@ describe.skipIf(!testDatabaseUrl)("voice-overs", () => {
     expect(archived.errors).toBeUndefined();
     expect((await fetch(local(publishedUrl))).status).toBe(404);
   });
+
+  it("removes the audio file and its record when the archived lesson is deleted (ADR 0040)", async () => {
+    const tracks = await h.gql(TRACKS, { id: resourceId }, { token: h.people.ownerA.token });
+    const draftUrl = (
+      tracks.data?.editorialResource as { localizations: { draft: { audioTracks: { url: string | null }[] } }[] }
+    ).localizations[0]!.draft.audioTracks[0]!.url!;
+    const [track] = await h.t.db.select().from(schema.audioTracks).where(eq(schema.audioTracks.status, "APPROVED"));
+    expect(track?.assetId).toBeTruthy();
+    expect((await fetch(local(draftUrl), { method: "HEAD" })).status).toBe(200);
+
+    const deleted = await h.gql(
+      `mutation($id: ID!) { deleteResource(resourceId: $id) }`,
+      { id: resourceId },
+      { token: h.people.ownerA.token }
+    );
+    expect(deleted.errors).toBeUndefined();
+    expect(await h.t.db.select().from(schema.mediaAssets).where(eq(schema.mediaAssets.id, track!.assetId!))).toEqual(
+      []
+    );
+    expect((await fetch(local(draftUrl), { method: "HEAD" })).status).toBe(404);
+  });
 });

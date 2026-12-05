@@ -246,6 +246,13 @@
       "when": 1796449418284,
       "tag": "0034_revision_translation_locales",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796473582479,
+      "tag": "0035_delete_resource",
+      "breakpoints": true
     }
   ]
 }

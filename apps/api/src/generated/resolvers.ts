@@ -892,6 +892,11 @@ export type Mutation = {
   deleteAudioTrack: Scalars['Boolean']['output'];
   /** Editors: remove items from the lesson. Returns how many were removed. */
   deleteLexicalItems: Scalars['Int']['output'];
+  /**
+   * Admins and owners: delete a lesson for good, with every revision, its questions, vocabulary, translations and
+   * voice-overs. Only a lesson that was never published, or one that was archived first. Returns the deleted id.
+   */
+  deleteResource: Scalars['ID']['output'];
   /** Admins: reject (delete) a question, with its hints and sample answers. */
   deleteWritingQuestion: Scalars['Boolean']['output'];
   /** Editors: draft the analysis of the sentences that have none (redoDrafts: unapproved ones too). In the background. */
@@ -1112,6 +1117,11 @@ export type MutationDeleteAudioTrackArgs = {
 export type MutationDeleteLexicalItemsArgs = {
   ids: Array<Scalars['ID']['input']>;
   localizationId: Scalars['ID']['input'];
+};
+
+
+export type MutationDeleteResourceArgs = {
+  resourceId: Scalars['ID']['input'];
 };
 
 
@@ -3512,6 +3522,7 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   createResource?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationCreateResourceArgs, 'input'>>;
   deleteAudioTrack?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDeleteAudioTrackArgs, 'id'>>;
   deleteLexicalItems?: Resolver<ResolversTypes['Int'], ParentType, ContextType, RequireFields<MutationDeleteLexicalItemsArgs, 'ids' | 'localizationId'>>;
+  deleteResource?: Resolver<ResolversTypes['ID'], ParentType, ContextType, RequireFields<MutationDeleteResourceArgs, 'resourceId'>>;
   deleteWritingQuestion?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDeleteWritingQuestionArgs, 'id' | 'siteId'>>;
   draftAnalysis?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDraftAnalysisArgs, 'localizationId' | 'redoDrafts'>>;
   draftChunkTranslations?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDraftChunkTranslationsArgs, 'locale' | 'localizationId' | 'redoDrafts'>>;

@@ -21,6 +21,8 @@ export type MediaStorage = {
   publishedUrl(trackId: string, ext: string): string;
   /** A lasting link for a Quick dictionary word's audio (ADR 0014), while an entry uses the file. */
   wordUrl(assetId: string, ext: string): string;
+  /** Removes a stored file for good (a deleted lesson's audio, ADR 0040). A missing file is fine. */
+  remove(key: string): Promise<void>;
 };
 
 /** Finds the file of a track that's in a currently published lesson version, or null. */
@@ -157,6 +159,12 @@ export function createLocalStorage(options: {
     downloadUrl: (key, ttl) => url("GET", key, ttl),
     publishedUrl: (trackId, ext) => `${base}/media/published/${trackId}.${ext}`,
     wordUrl: (assetId, ext) => `${base}/media/words/${assetId}.${ext}`,
+    remove: async (key) => {
+      if (!OBJECT_KEY.test(key)) throw new Error("not one of our object keys");
+      await unlink(fileFor(key)).catch((e: NodeJS.ErrnoException) => {
+        if (e.code !== "ENOENT") throw e;
+      });
+    },
   };
 
   /** Handles /media/<key> for this driver; returns false for other paths. */
