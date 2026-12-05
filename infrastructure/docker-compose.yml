@@ -61,9 +61,6 @@ services:
       WRITING_SERVICE_URL: http://writing:8500
       # The pause between the steps of a reading's translation and grammar (ADR 0033).
       PREPARATION_COOLDOWN_SECONDS: ${PREPARATION_COOLDOWN_SECONDS:-180}
-      # Chunk-by-chunk translations (ADR 0037, 0038): "aligner" (the worker's chunk aligner) or "qwen" (a language
-      # model: Qwen3-4B-Instruct-2507 for now, the worker's CHUNK_LLM_*). The aligner is off for now (ADR 0038).
-      CHUNK_TRANSLATION: ${CHUNK_TRANSLATION:-qwen}
     volumes:
       - media:/data/media
     ports:
@@ -155,13 +152,10 @@ services:
       LLM_BASE_URL: ${LLM_BASE_URL-http://host.docker.internal:8400/v1}
       TRANSLATION_PROVIDER: ${TRANSLATION_PROVIDER:-}
       LLM_MODEL: ${LLM_MODEL:-qwen3-14b}
-      # Chunk-by-chunk translations and chunk links on a smaller model (ADR 0038): Qwen3-4B-Instruct-2507 on its own
-      # llama-server (port 8401). Set CHUNK_LLM_BASE_URL empty to use the model above for them too.
+      # Chunk-by-chunk translations and chunk links: only Qwen3-4B-Instruct-2507, on its own llama-server (port 8401;
+      # ADR 0038). Without it they aren't made (Try again once it runs).
       CHUNK_LLM_BASE_URL: ${CHUNK_LLM_BASE_URL-http://host.docker.internal:8401/v1}
       CHUNK_LLM_MODEL: ${CHUNK_LLM_MODEL:-qwen3-4b-2507}
-    volumes:
-      # The chunk aligner's model (ADR 0037), downloaded on first use and kept.
-      - aligner-models:/models
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
@@ -192,4 +186,3 @@ services:
 volumes:
   pgdata:
   media:
-  aligner-models:

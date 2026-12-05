@@ -95,7 +95,7 @@ class Recorder:
         return ""
 
 
-def test_chunk_jobs_use_their_own_smaller_model_when_there_is_one() -> None:
+def test_chunk_jobs_use_only_their_own_model() -> None:
     from test_jobs import FakeApi
 
     from content_engine.jobs import JobRunner
@@ -126,3 +126,10 @@ def test_chunk_jobs_use_their_own_smaller_model_when_there_is_one() -> None:
     )
     runner.run_next()
     assert calls == ["4b"]
+    # Without it, the main model isn't used for them: nothing is made.
+    calls.clear()
+    api = FakeApi(dict(job))
+    JobRunner(api, SilentFake(), logging.getLogger("t"), language_model=big).run_next()  # type: ignore[arg-type]
+    assert calls == []
+    _, variables = api.calls[-1]
+    assert variables is not None and variables["result"] == {"ai": False, "items": []}

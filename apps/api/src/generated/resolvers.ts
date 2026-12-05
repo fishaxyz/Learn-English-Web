@@ -160,10 +160,7 @@ export type ChunkPiece = {
   /** The English chunk. */
   source: Scalars['String']['output'];
   start: Scalars['Int']['output'];
-  /** Its translation, if it has one (empty when the chunk aligner found no piece for it). */
   text?: Maybe<Scalars['String']['output']>;
-  /** The chunk aligner wasn't sure of this piece (ADR 0037): worth a look. */
-  unsure: Scalars['Boolean']['output'];
 };
 
 /** An analysed sentence of a draft, its chunks, and their translations (id and status once drafted). */
@@ -1426,16 +1423,12 @@ export type PreparationLanguage = {
   locale: Scalars['String']['output'];
   /** Sentences with an approved translation. */
   translated: Scalars['Int']['output'];
-  /** Chunks whose piece the chunk aligner wasn't sure of (ADR 0037): worth a look. */
-  unsure: Scalars['Int']['output'];
   /** False when the local language model didn't answer this language's last translation. */
   usedLanguageModel?: Maybe<Scalars['Boolean']['output']>;
 };
 
 /** The steps of a reading's automatic translation and grammar, in order (ADR 0033–0035). */
 export type PreparationStep =
-  /** The chunk aligner (ADR 0037); or, with the language model, CHUNKS then LINKS. */
-  | 'ALIGN'
   | 'ANALYSIS'
   | 'CHUNKS'
   | 'LINKS'
@@ -3087,7 +3080,6 @@ export type ChunkPieceResolvers<ContextType = GraphQLContext, ParentType extends
   source?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   start?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   text?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
-  unsure?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
 };
 
 export type ChunkSentenceResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['ChunkSentence'] = ResolversParentTypes['ChunkSentence']> = {
@@ -3592,7 +3584,6 @@ export type PreparationLanguageResolvers<ContextType = GraphQLContext, ParentTyp
   chunked?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   locale?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   translated?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
-  unsure?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   usedLanguageModel?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
 };
 

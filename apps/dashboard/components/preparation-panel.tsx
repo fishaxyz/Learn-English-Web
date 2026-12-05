@@ -53,9 +53,8 @@ function rowsOf(data: Preparation): RowSpec[] {
       gives: "Each coloured part with its own translation, built on the translation and the grammar colours.",
       done: l.chunked,
       of: l.chunkable,
-      note: l.unsure ? `${plural(l.unsure, "chunk")} worth a look` : null,
       is: (step: Preparation["step"], locale: string | null | undefined) =>
-        (step === "ALIGN" || step === "CHUNKS" || step === "LINKS") && locale === l.locale,
+        (step === "CHUNKS" || step === "LINKS") && locale === l.locale,
     })),
   ];
 }

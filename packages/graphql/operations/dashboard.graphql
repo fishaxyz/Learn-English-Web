@@ -733,7 +733,6 @@ fragment DraftChunkTranslationsFields on DraftChunkTranslations {
       role
       source
       text
-      unsure
     }
   }
 }
@@ -954,7 +953,6 @@ fragment PreparationFields on Preparation {
     translated
     chunkable
     chunked
-    unsure
     usedLanguageModel
   }
 }

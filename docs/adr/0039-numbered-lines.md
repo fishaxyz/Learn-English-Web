@@ -24,7 +24,7 @@ English chunks back into it or answers empty lists; asked the same question in p
   - chunk links: as before, a piece is kept only if it's really in the translation, as whole words, not overlapping.
 - **Same results as before**: the worker turns the lines into the same job result JSON, the API checks and stores the
   same JSON (`chunk_translations.chunks`, `sentence_translations.chunk_links`). The API, the dashboard and the reading
-  page don't change. Qwen3-14B uses the same way of asking.
+  page don't change.
 
 ## Consequences
 

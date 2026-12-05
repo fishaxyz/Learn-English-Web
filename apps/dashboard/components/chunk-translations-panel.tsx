@@ -73,7 +73,6 @@ export function ChunkTranslationsPanel({
   const missing = data.sentences.filter((s) => !s.translationId).length;
   const drafts = data.sentences.filter((s) => s.status === "DRAFT");
   const approved = data.sentences.filter((s) => s.status === "APPROVED").length;
-  const unsure = data.sentences.reduce((n, s) => n + s.chunks.filter((c) => c.unsure).length, 0);
   const canAct = editable && saved && !pending && data.state !== "WORKING";
 
   function draftIt(redo: boolean) {
@@ -165,12 +164,6 @@ export function ChunkTranslationsPanel({
             {approved} approved · {drafts.length} to check · {missing} not translated
           </span>
         ) : null}
-        {unsure ? (
-          <span className="w-full text-sm text-on-pastel">
-            {unsure} chunk{unsure === 1 ? "" : "s"} worth a look: the aligner wasn&apos;t sure of{" "}
-            {unsure === 1 ? "it" : "them"}.
-          </span>
-        ) : null}
       </div>
       {data.state === "WORKING" ? (
         <Working
@@ -213,16 +206,9 @@ export function ChunkTranslationsPanel({
                             <sup className={`mr-0.5 font-bold ${role.letter}`}>{c.role}</sup>
                             {c.source}
                           </span>
-                          {/* The chunk aligner wasn't sure of this piece (ADR 0037). */}
-                          {c.unsure && !edited ? (
-                            <span className="self-start rounded-md bg-sun px-1.5 text-xs font-semibold text-on-pastel">
-                              Worth a look
-                            </span>
-                          ) : null}
                           <input
                             lang={locale}
                             aria-label={`${name} for “${c.source}”`}
-                            placeholder="—"
                             value={texts[i] ?? ""}
                             disabled={!editable || pending}
                             onChange={(e) =>

@@ -6,7 +6,6 @@ import { one } from "../../rows";
 import { analysesFor, prefix as analysisPrefix, queueAnalysis } from "../analysis/service";
 import { lockLocalization, parseTranslationLocales } from "../resources/editorial";
 import type { RichTextDocument } from "../rich-text";
-import { prefix as alignPrefix, queueAlign } from "./align";
 import { prefix as linkPrefix, queueChunkLinks } from "./chunk-links";
 import { chunkTranslationsFor, prefix as chunkPrefix, queueChunks } from "./chunks";
 import {
@@ -58,57 +57,37 @@ export function setPreparationCooldown(seconds: number) {
   cooldownSeconds = Math.max(0, seconds);
 }
 
-/**
- * How each language's chunk-by-chunk translation is made (ADR 0037): the chunk aligner (one light step that finds each
- * chunk's piece of the sentence translation, and its link), or the language model (chunks, then chunk links). The
- * aligner unless CHUNK_TRANSLATION says "qwen".
- */
-export type ChunkMethod = "aligner" | "qwen";
-let chunkMethod: ChunkMethod = "aligner";
-export function setChunkMethod(method: ChunkMethod) {
-  chunkMethod = method;
-}
-
-type Kind = "analysis" | "translate" | "chunks" | "links" | "align";
+type Kind = "analysis" | "translate" | "chunks" | "links";
 type Step = { kind: "analysis"; locale: null } | { kind: Exclude<Kind, "analysis">; locale: TranslationLocale };
-const KIND_NAMES = {
-  analysis: "ANALYSIS",
-  translate: "TRANSLATE",
-  chunks: "CHUNKS",
-  links: "LINKS",
-  align: "ALIGN",
-} as const;
-/** Every translation first, then Analysis Mode, then every language's chunk translation (ADR 0035). */
-const RANK: Record<Kind, number> = { translate: 0, analysis: 1, chunks: 2, links: 2, align: 2 };
+const KIND_NAMES = { analysis: "ANALYSIS", translate: "TRANSLATE", chunks: "CHUNKS", links: "LINKS" } as const;
+/** Every translation first, then Analysis Mode, then every language's chunks and links (ADR 0035). */
+const RANK: Record<Kind, number> = { translate: 0, analysis: 1, chunks: 2, links: 2 };
 
 /** The steps for these languages, in order. */
-function stepsFor(locales: readonly string[], method: ChunkMethod = chunkMethod): Step[] {
+function stepsFor(locales: readonly string[]): Step[] {
   const langs = TRANSLATION_LOCALES.filter((l) => locales.includes(l));
   return [
     ...langs.map((locale) => ({ kind: "translate" as const, locale })),
     { kind: "analysis" as const, locale: null },
-    ...langs.flatMap((locale): Step[] =>
-      method === "aligner"
-        ? [{ kind: "align", locale }]
-        : [
-            { kind: "chunks", locale },
-            { kind: "links", locale },
-          ]
-    ),
+    ...langs.flatMap((locale) => [
+      { kind: "chunks" as const, locale },
+      { kind: "links" as const, locale },
+    ]),
   ];
 }
 
-// Looked up when used, not when this module loads: the modules these come from import this one too.
-const prefixOf = (kind: Exclude<Kind, "analysis">) =>
-  ({ translate: translatePrefix, chunks: chunkPrefix, links: linkPrefix, align: alignPrefix })[kind];
 const keyOf = (step: Step, revisionId: string) =>
-  step.kind === "analysis" ? analysisPrefix(revisionId) : prefixOf(step.kind)(revisionId, step.locale);
-/** Every step's job key, whatever the languages and the method: one switched or unticked mid-way still counts. */
-const everyStep = [...stepsFor(TRANSLATION_LOCALES, "aligner"), ...stepsFor(TRANSLATION_LOCALES, "qwen")];
-const allKeys = (revisionId: string) => [...new Set(everyStep.map((s) => keyOf(s, revisionId)))];
+  step.kind === "analysis"
+    ? analysisPrefix(revisionId)
+    : (step.kind === "translate" ? translatePrefix : step.kind === "chunks" ? chunkPrefix : linkPrefix)(
+        revisionId,
+        step.locale
+      );
+/** Every step's job key, whatever the languages: a language unticked mid-way still counts while it runs. */
+const allKeys = (revisionId: string) => stepsFor(TRANSLATION_LOCALES).map((s) => keyOf(s, revisionId));
 const keyLike = (keys: string[]) => or(...keys.map((k) => like(schema.jobs.idempotencyKey, `${k}%`)));
 const stepOfKey = (key: string, revisionId: string) =>
-  everyStep.find((s) => key.startsWith(keyOf(s, revisionId))) ?? null;
+  stepsFor(TRANSLATION_LOCALES).find((s) => key.startsWith(keyOf(s, revisionId))) ?? null;
 
 const chainJobs = (siteId: string, revisionId: string) =>
   and(eq(schema.jobs.siteId, siteId), keyLike(allKeys(revisionId)));
@@ -134,8 +113,6 @@ function queueStep(tx: Tx, step: Step, revision: Revision, actor: string | null,
       return queueChunks(tx, revision, step.locale, actor, delay);
     case "links":
       return queueChunkLinks(tx, revision, step.locale, actor, false, delay);
-    case "align":
-      return queueAlign(tx, revision, step.locale, actor, delay);
   }
 }
 
@@ -283,7 +260,6 @@ export async function preparationOf(db: Database, revision: RevisionModel) {
           translated: translations.sentences.filter((s) => s.translation?.status === "APPROVED").length,
           chunkable: chunks.sentences.length,
           chunked: chunks.sentences.filter((s) => s.status === "APPROVED").length,
-          unsure: chunks.sentences.reduce((n, s) => n + s.chunks.filter((c) => c.unsure).length, 0),
           usedLanguageModel: translations.usedLanguageModel,
         };
       })

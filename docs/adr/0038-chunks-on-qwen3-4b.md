@@ -1,6 +1,6 @@
-# ADR 0038: Chunk-by-chunk translations on Qwen3-4B-Instruct-2507, the chunk aligner off for now
+# ADR 0038: Chunk-by-chunk translations on Qwen3-4B-Instruct-2507 only
 
-- Status: accepted, temporary (changes ADR 0037's default: CHUNK_TRANSLATION is "qwen")
+- Status: accepted (the chunk aligner of ADR 0037 is removed; Qwen3-14B no longer makes chunks)
 - Date: 2026-12-05
 
 ## Context
@@ -12,12 +12,12 @@ Mac isn't kept busy: Qwen3-4B-Instruct-2507 (Apache-2.0; about 2.5 GB on disk, 3
 
 ## Decision
 
-- **Chunk translations and chunk links use their own model**: the worker's `CHUNK_LLM_BASE_URL` and
-  `CHUNK_LLM_MODEL`, by default Qwen3-4B-Instruct-2507 on a second llama-server at port 8401. Every other AI job
-  (sentence translations, vocabulary, questions, the dictionary, the writing bank) keeps Qwen3-14B on port 8400.
-  An empty `CHUNK_LLM_BASE_URL` sends the chunk jobs back to the main model.
-- **The chunk aligner is off**: `CHUNK_TRANSLATION=qwen` is the Docker default again. Its code, model volume and
-  tests stay; `CHUNK_TRANSLATION=aligner` turns it back on.
+- **Chunk translations and chunk links use only Qwen3-4B-Instruct-2507**: the worker's `CHUNK_LLM_BASE_URL` and
+  `CHUNK_LLM_MODEL`, on a second llama-server at port 8401. There's no fallback: without it, chunk jobs make nothing
+  (Try again once it runs); Qwen3-14B is never used for them. Every other AI job (sentence translations, vocabulary,
+  questions, the dictionary, the writing bank) keeps Qwen3-14B on port 8400.
+- **The chunk aligner is removed** (ADR 0037): its worker module, job, PyTorch dependency, model volume, switch
+  (`CHUNK_TRANSLATION`) and "worth a look" marks on chunks.
 - Same prompts as before (ADR 0021, 0022): the 4B makes each chunk's own translation, then the chunk links.
 
 ## Running the second model

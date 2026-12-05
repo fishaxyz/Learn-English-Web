@@ -32,10 +32,10 @@ class Settings(BaseSettings):
     # suggestions come from word frequency only.
     llm_base_url: HttpUrl | None = None
     llm_model: str = "qwen3-14b"
-    # A smaller model for chunk-by-chunk translations and chunk links only (ADR 0038), e.g. Qwen3-4B-Instruct-2507 on
-    # its own llama-server. Without it, they use the model above.
+    # The model for chunk-by-chunk translations and chunk links, and only for them (ADR 0038): Qwen3-4B-Instruct-2507 on
+    # its own llama-server. Without it they aren't made; the model above is never used for them.
     chunk_llm_base_url: HttpUrl | None = None
-    chunk_llm_model: str | None = None
+    chunk_llm_model: str = "qwen3-4b-2507"
     llm_timeout_seconds: float = Field(default=600.0, gt=0, le=1800)
     # Where upload URLs' origin should point from inside Docker (the local storage driver lives in the API).
     media_upload_origin: HttpUrl | None = None

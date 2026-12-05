@@ -11,10 +11,8 @@ RUN uv sync --locked --no-dev --no-install-project
 COPY src ./src
 RUN uv sync --locked --no-dev
 RUN useradd --system --no-create-home worker
-# The chunk aligner's model (ADR 0037) is downloaded here on first use; a volume keeps it between rebuilds.
-RUN mkdir /models && chown worker /models
 USER worker
-ENV PATH=/app/.venv/bin:$PATH WORKER_HEARTBEAT_FILE=/tmp/content-engine.heartbeat HF_HOME=/models
+ENV PATH=/app/.venv/bin:$PATH WORKER_HEARTBEAT_FILE=/tmp/content-engine.heartbeat
 HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=3 \
   CMD ["python", "-m", "content_engine.healthcheck"]
 CMD ["content-engine-worker"]

@@ -59,14 +59,7 @@ export const sentenceTranslations = pgTable(
  * One chunk of a sentence and its translation (ADR 0021): the chunk is an Analysis Mode part (code points from the
  * sentence's start, and its role), the text its translation.
  */
-export type ChunkTranslation = {
-  start: number;
-  end: number;
-  role: "S" | "V" | "O" | "C" | "A";
-  text: string;
-  /** The chunk aligner wasn't sure of this piece (ADR 0037): worth a look. */
-  unsure?: boolean;
-};
+export type ChunkTranslation = { start: number; end: number; role: "S" | "V" | "O" | "C" | "A"; text: string };
 
 /**
  * A sentence translated chunk by chunk (ADR 0021), for the reading page's "Chunk by chunk" display: each chunk of
