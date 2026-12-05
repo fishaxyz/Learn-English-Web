@@ -50,10 +50,10 @@ type DraftTranslations {
   sentences: [TranslationSentence!]!
 }
 
-"The steps of a reading's automatic translation and grammar, in order (ADR 0033, 0034)."
+"The steps of a reading's automatic translation and grammar, in order (ADR 0033–0035)."
 enum PreparationStep {
-  ANALYSIS
   TRANSLATE
+  ANALYSIS
   CHUNKS
   LINKS
 }
@@ -72,13 +72,15 @@ type PreparationLanguage {
 }
 
 """
-How far a reading's automatic translation and grammar have got (ADR 0032, 0034): Analysis Mode, then each chosen
-language's sentence translation, then each one's chunk-by-chunk translation, each approved as it comes, one step at
+How far a reading's automatic translation and grammar have got (ADR 0032, 0034, 0035): each chosen language's
+sentence translation, then Analysis Mode, then each one's chunk-by-chunk translation, each approved as it comes, one step at
 a time with a pause after each (ADR 0033).
 """
 type Preparation {
   "The chosen translation languages, in order."
   locales: [String!]!
+  "Whether Apply has started it for this draft (any step queued or made)."
+  started: Boolean!
   "True while any of it is still being made or waiting its turn: publishing waits."
   working: Boolean!
   "The step under way, or waiting out the pause before it."
@@ -129,6 +131,11 @@ extend type ReadingResource {
 }
 
 extend type Mutation {
+  """
+  Editors, "Apply" in the Script step (ADR 0035): keep a reading's translation languages (vi, fr, de) and start the
+  work on the saved script: each language's translation, then Analysis Mode, then each language's chunks.
+  """
+  applyTranslation(localizationId: ID!, locales: [String!]!): Boolean!
   "Editors: make whatever the automatic translation and grammar are still missing (after the local AI was down)."
   prepareAgain(localizationId: ID!): Boolean!
   "Editors: translate the draft's sentences that have none yet (redoDrafts: unapproved ones too). In the background."

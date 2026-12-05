@@ -121,10 +121,9 @@ export function LessonEditor({
       cefrLevel: script.level || null,
       body: saved,
       topicSlugs: script.topicSlugs,
-      ...(lesson.kind === "READING" ? { translationLocales: languages } : {}),
     });
     if (!after(result, "Saved.", false)) return false;
-    // A reading's translation and grammar start from the saved script: show it at once.
+    // A reading's translation and grammar carry on for a new script while they're being made: show it at once.
     if (lesson.kind === "READING") {
       const fresh = await actions.draftPreparation(lesson.id);
       if (fresh.ok) setPreparation(fresh.preparation);
@@ -137,6 +136,21 @@ export function LessonEditor({
     return true;
   }
   const saveText = () => startTransition(async () => void (await saveScript()));
+
+  /** Apply: an unsaved script is saved first; then the languages are kept and the work starts on it. */
+  async function apply() {
+    setApplying(true);
+    setApplyMessage(null);
+    try {
+      if (textDirty && !(await saveScript())) return;
+      const r = await actions.applyTranslation(localization.id, languages);
+      if (!r.ok) setApplyMessage(r.message);
+      const fresh = await actions.draftPreparation(lesson.id);
+      if (fresh.ok) setPreparation(fresh.preparation);
+    } finally {
+      setApplying(false);
+    }
+  }
   /** "Suggest vocabulary / questions" read the saved script: save unsaved changes first. */
   const ensureSaved = async () => (textDirty ? saveScript() : true);
 
@@ -169,8 +183,10 @@ export function LessonEditor({
   const translationPart = translationSummary(translations);
   const [analysis, setAnalysis] = useState(emptyAnalysis);
   const [preparation, setPreparation] = useState(draft?.preparation ?? null);
-  // A reading's translation languages (ADR 0034): saved with the script, which starts the work.
+  // A reading's translation languages (ADR 0034); Apply keeps them and starts the work (ADR 0035).
   const [languages, setLanguages] = useState<string[]>(draft?.translationLocales ?? ["vi"]);
+  const [applying, setApplying] = useState(false);
+  const [applyMessage, setApplyMessage] = useState<string | null>(null);
   // Bumped when the automatic work finishes: the review panels are mounted again, loading what was made.
   const [reviewRound, setReviewRound] = useState(0);
   // Publishing waits while the translation and grammar are being made (the API refuses too).
@@ -382,10 +398,11 @@ export function LessonEditor({
                 <TranslationChoice
                   value={languages}
                   editable={editable}
-                  onChange={(next) => {
-                    setLanguages(next);
-                    setTextDirty(true);
-                  }}
+                  onChange={setLanguages}
+                  onApply={() => void apply()}
+                  applying={applying}
+                  changed={!!preparation?.started && languages.join(",") !== preparation.locales.join(",")}
+                  message={applyMessage}
                 >
                   {preparation ? (
                     <PreparationPanel

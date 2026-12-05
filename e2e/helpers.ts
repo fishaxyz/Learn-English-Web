@@ -139,7 +139,19 @@ export async function waitForTranslationAndGrammar(page: Page) {
       ? page.locator("#preparation-status")
       : null;
   if (!status) return; // not a reading: nothing made automatically
-  await expect(status).toHaveText(/All done|couldn't|wasn't running/, { timeout: 90_000 });
+  await expect(status).toHaveText(/All done|couldn't|wasn't running|Not made yet/, { timeout: 90_000 });
+}
+
+/**
+ * "Apply" in the Script step's Translation section (ADR 0035): saves the script if needed, starts the translations
+ * and grammar, and waits until they're made.
+ */
+export async function applyTranslation(page: Page) {
+  await page.locator("#translation-choice").getByRole("button", { name: "Apply", exact: true }).click();
+  await expect(page.locator("#translation-choice").getByRole("button", { name: "Apply", exact: true })).toBeEnabled();
+  await expect(page.locator("#preparation-status")).toHaveText(/All done|couldn't|wasn't running/, {
+    timeout: 90_000,
+  });
 }
 
 /** Publishes from the Publish step with Publish now (accepting the confirmation). */

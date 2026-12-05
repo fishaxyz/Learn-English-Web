@@ -848,6 +848,11 @@ export type Mutation = {
    * are written in (vi, fr, de). Items already there are updated and go back to draft.
    */
   addLexicalSheet: LexicalSheetRead;
+  /**
+   * Editors, "Apply" in the Script step (ADR 0035): keep a reading's translation languages (vi, fr, de) and start the
+   * work on the saved script: each language's translation, then Analysis Mode, then each language's chunks.
+   */
+  applyTranslation: Scalars['Boolean']['output'];
   /** Editors: approve sentences' analyses, with their corrections. Returns how many were approved. */
   approveAnalyses: Scalars['Int']['output'];
   /** Editors: keep a finished voice-over; only approved ones go live. */
@@ -979,6 +984,12 @@ export type MutationAddLexicalSheetArgs = {
   language: Scalars['String']['input'];
   localizationId: Scalars['ID']['input'];
   sheet: Scalars['String']['input'];
+};
+
+
+export type MutationApplyTranslationArgs = {
+  locales: Array<Scalars['String']['input']>;
+  localizationId: Scalars['ID']['input'];
 };
 
 
@@ -1374,8 +1385,8 @@ export type PracticeResult = {
 };
 
 /**
- * How far a reading's automatic translation and grammar have got (ADR 0032, 0034): Analysis Mode, then each chosen
- * language's sentence translation, then each one's chunk-by-chunk translation, each approved as it comes, one step at
+ * How far a reading's automatic translation and grammar have got (ADR 0032, 0034, 0035): each chosen language's
+ * sentence translation, then Analysis Mode, then each one's chunk-by-chunk translation, each approved as it comes, one step at
  * a time with a pause after each (ADR 0033).
  */
 export type Preparation = {
@@ -1386,6 +1397,8 @@ export type Preparation = {
   locales: Array<Scalars['String']['output']>;
   /** The script's sentences. */
   sentences: Scalars['Int']['output'];
+  /** Whether Apply has started it for this draft (any step queued or made). */
+  started: Scalars['Boolean']['output'];
   /** When the waiting step starts (the pause before it), if it hasn't yet. */
   startsAt?: Maybe<Scalars['DateTime']['output']>;
   /** The step under way, or waiting out the pause before it. */
@@ -1414,7 +1427,7 @@ export type PreparationLanguage = {
   usedLanguageModel?: Maybe<Scalars['Boolean']['output']>;
 };
 
-/** The steps of a reading's automatic translation and grammar, in order (ADR 0033, 0034). */
+/** The steps of a reading's automatic translation and grammar, in order (ADR 0033–0035). */
 export type PreparationStep =
   | 'ANALYSIS'
   | 'CHUNKS'
@@ -3478,6 +3491,7 @@ export type MultipleChoiceQuestionResolvers<ContextType = GraphQLContext, Parent
 export type MutationResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['Mutation'] = ResolversParentTypes['Mutation']> = {
   addDictionaryWordsFromPublished?: Resolver<ResolversTypes['Int'], ParentType, ContextType, RequireFields<MutationAddDictionaryWordsFromPublishedArgs, 'siteId'>>;
   addLexicalSheet?: Resolver<ResolversTypes['LexicalSheetRead'], ParentType, ContextType, RequireFields<MutationAddLexicalSheetArgs, 'language' | 'localizationId' | 'sheet'>>;
+  applyTranslation?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationApplyTranslationArgs, 'locales' | 'localizationId'>>;
   approveAnalyses?: Resolver<ResolversTypes['Int'], ParentType, ContextType, RequireFields<MutationApproveAnalysesArgs, 'items' | 'localizationId'>>;
   approveAudioTrack?: Resolver<ResolversTypes['AudioTrack'], ParentType, ContextType, RequireFields<MutationApproveAudioTrackArgs, 'id'>>;
   approveChunkTranslations?: Resolver<ResolversTypes['Int'], ParentType, ContextType, RequireFields<MutationApproveChunkTranslationsArgs, 'items' | 'locale' | 'localizationId'>>;
@@ -3556,6 +3570,7 @@ export type PreparationResolvers<ContextType = GraphQLContext, ParentType extend
   languages?: Resolver<Array<ResolversTypes['PreparationLanguage']>, ParentType, ContextType>;
   locales?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   sentences?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  started?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   startsAt?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   step?: Resolver<Maybe<ResolversTypes['PreparationStep']>, ParentType, ContextType>;
   stepLocale?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;

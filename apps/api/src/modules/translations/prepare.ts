@@ -4,7 +4,7 @@ import { conflict } from "../../errors";
 import type { RevisionModel } from "../../models";
 import { one } from "../../rows";
 import { analysesFor, prefix as analysisPrefix, queueAnalysis } from "../analysis/service";
-import { lockLocalization } from "../resources/editorial";
+import { lockLocalization, parseTranslationLocales } from "../resources/editorial";
 import type { RichTextDocument } from "../rich-text";
 import { prefix as linkPrefix, queueChunkLinks } from "./chunk-links";
 import { chunkTranslationsFor, prefix as chunkPrefix, queueChunks } from "./chunks";
@@ -23,8 +23,8 @@ type Revision = Pick<RevisionModel, "id" | "siteId" | "richText" | "translationL
 
 /**
  * A reading's translation and grammar, made automatically (ADR 0032) from the Script step (ADR 0034), one step at a
- * time with a pause after each (ADR 0033). Saving the script starts it: Analysis Mode (spaCy), then the sentence
- * translation into each language the editor chose (the local language model), then each language's chunk-by-chunk
+ * time with a pause after each (ADR 0033). "Apply" starts it (ADR 0035): the sentence translation into each language
+ * the editor chose (the local language model), then Analysis Mode (spaCy), then each language's chunk-by-chunk
  * translation and chunk links. Every result is approved as it comes; editors can still edit any of it. Only
  * sentences without one are done, so a script change redoes just what changed. Publishing waits while any of it is
  * still being made; the voice-over, after a last pause.
@@ -60,15 +60,15 @@ export function setPreparationCooldown(seconds: number) {
 type Kind = "analysis" | "translate" | "chunks" | "links";
 type Step = { kind: "analysis"; locale: null } | { kind: Exclude<Kind, "analysis">; locale: TranslationLocale };
 const KIND_NAMES = { analysis: "ANALYSIS", translate: "TRANSLATE", chunks: "CHUNKS", links: "LINKS" } as const;
-/** Analysis first, then every translation, then every language's chunks and links. */
-const RANK: Record<Kind, number> = { analysis: 0, translate: 1, chunks: 2, links: 2 };
+/** Every translation first, then Analysis Mode, then every language's chunks and links (ADR 0035). */
+const RANK: Record<Kind, number> = { translate: 0, analysis: 1, chunks: 2, links: 2 };
 
 /** The steps for these languages, in order. */
 function stepsFor(locales: readonly string[]): Step[] {
   const langs = TRANSLATION_LOCALES.filter((l) => locales.includes(l));
   return [
-    { kind: "analysis" as const, locale: null },
     ...langs.map((locale) => ({ kind: "translate" as const, locale })),
+    { kind: "analysis" as const, locale: null },
     ...langs.flatMap((locale) => [
       { kind: "chunks" as const, locale },
       { kind: "links" as const, locale },
@@ -123,16 +123,13 @@ async function queueFirst(tx: Tx, steps: Step[], revision: Revision, actor: stri
 }
 
 /**
- * After the script (or the language choice) is saved, or a lesson is created or written by the AI: the work starts
- * with the first step that's missing. Steps still waiting for their turn were made for the old script: they're
- * dropped. If one is running now, the work starts again once it's done.
+ * Starts the work for the saved script, with the first step that's missing. Steps still waiting their turn were made
+ * for an older script or choice: they're dropped. If one is running now, the work starts again once it's done.
  */
-export async function prepareScript(tx: Tx, revision: Revision, actorUserId: string | null) {
-  if (!automatic) return;
-  if (!sentencesOfDoc(revision.richText as RichTextDocument).length) return;
+async function startFor(tx: Tx, revision: Revision, actorUserId: string | null) {
   await tx
     .update(schema.jobs)
-    .set({ status: "FAILED", lastError: "Replaced: the script changed", updatedAt: new Date() })
+    .set({ status: "FAILED", lastError: "Replaced: the script or the languages changed", updatedAt: new Date() })
     .where(and(chainJobs(revision.siteId, revision.id), eq(schema.jobs.status, "QUEUED")));
   if (await isPreparing(tx, revision)) {
     await tx
@@ -142,6 +139,41 @@ export async function prepareScript(tx: Tx, revision: Revision, actorUserId: str
     return;
   }
   await queueFirst(tx, stepsFor(revision.translationLocales), revision, actorUserId);
+}
+
+/**
+ * "Apply" in the Script step's Translation section (ADR 0035): the chosen languages are kept, and the work starts on
+ * the saved script: each language's translation, then Analysis Mode, then each language's chunks.
+ */
+export async function applyTranslation(
+  db: Database,
+  actorUserId: string | null,
+  localizationId: string,
+  locales: string[]
+) {
+  const translationLocales = parseTranslationLocales(locales);
+  return db.transaction(async (tx) => {
+    const draft = await draftOf(tx, localizationId);
+    if (!draft) throw conflict("There's no draft: start one first");
+    if (draft.status !== "DRAFT") throw conflict("The draft is in review; a reviewer must return it first");
+    if (!(await isReadingRevision(tx, draft))) throw conflict("Only readings are translated automatically");
+    if (!sentencesOfDoc(draft.richText as RichTextDocument).length) throw conflict("Write and save the script first");
+    await tx
+      .update(schema.resourceRevisions)
+      .set({ translationLocales })
+      .where(eq(schema.resourceRevisions.id, draft.id));
+    await startFor(tx, { ...draft, translationLocales }, actorUserId);
+    return true;
+  });
+}
+
+/**
+ * The script was saved: if the work is under way (it was applied), it carries on for the new script. Otherwise
+ * nothing starts until Apply.
+ */
+export async function scriptChanged(tx: Tx, revision: Revision, actorUserId: string | null) {
+  if (!automatic || !(await isPreparing(tx, revision))) return;
+  await startFor(tx, revision, actorUserId);
 }
 
 /**
@@ -201,13 +233,14 @@ async function progressOf(db: Db, revision: Pick<RevisionModel, "id" | "siteId">
     )
     .orderBy(desc(schema.jobs.updatedAt));
   const active = jobs.find((j) => j.status === "QUEUED" || j.status === "RUNNING");
+  const started = jobs.length > 0;
   if (active) {
     const step = stepOfKey(active.key, revision.id);
     const waiting = active.status === "QUEUED" && active.waiting;
-    return { step, startsAt: waiting ? active.availableAt : null, voiceOverAt: null };
+    return { started, step, startsAt: waiting ? active.availableAt : null, voiceOverAt: null };
   }
   const last = jobs[0];
-  return { step: null, startsAt: null, voiceOverAt: last?.paused ? last.pauseEnds : null };
+  return { started, step: null, startsAt: null, voiceOverAt: last?.paused ? last.pauseEnds : null };
 }
 
 /** For the Script and Publish steps: how far the translation and grammar work has got. */
@@ -235,6 +268,7 @@ export async function preparationOf(db: Database, revision: RevisionModel) {
   const analysed = analysis.sentences.filter((s) => s.analysis?.status === "APPROVED");
   return {
     locales,
+    started: progress.started,
     working: progress.step !== null,
     step: progress.step ? KIND_NAMES[progress.step.kind] : null,
     stepLocale: progress.step?.locale ?? null,
@@ -284,7 +318,7 @@ export async function prepareAgain(db: Database, actorUserId: string | null, loc
     if (draft.status !== "DRAFT") throw conflict("The draft is in review; a reviewer must return it first");
     if (await isPreparing(tx, draft)) throw conflict("The translations and grammar are still being made");
     if (!sentencesOfDoc(draft.richText as RichTextDocument).length) return false;
-    await queueFirst(tx, stepsFor(draft.translationLocales), draft, actorUserId);
+    await startFor(tx, draft, actorUserId);
     return true;
   });
 }

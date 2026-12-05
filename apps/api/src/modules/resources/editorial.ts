@@ -12,7 +12,7 @@ import { dropStaleSuggestions } from "../lexicon/suggestions";
 import { copyAnalyses, syncAnalyses } from "../analysis/service";
 import { copyTranslations, syncTranslations, TRANSLATION_LOCALES } from "../translations/service";
 import { copyChunkTranslations, syncChunkTranslations } from "../translations/chunks";
-import { assertPrepared, isAutomatic, prepareScript } from "../translations/prepare";
+import { assertPrepared, isAutomatic, scriptChanged } from "../translations/prepare";
 import { copyLexicalItems } from "../lexical-items/service";
 import { queueLessonPhrases, queueLessonWords } from "../dictionary/service";
 import { assertComplete, type LessonPart } from "./checklist";
@@ -143,7 +143,7 @@ export type CreateResource = {
 };
 
 /** A reading's translation languages (ADR 0034): known ones, each once, in the usual order. */
-function parseTranslationLocales(locales: string[]) {
+export function parseTranslationLocales(locales: string[]) {
   const unknown = locales.filter((l) => !(TRANSLATION_LOCALES as readonly string[]).includes(l));
   if (unknown.length) throw invalid(`Translations are made in ${TRANSLATION_LOCALES.join(", ")} only`);
   return TRANSLATION_LOCALES.filter((l) => locales.includes(l));
@@ -193,8 +193,6 @@ export async function createResource(db: Database, actorUserId: string | null, i
         await tx.update(loc).set({ draftRevisionId: draft.id }).where(eq(loc.id, localization.id));
         if (input.topicSlugs) await setTopics(tx, input.siteId, draft.id, input.topicSlugs);
         await writeAnnotations(tx, input.siteId, draft.id, body);
-        // A reading's translations and grammar are made from the saved script (ADR 0034).
-        if (input.kind === "READING") await prepareScript(tx, draft, actorUserId);
         await audit(tx, {
           siteId: input.siteId,
           actorUserId,
@@ -300,8 +298,6 @@ export async function updateDraft(db: Database, actorUserId: string | null, inpu
       const l = await lockLocalization(tx, input.localizationId);
       const draft = await draftOf(tx, l.draftRevisionId, input.lockVersion);
       if (draft.status !== "DRAFT") throw conflict("The draft is in review; a reviewer must return it first");
-      const languagesChanged =
-        !!translationLocales && translationLocales.join(",") !== draft.translationLocales.join(",");
       await tx
         .update(rev)
         .set({
@@ -331,15 +327,9 @@ export async function updateDraft(db: Database, actorUserId: string | null, inpu
         // Chunk translations stay with their sentences (ADR 0021).
         await syncChunkTranslations(tx, draft, body);
       }
-      // A new script or language choice: a reading's translations and grammar are made for it (ADR 0034).
-      if ((body || languagesChanged) && (await isReading(tx, l.resourceId))) {
-        const saved = {
-          ...draft,
-          ...(body ? { richText: body } : {}),
-          ...(translationLocales ? { translationLocales } : {}),
-        };
-        await prepareScript(tx, saved, actorUserId);
-      }
+      // A new script while a reading's translation and grammar are being made: they carry on for it (ADR 0035).
+      if (body && (await isReading(tx, l.resourceId)))
+        await scriptChanged(tx, { ...draft, richText: body }, actorUserId);
       await audit(tx, {
         siteId: l.siteId,
         actorUserId,

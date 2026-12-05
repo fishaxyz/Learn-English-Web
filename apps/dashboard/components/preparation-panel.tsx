@@ -30,6 +30,14 @@ type RowSpec = {
 
 function rowsOf(data: Preparation): RowSpec[] {
   return [
+    ...data.languages.map((l) => ({
+      key: `translate-${l.locale}`,
+      title: `${languageName(l.locale)} translation`,
+      gives: "Learners can show each sentence's translation.",
+      done: l.translated,
+      of: data.sentences,
+      is: (step: Preparation["step"], locale: string | null | undefined) => step === "TRANSLATE" && locale === l.locale,
+    })),
     {
       key: "analysis",
       title: "Grammar colours (Analysis Mode)",
@@ -40,17 +48,9 @@ function rowsOf(data: Preparation): RowSpec[] {
       is: (step) => step === "ANALYSIS",
     },
     ...data.languages.map((l) => ({
-      key: `translate-${l.locale}`,
-      title: `${languageName(l.locale)} translation`,
-      gives: "Learners can show each sentence's translation.",
-      done: l.translated,
-      of: data.sentences,
-      is: (step: Preparation["step"], locale: string | null | undefined) => step === "TRANSLATE" && locale === l.locale,
-    })),
-    ...data.languages.map((l) => ({
       key: `chunks-${l.locale}`,
       title: `${languageName(l.locale)} chunk-by-chunk translation`,
-      gives: "Each coloured part with its own translation, built on the grammar colours and the translation.",
+      gives: "Each coloured part with its own translation, built on the translation and the grammar colours.",
       done: l.chunked,
       of: l.chunkable,
       is: (step: Preparation["step"], locale: string | null | undefined) =>
@@ -126,8 +126,8 @@ function useNow(ticking: boolean) {
 }
 
 /**
- * How far the translation and grammar have got (ADR 0032–0034): made automatically from the saved script, in the
- * Script step, one step at a time with a pause after each, and approved as they come. Shows each step, offers Try
+ * How far the translation and grammar have got (ADR 0032–0035): made automatically from the saved script once Apply
+ * is pressed, in the Script step, one step at a time with a pause after each, and approved as they come. Shows each step, offers Try
  * again when the local AI was down, and keeps the panels for reviewing and editing under "Review and edit".
  * Publishing waits while they're being made; the voice-over, until after a last pause.
  */
@@ -213,6 +213,10 @@ export function PreparationPanel({
         </p>
       ) : !data.sentences ? (
         <p className="text-sm text-muted">Write and save the script: they&apos;re made from it.</p>
+      ) : !data.started ? (
+        <p id="preparation-status" role="status" className="text-sm text-muted">
+          Not made yet: choose the languages and press Apply.
+        </p>
       ) : missing ? (
         <div className="flex flex-wrap items-center gap-3 rounded-xl bg-sun/50 p-3 text-sm text-on-pastel">
           <span id="preparation-status" role="status" className="flex-1">
@@ -264,9 +268,11 @@ export function PreparationStatus({ data, onOpen }: { data: Preparation; onOpen:
       : `Step ${current + 1} of ${rows.length} is being made. Publishing waits until all are done.`
     : !data.sentences
       ? "Made from the saved script."
-      : missing
-        ? "Some sentences couldn't be done: see the Script step to try again, or publish without them."
-        : "✓ All done.";
+      : !data.started
+        ? "Not made yet: press Apply in the Script step's Translation section (or publish without them)."
+        : missing
+          ? "Some sentences couldn't be done: see the Script step to try again, or publish without them."
+          : "✓ All done.";
   return (
     <section
       id="translation-grammar-publish"
@@ -279,7 +285,7 @@ export function PreparationStatus({ data, onOpen }: { data: Preparation; onOpen:
       <p
         id="publish-preparation-status"
         role="status"
-        className={`flex flex-1 items-center gap-2 text-sm ${!data.working && !missing ? "text-good" : ""}`}
+        className={`flex flex-1 items-center gap-2 text-sm ${!data.working && !missing && data.started ? "text-good" : ""}`}
       >
         {data.working ? <Spinner className="size-4 text-accent" /> : null}
         {text}

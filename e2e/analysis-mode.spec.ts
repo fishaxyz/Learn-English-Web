@@ -10,7 +10,7 @@ import {
   signIn,
   WEBSITE,
   publishNow,
-  waitForTranslationAndGrammar,
+  applyTranslation,
 } from "./helpers";
 
 const API = process.env.API_URL ?? "http://localhost:4400";
@@ -49,8 +49,8 @@ test("a lesson's analysis is made automatically, an editor corrects one, and lea
   await page.getByRole("button", { name: "Save script" }).click();
   await expect(page.getByRole("button", { name: "Script saved" })).toBeVisible();
 
-  // Translation & grammar, made automatically from the saved script, in the Script step: nothing to press.
-  await waitForTranslationAndGrammar(page);
+  // Translation & grammar, made automatically from the saved script once Apply is pressed, in the Script step.
+  await applyTranslation(page);
   const auto = page.locator("#translation-grammar");
   await expect(page.locator("#preparation-status")).toHaveText(/All done/);
   await auto.getByText("Review and edit").click();

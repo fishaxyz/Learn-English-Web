@@ -7,6 +7,7 @@ import {
   SuggestLexicalItemsDocument,
   DraftPreparationDocument,
   PrepareAgainDocument,
+  ApplyTranslationDocument,
   type PreparationFieldsFragment,
   type VocabularySuggestionsState,
   DraftLexicalItemsDocument,
@@ -451,6 +452,19 @@ export async function draftPreparation(
     const draft = r.editorialResource?.localizations[0]?.draft;
     if (!draft) return { ok: false, message: "There's no draft." };
     return { ok: true, preparation: draft.preparation };
+  } catch (error) {
+    return { ok: false, message: explain(error) };
+  }
+}
+
+/** "Apply" in the Script step (ADR 0035): keeps the languages and starts the translation and grammar. */
+export async function applyTranslation(
+  localizationId: string,
+  locales: string[]
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  try {
+    await editorMutation(ApplyTranslationDocument, { localizationId, locales });
+    return { ok: true };
   } catch (error) {
     return { ok: false, message: explain(error) };
   }

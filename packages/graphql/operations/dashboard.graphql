@@ -939,6 +939,7 @@ mutation AutoWriteLessonAgain($localizationId: ID!) {
 
 fragment PreparationFields on Preparation {
   locales
+  started
   working
   step
   stepLocale
@@ -969,6 +970,10 @@ query DraftPreparation($id: ID!) {
       }
     }
   }
+}
+
+mutation ApplyTranslation($localizationId: ID!, $locales: [String!]!) {
+  applyTranslation(localizationId: $localizationId, locales: $locales)
 }
 
 mutation PrepareAgain($localizationId: ID!) {

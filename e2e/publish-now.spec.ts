@@ -10,6 +10,7 @@ import {
   saveAndEdit,
   publishNow,
   goToStep,
+  applyTranslation,
 } from "./helpers";
 
 // An admin (here the owner) writes an essay and publishes it in one step, without the review queue.
@@ -28,6 +29,8 @@ test("an admin publishes an essay with Publish now", async ({ page }) => {
   await linkWord(page, "commute");
   await page.getByRole("button", { name: "Save script" }).click();
   await expect(page.getByRole("button", { name: "Script saved" })).toBeVisible();
+  // The Vietnamese translation and the grammar, from Apply (ADR 0035).
+  await applyTranslation(page);
 
   // Saved, but not finished: Publish now waits for the voice-over and the questions.
   await goToStep(page, "Publish");
@@ -107,7 +110,7 @@ test("an admin publishes an essay with Publish now", async ({ page }) => {
   await expect.poll(() => lit("read-along-sentence")).toBe("Others go for a run.");
   await expect.poll(() => lit("read-along")).toMatch(/^\w+[.,]?$/);
 
-  // Bilingual layout: the Vietnamese was made automatically (ADR 0032; the test stack marks it "[VI] …"); other
+  // Bilingual layout: the Vietnamese was made by Apply (ADR 0032, 0035; the test stack marks it "[VI] …"); other
   // languages show stand-ins. The lines sit outside the lesson text, so read-along still lights exactly the English.
   await page.goto(`${WEBSITE}/reading/${slug}?preview-translations`);
   await page.getByRole("switch", { name: "Translation" }).click();

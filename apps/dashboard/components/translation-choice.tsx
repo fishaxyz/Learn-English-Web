@@ -15,18 +15,29 @@ const ordered = (locales: string[]) =>
   TRANSLATION_LANGUAGES.map((l) => l.locale).filter((l) => locales.includes(l)) as string[];
 
 /**
- * The Script step's Translation choice (ADR 0034): which languages the reading is translated into. Saving the script
- * makes them automatically, after Analysis Mode, one step at a time.
+ * The Script step's Translation choice (ADR 0034, 0035): which languages the reading is translated into. "Apply"
+ * starts the work on the saved script, step by step: each language's translation, then Analysis Mode, then each
+ * language's chunk-by-chunk translation.
  */
 export function TranslationChoice({
   value,
   onChange,
   editable,
+  onApply,
+  applying = false,
+  changed = false,
+  message,
   children,
 }: {
   value: string[];
   onChange: (locales: string[]) => void;
   editable: boolean;
+  /** Starts the work (an existing lesson); without it (a new one), Apply comes once the lesson is saved. */
+  onApply?: () => void;
+  applying?: boolean;
+  /** The choice differs from the one last applied. */
+  changed?: boolean;
+  message?: string | null;
   /** Under the choice: how far the work has got (an existing lesson). */
   children?: React.ReactNode;
 }) {
@@ -41,9 +52,9 @@ export function TranslationChoice({
           <span aria-hidden="true">🌐 </span>Translation
         </h3>
         <p className="text-sm text-muted">
-          Choose the languages learners can read this lesson in. When you save the script, the grammar colours (Analysis
-          Mode) are made first, then each language&apos;s translation, then its chunk-by-chunk translation: one step at
-          a time, with a short pause after each so the computer can rest.
+          Choose the languages learners can read this lesson in, then press <strong>Apply</strong>. It runs by itself,
+          step by step: each language&apos;s translation, then the grammar colours (Analysis Mode), then each
+          language&apos;s chunk-by-chunk translation, with a short pause after each so the computer can rest.
         </p>
       </header>
       <fieldset className="flex flex-wrap gap-2" disabled={!editable}>
@@ -71,6 +82,28 @@ export function TranslationChoice({
         })}
       </fieldset>
       {!value.length ? <p className="text-sm text-muted">No translation: only the grammar colours are made.</p> : null}
+      {onApply ? (
+        editable ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={onApply}
+              disabled={applying}
+              className="rounded-full bg-accent px-5 py-2 font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-50"
+            >
+              {applying ? "Applying…" : "Apply"}
+            </button>
+            {changed ? <span className="text-sm text-muted">Changed: press Apply to make them.</span> : null}
+          </div>
+        ) : null
+      ) : (
+        <p className="text-sm text-muted">Once the lesson is saved, press Apply in its Script step to make them.</p>
+      )}
+      {message ? (
+        <p role="alert" className="text-sm text-bad">
+          {message}
+        </p>
+      ) : null}
       {children}
     </section>
   );

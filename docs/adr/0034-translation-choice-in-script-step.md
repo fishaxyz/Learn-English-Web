@@ -1,6 +1,7 @@
 # ADR 0034: Translation languages chosen, and made, in the Script step
 
-- Status: accepted (changes ADR 0033: where and when the work starts, its order, and the languages)
+- Status: accepted (changes ADR 0033: where and when the work starts, its order, and the languages); what starts
+  it and its order changed in ADR 0035 (an Apply button; translations first)
 - Date: 2026-12-05
 
 ## Context
