@@ -2,14 +2,17 @@ import type { JSONContent } from "@tiptap/core";
 
 /**
  * Reads a lesson's script file (ADR 0012): the first line is the title, a short second line the summary, then one
- * paragraph per line. A file with labels ("Title:", "Topic:", "Summary:", "Passage:"; ADR 0030) is read by its labels. IELTS paragraph letters at the start of a paragraph ("A  For most…") are dropped (the reading
- * page and matching questions letter paragraphs themselves). **Bold** words (the lesson's keywords) stay bold: in a
+ * paragraph per line. A file with labels ("Title:", "Topic:", "Summary:", "Passage:"; ADR 0030) is read by its labels.
+ * Paragraph letters at the start of a paragraph ("[A] - For most…", "A  For most…") are kept beside the paragraph,
+ * not in its text (ADR 0036): the editor and the reading page show them in a circle, and the voice-over skips them. **Bold** words (the lesson's keywords) stay bold: in a
  * .txt they're marked **like this**, and a .docx's own bold is read the same way.
  */
 export type ScriptFile = {
   title: string | null;
   summary: string | null;
   paragraphs: string[];
+  /** Each paragraph's letter ("A" for "[A] - …"), or null: as many as the paragraphs. */
+  labels: (string | null)[];
   /** "Topic: Animal Behaviour" (several may be separated by commas); matched to the site's topics by the page. */
   topics: string[];
   /** "Level: B2", when the file says one. */
@@ -23,7 +26,13 @@ export type ScriptFile = {
 const LABELLED = /^(?:\*\*)?\s*(title|summary|topics?|level|passage|content|text)\s*:\s*(?:\*\*)?\s*(.*)$/i;
 
 // "A  For most…", "A. For…", "A) For…" or a bold "**A** For…" (Word documents often make the letter bold).
-const LETTER = /^(?:\*\*([A-Z])\*\*\s+|[A-Z](?:[.)]\s*|\s{2,}|\t\s*))(?=\S)/;
+const LETTER =
+  /^(?:\*\*\[?([A-Z])\]?\*\*\s*(?:[-–—:.]\s*)?|\[([A-Z])\]\s*(?:[-–—:.]\s*)?|([A-Z])(?:[.)]\s*|\s*[-–—]\s+|\s{2,}|\t\s*))(?=[^\s\-–—:.])/;
+/** A paragraph's letter at its start ("[A] - …", "A  …", "**A** …"): the letter, and the paragraph without it. */
+function lettered(line: string): { label: string | null; text: string } {
+  const m = LETTER.exec(line);
+  return m ? { label: m[1] ?? m[2] ?? m[3] ?? null, text: line.slice(m[0].length) } : { label: null, text: line };
+}
 const SMALL = new Set(["a", "an", "the", "of", "and", "or", "in", "on", "at", "to", "for", "by", "with", "from"]);
 
 const tidy = (s: string) =>
@@ -66,8 +75,9 @@ export function parseScriptFile(text: string): ScriptFile {
     title = titleCase(plain(lines.shift() ?? ""));
     if (lines.length > 1 && isSummary(lines[0] ?? "")) summary = plain(lines.shift() ?? "");
   }
-  const paragraphs = lines.map((l) => tidy(l.replace(LETTER, ""))).filter(Boolean);
-  return { title, summary, paragraphs, topics: [], level: null };
+  const read: ScriptFile = { title, summary, paragraphs: [], labels: [], topics: [], level: null };
+  for (const line of lines) addParagraph(read, line);
+  return read;
 }
 
 /**
@@ -75,7 +85,7 @@ export function parseScriptFile(text: string): ScriptFile {
  * unlabelled title or summary line before the passage starts.
  */
 function labelled(lines: string[]): ScriptFile {
-  const read: ScriptFile = { title: null, summary: null, paragraphs: [], topics: [], level: null };
+  const read: ScriptFile = { title: null, summary: null, paragraphs: [], labels: [], topics: [], level: null };
   let inPassage = false;
   for (const line of lines) {
     const m = LABELLED.exec(line);
@@ -90,8 +100,7 @@ function labelled(lines: string[]): ScriptFile {
       } else if (label === "level") read.level = /\b(A1|A2|B1|B2|C1|C2)\b/i.exec(value)?.[1]?.toUpperCase() ?? null;
       else {
         inPassage = true;
-        const rest = tidy(value.replace(LETTER, ""));
-        if (rest) read.paragraphs.push(rest);
+        addParagraph(read, value);
       }
       continue;
     }
@@ -106,10 +115,18 @@ function labelled(lines: string[]): ScriptFile {
         continue;
       }
     }
-    const paragraph = tidy(line.replace(LETTER, ""));
-    if (paragraph) read.paragraphs.push(paragraph);
+    addParagraph(read, line);
   }
   return read;
+}
+
+/** A paragraph line: its letter (if it starts with one) beside it, its text tidied. */
+function addParagraph(read: ScriptFile, line: string) {
+  const { label, text } = lettered(line);
+  const paragraph = tidy(text);
+  if (!paragraph) return;
+  read.paragraphs.push(paragraph);
+  read.labels.push(label);
 }
 
 /** A paragraph's text runs: **bold** parts get the bold mark; a stray ** is dropped. */
@@ -131,10 +148,14 @@ function textRuns(paragraph: string): JSONContent[] {
 }
 
 /** The paragraphs as the editor's document, each with its own block id (as the editor gives new paragraphs). */
-export function scriptDocument(paragraphs: string[]): JSONContent {
+export function scriptDocument(paragraphs: string[], labels: (string | null)[] = []): JSONContent {
   const id = () => `b${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
   return {
     type: "doc",
-    content: paragraphs.map((text) => ({ type: "paragraph", attrs: { id: id() }, content: textRuns(text) })),
+    content: paragraphs.map((text, i) => ({
+      type: "paragraph",
+      attrs: labels[i] ? { id: id(), label: labels[i] } : { id: id() },
+      content: textRuns(text),
+    })),
   };
 }

@@ -1,3 +1,4 @@
+import { isParagraphLabel, splitLabel } from "@english/graphql/paragraph-label";
 import { Fragment, type ReactNode } from "react";
 
 type Mark = { type: string; attrs?: Record<string, unknown> };
@@ -159,12 +160,32 @@ function renderNode(
   switch (node.type) {
     case "text":
       return renderText(node, key, renderTerm);
-    case "paragraph":
+    case "paragraph": {
+      // A paragraph's letter (ADR 0036), in a circle before it and outside the lesson text. A letter still in the text
+      // (a lesson published before) stays in the page, hidden, so code-point offsets still line up.
+      const [first, ...others] = node.content ?? [];
+      const old =
+        !isParagraphLabel(node.attrs?.["label"]) && first?.type === "text" ? splitLabel(first.text ?? "") : null;
+      const label = isParagraphLabel(node.attrs?.["label"]) ? (node.attrs["label"] as string) : (old?.label ?? null);
+      const prefix = old?.label ? (first?.text ?? "").slice(0, old.length) : "";
+      const content = prefix && first && old ? [{ ...first, text: old.rest }, ...others] : (node.content ?? []);
       return (
         <Fragment key={key}>
-          {wrapped(<p data-block-id={id}>{renderInline(node.content ?? [], key, 0, inserts, renderTerm)}</p>)}
+          {wrapped(
+            <p data-block-id={id} data-label={label ?? undefined}>
+              {prefix ? <span hidden>{prefix}</span> : null}
+              {label ? (
+                <span data-extra="" className="paragraph-label">
+                  <span aria-hidden="true">{label}</span>
+                  <span className="sr-only">Paragraph {label}. </span>
+                </span>
+              ) : null}
+              {renderInline(content, key, [...prefix].length, inserts, renderTerm)}
+            </p>
+          )}
         </Fragment>
       );
+    }
     case "heading": {
       const level = node.attrs?.["level"];
       const Tag = level === 3 ? "h3" : level === 4 ? "h4" : "h2";

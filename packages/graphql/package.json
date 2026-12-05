@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./typedefs": "./src/generated/typedefs.ts",
-    "./lexical-match": "./src/lexical-match.ts"
+    "./lexical-match": "./src/lexical-match.ts",
+    "./paragraph-label": "./src/paragraph-label.ts"
   },
   "scripts": {
     "codegen": "graphql-codegen --config codegen.ts && tsx scripts/emit-typedefs.ts",

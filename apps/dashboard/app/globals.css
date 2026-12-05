@@ -66,6 +66,23 @@
   border-bottom-style: dashed;
 }
 
+/* A paragraph's letter (ADR 0036): kept beside the text, shown as a letter in a circle before it. */
+.editor-surface p[data-label]::before {
+  content: attr(data-label);
+  display: inline-grid;
+  place-items: center;
+  width: 1.7em;
+  height: 1.7em;
+  margin-right: 0.5em;
+  border-radius: 9999px;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: 0.8em;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: 0.15em;
+}
+
 /* The moving bar while vocabulary suggestions are being made. */
 @keyframes vocab-progress {
   from {

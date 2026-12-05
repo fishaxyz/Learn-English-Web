@@ -2,6 +2,7 @@
 
 import type { SenseCardFragment } from "@english/graphql";
 import { findLexicalSpans } from "@english/graphql/lexical-match";
+import { isParagraphLabel, splitLabel } from "@english/graphql/paragraph-label";
 import { Extension, Mark, mergeAttributes, type JSONContent } from "@tiptap/core";
 import type { Node as PmNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
@@ -57,6 +58,84 @@ const BlockIds = Extension.create({
     ];
   },
 });
+
+/**
+ * A paragraph's letter (ADR 0036): kept beside its text as `label`, shown as a letter in a circle before it. Typing or
+ * pasting "[A] - " at the start of a paragraph makes it the label; Backspace at the start of a lettered paragraph takes
+ * the letter away. A new paragraph made by Enter starts without one.
+ */
+const ParagraphLabels = Extension.create({
+  name: "paragraphLabels",
+  addGlobalAttributes() {
+    return [
+      {
+        types: ["paragraph"],
+        attributes: {
+          label: {
+            default: null,
+            keepOnSplit: false,
+            parseHTML: (el) => (isParagraphLabel(el.getAttribute("data-label")) ? el.getAttribute("data-label") : null),
+            renderHTML: (attrs) =>
+              isParagraphLabel(attrs["label"])
+                ? { "data-label": attrs["label"], "aria-label": `Paragraph ${attrs["label"]}` }
+                : {},
+          },
+        },
+      },
+    ];
+  },
+  addKeyboardShortcuts() {
+    return {
+      Backspace: ({ editor }) => {
+        const { $from, empty } = editor.state.selection;
+        const node = $from.parent;
+        if (!empty || $from.parentOffset !== 0 || node.type.name !== "paragraph" || !node.attrs["label"]) return false;
+        return editor.commands.command(({ tr }) => {
+          tr.setNodeMarkup($from.before(), undefined, { ...node.attrs, label: null });
+          return true;
+        });
+      },
+    };
+  },
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        appendTransaction: (transactions, _old, state) => {
+          if (!transactions.some((t) => t.docChanged)) return null;
+          const tr = state.tr;
+          let changed = false;
+          state.doc.descendants((node, pos) => {
+            if (node.type.name !== "paragraph") return;
+            const first = node.firstChild;
+            if (!first?.isText || !first.text) return false;
+            const { label, length } = splitLabel(first.text);
+            if (!label) return false;
+            const at = tr.mapping.map(pos);
+            tr.setNodeMarkup(at, undefined, { ...node.attrs, label });
+            tr.delete(at + 1, at + 1 + length);
+            changed = true;
+            return false;
+          });
+          return changed ? tr : null;
+        },
+      }),
+    ];
+  },
+});
+
+/** A document whose paragraphs still start with their letter (saved before ADR 0036): the letters as labels. */
+function withLabels(doc: JSONContent): JSONContent {
+  const fix = (n: JSONContent): JSONContent => {
+    const [first, ...others] = n.content ?? [];
+    if (n.type === "paragraph" && first?.type === "text" && first.text) {
+      const { label, rest } = splitLabel(first.text);
+      if (label)
+        return { ...n, attrs: { ...n.attrs, label }, content: rest ? [{ ...first, text: rest }, ...others] : others };
+    }
+    return n.content ? { ...n, content: n.content.map(fix) } : n;
+  };
+  return fix(doc);
+}
 
 /** A word or phrase linked to one exact, published sense revision: a vocabulary pop-up on the site. */
 const Lexical = Mark.create({
@@ -139,7 +218,9 @@ const LexicalHighlights = Extension.create({
 /** ProseMirror needs at least one block: a new lesson starts with an empty paragraph. */
 function startingContent(initial: unknown): JSONContent {
   const doc = initial as JSONContent | undefined;
-  return doc?.type === "doc" && doc.content?.length ? doc : { type: "doc", content: [{ type: "paragraph" }] };
+  return doc?.type === "doc" && doc.content?.length
+    ? withLabels(doc)
+    : { type: "doc", content: [{ type: "paragraph" }] };
 }
 
 const EXTENSIONS = [
@@ -155,6 +236,7 @@ const EXTENSIONS = [
     },
   }),
   BlockIds,
+  ParagraphLabels,
   Lexical,
   LexicalHighlights,
 ];

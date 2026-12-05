@@ -1,3 +1,4 @@
+import { splitLabel } from "@english/graphql/paragraph-label";
 import { z } from "zod";
 import { invalid } from "../errors";
 
@@ -68,7 +69,14 @@ const node: z.ZodType<RichTextNode> = z.lazy(() =>
     }),
     z.strictObject({
       type: z.enum(BLOCKS).exclude(["heading"]),
-      attrs: z.object({ id: blockId }),
+      // A paragraph's letter (ADR 0036), kept beside its text.
+      attrs: z.object({
+        id: blockId,
+        label: z
+          .string()
+          .regex(/^[A-Z]$/, "labels are one capital letter")
+          .nullish(),
+      }),
       content: z.array(node).max(500).optional(),
     }),
   ])
@@ -103,7 +111,33 @@ export function parseRichText(input: unknown): RichTextDocument {
     n.content?.forEach(walk);
   };
   result.data.content.forEach(walk);
-  return result.data;
+  return withParagraphLabels(result.data);
+}
+
+/**
+ * A paragraph that starts with its letter ("[A] - …", ADR 0036) gets it as its label instead: the text no longer has
+ * it, so the voice-over, the translations and Analysis Mode don't read it.
+ */
+function withoutLabel(attrs: Record<string, unknown>) {
+  const rest = { ...attrs };
+  delete rest["label"];
+  return rest;
+}
+
+function withParagraphLabels(doc: RichTextDocument): RichTextDocument {
+  const fix = (n: RichTextNode): RichTextNode => {
+    const [first, ...others] = n.content ?? [];
+    if (n.type === "paragraph" && first?.type === "text" && first.text) {
+      const { label, rest } = splitLabel(first.text);
+      if (label)
+        return { ...n, attrs: { ...n.attrs, label }, content: rest ? [{ ...first, text: rest }, ...others] : others };
+    }
+    // No letter: no label at all (the editor sends `label: null`).
+    const attrs = n.attrs && "label" in n.attrs && !n.attrs["label"] ? withoutLabel(n.attrs) : n.attrs;
+    const fixed = attrs === n.attrs ? n : { ...n, attrs };
+    return fixed.content ? { ...fixed, content: fixed.content.map(fix) } : fixed;
+  };
+  return { ...doc, content: doc.content.map((n) => fix(n as RichTextNode)) } as RichTextDocument;
 }
 
 /** The document's text: blocks separated by newlines. Used for search, word counts and reading time. */

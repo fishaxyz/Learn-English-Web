@@ -1,3 +1,4 @@
+import { splitLabel } from "@english/graphql/paragraph-label";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { schema, type Database } from "@english/database";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
@@ -42,7 +43,9 @@ export function ttsTextOf(doc: RichTextDocument) {
   let position = 0;
   for (const [blockId, raw] of blockTexts(doc)) {
     const label = HOST_PREFIX.exec(raw);
-    const text = label ? raw.slice(label[0].length) : raw;
+    // A paragraph letter still in the text (a draft saved before ADR 0036) isn't read either.
+    const lettered = label ? 0 : splitLabel(raw).length;
+    const text = label ? raw.slice(label[0].length) : raw.slice(lettered);
     if (!text.trim()) continue;
     if (parts.length) position += 2; // the "\n\n" between blocks
     const length = [...text].length;
@@ -50,7 +53,7 @@ export function ttsTextOf(doc: RichTextDocument) {
       blockId,
       start: position,
       length,
-      offset: label ? [...label[0]].length : 0,
+      offset: label ? [...label[0]].length : lettered ? [...raw.slice(0, lettered)].length : 0,
       host: label ? (label[1] === "1" ? 1 : 2) : null,
     });
     parts.push(text);

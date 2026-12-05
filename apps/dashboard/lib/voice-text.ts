@@ -1,7 +1,10 @@
 /**
  * What a voice-over would read from a document, counted the way the API counts it (apps/api audio service): text
- * blocks joined by blank lines, in code points, with any "HOST1:"/"HOST2:" label left out.
+ * blocks joined by blank lines, in code points, with any "HOST1:"/"HOST2:" label or paragraph letter ("[A] - ", ADR
+ * 0036) left out.
  */
+import { splitLabel } from "@english/graphql/paragraph-label";
+
 type Node = { type?: string; text?: string; content?: Node[] };
 
 const HOST_PREFIX = /^\s*HOST\s?([12])\s*:\s*/i;
@@ -35,7 +38,7 @@ export function voiceText(doc: unknown): VoiceText {
   const out: VoiceText = { single: 0, conversation: 0, turns: { host1: 0, host2: 0 }, otherBlocks: 0, longestTurn: 0 };
   for (const raw of blocks) {
     const label = HOST_PREFIX.exec(raw);
-    const text = label ? raw.slice(label[0].length) : raw;
+    const text = label ? raw.slice(label[0].length) : splitLabel(raw).rest;
     if (!text.trim()) continue;
     read.push(text);
     const length = [...text].length;

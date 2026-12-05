@@ -217,7 +217,7 @@ export function ScriptFields({
       if (!read.paragraphs.length) return setFileMessage({ tone: "bad", text: `“${file.name}” has no paragraphs.` });
       const ask = `Replace the lesson text with the ${read.paragraphs.length} paragraphs of “${file.name}”?`;
       if (hasText.current && !window.confirm(ask)) return;
-      const doc = scriptDocument(read.paragraphs);
+      const doc = scriptDocument(read.paragraphs, read.labels);
       setBody((now) => ({ doc, version: now.version + 1 }));
       changeBody(doc);
       // Title, summary and level from the file only fill empty fields: what's written stays. The topic always follows

@@ -15,6 +15,12 @@ describe("what a voice-over reads", () => {
     expect(voiceText(doc("Zoë 🚆 left.", "", "Then rain.")).single).toBe(23);
   });
 
+  it("leaves a paragraph's letter out (ADR 0036)", () => {
+    expect(voiceText(doc("[A] - Birds sing.", "[B] - Owls hoot.")).single).toBe(
+      [..."Birds sing.\n\nOwls hoot."].length
+    );
+  });
+
   it("leaves HOST1:/HOST2: labels out, and counts each host's turns", () => {
     const text = voiceText(doc("A Morning Chat", "HOST1: Hi, Max.", "host 2 : Hello!", "HOST1: Bye."));
     expect(text.single).toBe([..."A Morning Chat\n\nHi, Max.\n\nHello!\n\nBye."].length);

@@ -6,7 +6,7 @@ import { parseScriptFile, scriptDocument } from "../lib/script-file";
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
 
 describe("a script file", () => {
-  it("reads the title, the summary and the paragraphs, without IELTS letters, keeping the bold keywords", () => {
+  it("reads the title, the summary and the paragraphs, letters beside them, keeping the bold keywords", () => {
     const read = parseScriptFile(fixture("vanishing-dark-reading.txt"));
     expect(read.title).toBe("The Vanishing Dark");
     expect(read.summary).toBe("How artificial light at night is reshaping the natural world");
@@ -25,7 +25,7 @@ describe("a script file", () => {
     expect(read.paragraphs[6]).toMatch(/^Public attitudes/);
   });
 
-  it("reads a question under the title as the summary, and drops bold paragraph letters", () => {
+  it("reads a question under the title as the summary, and keeps bold paragraph letters beside them", () => {
     const read = parseScriptFile(
       [
         "Grief Beyond Our Species",
@@ -41,6 +41,7 @@ describe("a script file", () => {
         "In the spring of 2011, marine biologists observed a female dolphin.",
         "Part of the difficulty is that much of the evidence is **anecdotal**.",
       ],
+      labels: ["A", "B"],
       topics: [],
       level: null,
     });
@@ -68,6 +69,7 @@ describe("a script file", () => {
         "In the spring of 2011, marine biologists observed a female dolphin. Accounts like this are **by no means** rare.",
         "Part of the difficulty is that much of the evidence is **anecdotal**.",
       ],
+      labels: ["A", "B"],
     });
     // Only some labelled: the first line is still the title, and a question under it the summary.
     expect(
@@ -80,6 +82,7 @@ describe("a script file", () => {
       topics: ["Animal behaviour"],
       level: null,
       paragraphs: ["In the spring of 2011, a dolphin…"],
+      labels: ["A"],
     });
     // "Content: …" on one line works too, and a paragraph starting "Text:" inside the passage stays a paragraph.
     expect(
@@ -87,11 +90,36 @@ describe("a script file", () => {
     ).toEqual(["Bees dance.", "Text: a word that starts a paragraph."]);
   });
 
+  it('keeps "[A] - " paragraph letters beside the paragraphs, for the circles and not the voice-over (ADR 0036)', () => {
+    const read = parseScriptFile(
+      [
+        "Title: Guardians of the Language",
+        "Passage:",
+        "[A] - Almost every language community has produced defenders of its purity.",
+        "[B] - Linguists are sceptical.",
+        "**[C]** - Bold letters too.",
+      ].join("\n")
+    );
+    expect(read.paragraphs).toEqual([
+      "Almost every language community has produced defenders of its purity.",
+      "Linguists are sceptical.",
+      "Bold letters too.",
+    ]);
+    expect(read.labels).toEqual(["A", "B", "C"]);
+    const doc = scriptDocument(read.paragraphs, read.labels);
+    expect(doc.content?.map((p) => [p.attrs?.["label"], p.content?.[0]?.text])).toEqual([
+      ["A", "Almost every language community has produced defenders of its purity."],
+      ["B", "Linguists are sceptical."],
+      ["C", "Bold letters too."],
+    ]);
+  });
+
   it("keeps plain paragraphs as they are, and a single line is a paragraph, not a title", () => {
     expect(parseScriptFile("A dog barked.\nB. The end came.\n")).toEqual({
       title: null,
       summary: null,
       paragraphs: ["A dog barked.", "The end came."],
+      labels: [null, "B"],
       topics: [],
       level: null,
     });
