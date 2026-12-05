@@ -42,6 +42,7 @@
 - The worker reaches it at `http://host.docker.internal:8400/v1` (`LLM_BASE_URL`). An empty `LLM_BASE_URL` turns it off; the end-to-end tests do this.
 - It uses about 9 GB of memory while running. Stop it with `pkill -f llama-server` when you're not preparing lessons.
 - Metal (the GPU) crashes on macOS 13.4, so it runs on the CPU (`-ngl 0 --device none`).
+- Chunk-by-chunk translations use a second, smaller model on port 8401 (ADR 0038).
 
 ## Later
 

@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     # Translations: the local language model, or "fake" (marked copies of each sentence; browser tests only).
     translation_provider: Literal["llm", "fake"] | None = None
 
-    @field_validator("tts_provider", "llm_base_url", "translation_provider", mode="before")
+    @field_validator("tts_provider", "llm_base_url", "chunk_llm_base_url", "translation_provider", mode="before")
     @classmethod
     def _unset_when_empty(cls, value: object) -> object:
         # Docker Compose passes "" for a setting that's turned off: TTS_PROVIDER="" means "choose by the key",
@@ -32,6 +32,10 @@ class Settings(BaseSettings):
     # suggestions come from word frequency only.
     llm_base_url: HttpUrl | None = None
     llm_model: str = "qwen3-14b"
+    # A smaller model for chunk-by-chunk translations and chunk links only (ADR 0038), e.g. Qwen3-4B-Instruct-2507 on
+    # its own llama-server. Without it, they use the model above.
+    chunk_llm_base_url: HttpUrl | None = None
+    chunk_llm_model: str | None = None
     llm_timeout_seconds: float = Field(default=600.0, gt=0, le=1800)
     # Where upload URLs' origin should point from inside Docker (the local storage driver lives in the API).
     media_upload_origin: HttpUrl | None = None

@@ -18,20 +18,22 @@ ITEM = {"id": "t1", "source": SOURCE, "text": TEXT, "chunks": CHUNKS}
 
 
 class Model:
+    """Answers each request with the next plain-text answer (numbered lines, ADR 0039)."""
+
     def __init__(self, answers: list[Any]) -> None:
         self.answers = answers
         self.prompts: list[str] = []
 
-    def json(self, system: str, prompt: str, schema: dict[str, Any], max_tokens: int) -> dict[str, Any]:
+    def text(self, system: str, prompt: str, max_tokens: int, temperature: float = 0.2) -> str:
         self.prompts.append(prompt)
         answer = self.answers.pop(0)
         if isinstance(answer, Exception):
             raise answer
-        return answer  # type: ignore[no-any-return]
+        return str(answer)
 
 
-def pieces(*texts: str) -> dict[str, Any]:
-    return {"sentences": [{"n": 1, "chunks": [{"k": k + 1, "piece": t} for k, t in enumerate(texts)]}]}
+def pieces(*texts: str) -> str:
+    return "\n".join(f"{k}. {t}" for k, t in enumerate(texts, start=1))
 
 
 def test_each_chunk_gets_the_piece_of_the_translation_that_means_it() -> None:
@@ -50,7 +52,7 @@ def test_each_chunk_gets_the_piece_of_the_translation_that_means_it() -> None:
 
 
 def test_pieces_that_are_not_really_there_or_overlap_are_dropped() -> None:
-    model = Model([pieces("Trong phần lớn lịch sử", "hành tinh đó", "lịch sử", "")])
+    model = Model([pieces("Trong phần lớn lịch sử", "hành tinh đó", "lịch sử", "-")])
     [item] = link_chunks([ITEM], "vi", model, LOG)["items"]  # type: ignore[arg-type]
     # "hành tinh đó" isn't in the translation; "lịch sử" was taken by chunk 1; chunk 4 had no piece.
     assert [TEXT[x["targetStart"] : x["targetEnd"]] for x in item["links"]] == ["Trong phần lớn lịch sử"]

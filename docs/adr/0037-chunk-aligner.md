@@ -1,6 +1,7 @@
 # ADR 0037: Our own chunk aligner for chunk-by-chunk translations
 
-- Status: accepted, phase 1 (changes ADR 0021 and 0022 when CHUNK_TRANSLATION=aligner, the default)
+- Status: accepted, phase 1 (changes ADR 0021 and 0022 when CHUNK_TRANSLATION=aligner); turned off for now by
+  ADR 0038 (chunk translations on Qwen3-4B-Instruct-2507)
 - Date: 2026-12-05
 
 ## Context

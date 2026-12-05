@@ -105,12 +105,26 @@ def main() -> int:
                 else None
             )
             log.info("vocabulary suggestions", extra={"language_model": settings.llm_model if model else None})
+            chunk_model = (
+                LanguageModel(
+                    str(settings.chunk_llm_base_url),
+                    settings.chunk_llm_model or settings.llm_model,
+                    settings.llm_timeout_seconds,
+                )
+                if settings.chunk_llm_base_url
+                else model
+            )
+            log.info(
+                "chunk translations",
+                extra={"language_model": (settings.chunk_llm_model or settings.llm_model) if chunk_model else None},
+            )
             jobs = JobRunner(
                 client,
                 provider,
                 log,
                 upload_origin=origin,
                 language_model=model,
+                chunk_language_model=chunk_model,
                 fake_translations=settings.translation_provider == "fake",
                 ai_chunk=settings.worker_ai_chunk,
                 ai_rest_seconds=settings.worker_ai_rest_seconds,

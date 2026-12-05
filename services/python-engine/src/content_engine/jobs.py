@@ -342,6 +342,7 @@ class JobRunner:
         upload_origin: str | None = None,
         upload_transport: httpx.BaseTransport | None = None,
         language_model: LanguageModel | None = None,
+        chunk_language_model: LanguageModel | None = None,
         fake_translations: bool = False,
         aligner: WordAligner | None = None,
         ai_chunk: int = 0,
@@ -364,6 +365,8 @@ class JobRunner:
         self._client = client
         self._provider = provider
         self._model = language_model
+        # Chunk-by-chunk translations and chunk links may have their own, smaller model (ADR 0038).
+        self._chunk_model = chunk_language_model or language_model
         self._log = log
         self._upload_origin = upload_origin
         self._http = httpx.Client(timeout=120.0, transport=upload_transport)
@@ -583,7 +586,7 @@ class JobRunner:
         if self._fake_translations:
             result = fake_chunks(sentences, payload.locale)
         else:
-            result = translate_chunks(sentences, payload.locale, self._model, self._log, keep_alive=renew)
+            result = translate_chunks(sentences, payload.locale, self._chunk_model, self._log, keep_alive=renew)
         self._client.execute(COMPLETE, {"job": job.id, "token": job.claimToken, "result": result})
 
     def _chunk_links(self, job: Claimed) -> None:
@@ -596,7 +599,7 @@ class JobRunner:
         if self._fake_translations:
             result = fake_chunk_links(items)
         else:
-            result = link_chunks(items, payload.locale, self._model, self._log, keep_alive=renew)
+            result = link_chunks(items, payload.locale, self._chunk_model, self._log, keep_alive=renew)
         self._client.execute(COMPLETE, {"job": job.id, "token": job.claimToken, "result": result})
 
     def _align(self, job: Claimed) -> None:

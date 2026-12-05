@@ -71,6 +71,27 @@ class LanguageModel:
         )
         return self.json(SYSTEM, prompt, SCHEMA, max_tokens=1500)
 
+    def text(self, system: str, prompt: str, max_tokens: int, temperature: float = 0.2) -> str:
+        """One chat request answered in plain text (ADR 0039: small models answer plain lines more reliably)."""
+        try:
+            res = self._http.post(
+                "/chat/completions",
+                json={
+                    "model": self._model,
+                    "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
+                    "temperature": temperature,
+                    "max_tokens": max_tokens,
+                    "chat_template_kwargs": {"enable_thinking": False},
+                },
+            )
+            res.raise_for_status()
+            content = res.json()["choices"][0]["message"]["content"]
+        except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as error:
+            raise LanguageModelError(type(error).__name__) from None
+        if not isinstance(content, str):
+            raise LanguageModelError("not text")
+        return content
+
     def json(
         self, system: str, prompt: str, schema: dict[str, Any], max_tokens: int, temperature: float = 0.2
     ) -> dict[str, Any]:
