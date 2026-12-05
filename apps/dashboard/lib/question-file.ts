@@ -18,6 +18,10 @@ import { blankQuestion, type CompletionVariant, type EditorQuestion, type Editor
  *      the passage's words ↔ the question's words   ← the evidence
  *      → an explanation                 ← kept as written ("accept also “downward”" adds an accepted answer)
  *
+ *   or all on one line, the answer before a spaced dash and the paragraph in brackets:
+ *   8. sheep – [B] "the passage's words" ↔ "the question's words"
+ *      → an explanation
+ *
  * Each group becomes an exercise set. Whatever can't be read is listed in `problems`.
  */
 export type QuestionFile = { sets: EditorSet[]; problems: string[] };
@@ -33,6 +37,10 @@ const DOTS = /[…·_]+|\.{3,}/;
 const GAP = /\((\d+)\)\s*(?:[…·_]+|\.{3,})/g;
 
 const tidy = (s: string) => s.replace(/\s+/g, " ").trim();
+/** "sheep – [B] …": the answer, then a spaced dash (–, — or -) and its evidence. */
+const ANSWER_THEN_EVIDENCE = /^(.+?)\s+[–—-]\s+(.+)$/;
+/** "[B] …": the paragraph the evidence is in. */
+const PARAGRAPH = /^\[([A-Z])\]\s*/;
 
 /** The answer key: by question number, the answer, its explanation, and other accepted answers. */
 function readKey(lines: string[]) {
@@ -57,12 +65,18 @@ function readKey(lines: string[]) {
     if (n && Number(n[1]) > (current?.n ?? 0)) {
       finish();
       const [, number = "0", rest = ""] = n;
-      const where = /\s*\(([^)]*)\)\s*$/.exec(rest);
+      // On one line: "sheep – [B] evidence". The answer stops at the spaced dash; the rest is where and why.
+      const inline = ANSWER_THEN_EVIDENCE.exec(rest);
+      const answerPart = inline?.[1] ?? rest;
+      let evidence = inline?.[2] ?? "";
+      const paragraph = PARAGRAPH.exec(evidence);
+      if (paragraph) evidence = evidence.slice(paragraph[0].length);
+      const where = /\s*\(([^)]*)\)\s*$/.exec(answerPart);
       current = {
         n: Number(number),
-        answer: tidy(where ? rest.slice(0, where.index) : rest),
-        where: where ? tidy(where[1] ?? "") : null,
-        notes: [],
+        answer: tidy(where ? answerPart.slice(0, where.index) : answerPart),
+        where: where ? tidy(where[1] ?? "") : paragraph ? `Paragraph ${paragraph[1]}` : null,
+        notes: tidy(evidence) ? [tidy(evidence)] : [],
       };
     } else if (current && !/^-{3,}$/.test(line)) {
       current.notes.push(tidy(line));

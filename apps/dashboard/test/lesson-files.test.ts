@@ -214,4 +214,47 @@ describe("a questions file", () => {
       "Questions 4–5: the question type couldn't be told from the instructions; add them by hand.",
     ]);
   });
+
+  it('reads an answer key written on one line: "8. sheep – [B] evidence", the explanation under it', () => {
+    const read = parseQuestionFile(
+      [
+        "Questions 1–2",
+        "Do the following statements agree with the information given in the Reading Passage?",
+        "TRUE if the statement agrees with the information",
+        "FALSE if the statement contradicts the information",
+        "NOT GIVEN if there is no information on this",
+        "1. The pencil was created by a single inventor.",
+        "2. Some mine workers were caught taking graphite home.",
+        "Questions 3–4",
+        "Complete the sentences below.",
+        "Choose NO MORE THAN TWO WORDS from the passage for each answer.",
+        "3. Farmers used graphite to put marks on their __________.",
+        "4. Graphite sticks were covered in string or __________.",
+        "Answer key",
+        '1. FALSE – [A] "many small improvements, not one invention" ↔ "created by a single inventor"',
+        "→ Nhiều cải tiến nhỏ, không phải một người phát minh.",
+        '2. NOT GIVEN – [C] "workers were searched" ↔ "caught taking graphite home"',
+        "→ Chỉ nói bị khám xét.",
+        '3. sheep – [B] "Farmers soon began using it to mark their sheep" ↔ "put marks on their …"',
+        "→ Nông dân dùng than chì để đánh dấu cừu.",
+        '4. sheepskin — [D] "wrapped in string or sheepskin" ↔ "covered in string or …"',
+      ].join("\n")
+    );
+    expect(read.problems).toEqual([]);
+    const [judged, completion] = read.sets;
+    // The answers alone: before this, the whole line was taken as the answer (and every statement became TRUE).
+    expect(judged?.questions).toMatchObject([
+      { type: "TRUE_FALSE_NOT_GIVEN", answer: "FALSE" },
+      { type: "TRUE_FALSE_NOT_GIVEN", answer: "NOT_GIVEN" },
+    ]);
+    expect(completion?.questions[0]).toMatchObject({
+      type: "COMPLETION",
+      wordLimit: 2,
+      text: "Farmers used graphite to put marks on their [sheep].\nGraphite sticks were covered in string or [sheepskin].",
+    });
+    // Where and why stay in the explanation: the paragraph, the evidence, then the note under it.
+    expect(judged?.questions[0]?.explanation).toBe(
+      'Paragraph A\n"many small improvements, not one invention" ↔ "created by a single inventor"\n→ Nhiều cải tiến nhỏ, không phải một người phát minh.'
+    );
+  });
 });
