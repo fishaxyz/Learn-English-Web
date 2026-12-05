@@ -72,19 +72,22 @@ export function NewLessonForm({
   const summary = words ? `${plural(words, "word")} · ${script.level || "no level yet"}` : "No text yet";
 
   /** Saves the lesson as a draft, then opens its next step (Vocabulary). */
-  function create() {
+  function create(apply = false) {
     if (problem) return;
     setError(null);
     start(async () => {
-      const r = await createLesson({
-        siteId: site.id,
-        slug,
-        ...script,
-        // Plain JSON: Tiptap's attribute objects aren't plain, and React can't send them to a server action as-is.
-        body: body ? (JSON.parse(JSON.stringify(body)) as unknown) : null,
-        autoSlug: !slugEdited,
-        translationLocales: languages as ("vi" | "fr" | "de")[],
-      });
+      const r = await createLesson(
+        {
+          siteId: site.id,
+          slug,
+          ...script,
+          // Plain JSON: Tiptap's attribute objects aren't plain, and React can't send them to a server action as-is.
+          body: body ? (JSON.parse(JSON.stringify(body)) as unknown) : null,
+          autoSlug: !slugEdited,
+          translationLocales: languages as ("vi" | "fr" | "de")[],
+        },
+        apply
+      );
       setError(r.message); // only returned when creating failed; success opens the lesson
     });
   }
@@ -125,7 +128,7 @@ export function NewLessonForm({
               </p>
               <button
                 type="button"
-                onClick={create}
+                onClick={() => create()}
                 disabled={pending || !!problem}
                 title={problem ?? undefined}
                 className="ml-auto rounded-full bg-accent px-5 py-2 font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-50"
@@ -150,7 +153,18 @@ export function NewLessonForm({
               setWords(countWords(doc));
             }}
             onSenseChosen={() => undefined}
-            afterUpload={<TranslationChoice value={languages} onChange={setLanguages} editable />}
+            afterUpload={
+              <TranslationChoice
+                value={languages}
+                onChange={setLanguages}
+                editable
+                onApply={() => create(true)}
+                applying={pending}
+                applyBlocked={problem}
+                applyNote="Apply saves the lesson as a draft, then starts."
+                message={error}
+              />
+            }
             addressField={
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="slug" className="font-medium">

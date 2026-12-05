@@ -26,6 +26,8 @@ export function TranslationChoice({
   onApply,
   applying = false,
   changed = false,
+  applyBlocked = null,
+  applyNote,
   message,
   children,
 }: {
@@ -37,6 +39,10 @@ export function TranslationChoice({
   applying?: boolean;
   /** The choice differs from the one last applied. */
   changed?: boolean;
+  /** Why Apply can't be pressed yet (a new lesson without a title, say). */
+  applyBlocked?: string | null;
+  /** A line beside Apply. */
+  applyNote?: string;
   message?: string | null;
   /** Under the choice: how far the work has got (an existing lesson). */
   children?: React.ReactNode;
@@ -88,12 +94,18 @@ export function TranslationChoice({
             <button
               type="button"
               onClick={onApply}
-              disabled={applying}
+              disabled={applying || !!applyBlocked}
+              title={applyBlocked ?? undefined}
               className="rounded-full bg-accent px-5 py-2 font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-50"
             >
               {applying ? "Applying…" : "Apply"}
             </button>
             {changed ? <span className="text-sm text-muted">Changed: press Apply to make them.</span> : null}
+            {applyBlocked ? (
+              <span className="text-sm text-muted">{applyBlocked}</span>
+            ) : applyNote ? (
+              <span className="text-sm text-muted">{applyNote}</span>
+            ) : null}
           </div>
         ) : null
       ) : (

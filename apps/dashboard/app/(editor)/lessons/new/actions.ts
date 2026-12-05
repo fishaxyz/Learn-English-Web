@@ -1,6 +1,11 @@
 "use server";
 
-import { CreateResourceDocument, SlugAvailabilityDocument, type CefrLevel } from "@english/graphql";
+import {
+  ApplyTranslationDocument,
+  CreateResourceDocument,
+  SlugAvailabilityDocument,
+  type CefrLevel,
+} from "@english/graphql";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { editorMutation, editorQuery, explain } from "../../../../lib/api";
@@ -41,7 +46,11 @@ export async function slugStatus(siteId: string, slug: string): Promise<{ taken:
   }
 }
 
-export async function createLesson(raw: NewLesson): Promise<CreateResult> {
+/**
+ * Saves the new reading as a draft, then opens its Vocabulary step; or, with `apply` (the Translation section's Apply,
+ * ADR 0035), starts its translation and grammar too and opens its Script step to watch them being made.
+ */
+export async function createLesson(raw: NewLesson, apply = false): Promise<CreateResult> {
   const parsed = newLesson.safeParse(raw);
   if (!parsed.success) return { message: "Something in the form isn't valid. Check the fields and try again." };
   const input = parsed.data;
@@ -55,8 +64,9 @@ export async function createLesson(raw: NewLesson): Promise<CreateResult> {
   }
 
   let id: string;
+  let localizationId: string | undefined;
   try {
-    id = (
+    const created = (
       await editorMutation(CreateResourceDocument, {
         input: {
           siteId: input.siteId,
@@ -70,10 +80,18 @@ export async function createLesson(raw: NewLesson): Promise<CreateResult> {
           translationLocales: input.translationLocales,
         },
       })
-    ).createResource.id;
+    ).createResource;
+    id = created.id;
+    localizationId = created.localizations[0]?.id;
   } catch (error) {
     return { message: explain(error) };
   }
-  // Saved: on to step 2, the vocabulary.
-  redirect(`/lessons/${id}?step=vocabulary`);
+  if (!apply) redirect(`/lessons/${id}?step=vocabulary`); // saved: on to step 2, the vocabulary
+  try {
+    if (localizationId)
+      await editorMutation(ApplyTranslationDocument, { localizationId, locales: input.translationLocales });
+  } catch {
+    // The lesson is saved: its Script step says nothing was made yet, with Apply to try again.
+  }
+  redirect(`/lessons/${id}?step=script#translation-choice`);
 }
