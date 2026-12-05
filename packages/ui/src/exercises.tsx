@@ -306,7 +306,9 @@ function QuestionField({
     return (
       <fieldset disabled={disabled}>
         <legend className="sr-only">
-          Questions {paperNumber}–{paperNumber + Math.max(gapIds.length, 1) - 1}: complete the sentences
+          {gapIds.length > 1
+            ? `Questions ${paperNumber}–${paperNumber + gapIds.length - 1}: complete the sentences`
+            : `Question ${paperNumber}: complete the sentence`}
         </legend>
         {limit ? (
           <p className="mb-2 text-sm text-muted">

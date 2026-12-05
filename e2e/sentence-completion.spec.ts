@@ -35,13 +35,24 @@ test("sentence completion shows one numbered line and box per question, as in th
   await page
     .getByLabel("Choose a questions file (.txt or .docx)")
     .setInputFiles({ name: "pencil-questions.txt", mimeType: "text/plain", buffer: Buffer.from(file) });
+  // In the editor, each sentence is its own question, numbered as in the file.
+  const questions = page.locator("#questions");
+  await expect(questions.getByRole("group", { name: /^Question \d+ · / })).toHaveText([
+    /^Question 1 · True \/ False \/ Not Given/,
+    /^Question 2 · True \/ False \/ Not Given/,
+    /^Question 3 · Completion/,
+    /^Question 4 · Completion/,
+  ]);
+  await expect(questions.getByRole("group", { name: /^Question 3 · / }).getByLabel("Text with gaps")).toHaveValue(
+    "Farmers in Borrowdale used graphite to put marks on their [sheep]."
+  );
   await page.getByRole("button", { name: "Save exercises" }).click();
   await expect(page.getByRole("button", { name: "Exercises saved" })).toBeVisible();
 
   // The preview shows the learner's layout.
   const lessonId = /\/lessons\/([0-9a-f-]{36})/.exec(page.url())?.[1] ?? "";
   await page.goto(`${DASHBOARD}/lessons/${lessonId}/preview`);
-  const sentences = page.getByRole("group", { name: "Questions 3–4: complete the sentences" });
+  const sentences = page.getByRole("group", { name: /^Question [34]: complete the sentence$/ });
   // Each line: its number, then the sentence with its box (the number's gap is layout, not a space).
   await expect(sentences.getByRole("listitem")).toHaveText([
     "3.Farmers in Borrowdale used graphite to put marks on their .",

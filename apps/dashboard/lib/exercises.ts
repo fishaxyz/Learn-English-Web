@@ -43,6 +43,33 @@ export type EditorQuestion =
 
 export type EditorSet = { title: string; instructions: string; questions: EditorQuestion[] };
 
+/** How many numbers a question takes on the paper: one per matching item, gap or letter to choose. */
+export function editorMarks(q: EditorQuestion): number {
+  switch (q.type) {
+    case "MATCHING":
+      return Math.max(1, q.items.length);
+    case "COMPLETION":
+    case "GAP_FILL":
+      return Math.max(1, (q.text.match(/\[[^\]]*\]/g) ?? []).length);
+    case "MULTIPLE_CHOICE":
+      return Math.max(1, q.correct.length);
+    default:
+      return 1;
+  }
+}
+
+/** Each question's first number on the paper, set by set: numbers run on from one set to the next. */
+export function editorNumbers(sets: EditorSet[]): number[][] {
+  let next = 1;
+  return sets.map((set) =>
+    set.questions.map((q) => {
+      const n = next;
+      next += editorMarks(q);
+      return n;
+    })
+  );
+}
+
 export const TYPE_LABEL: Record<EditorQuestion["type"], string> = {
   SINGLE_CHOICE: "Multiple choice (one answer)",
   MULTIPLE_CHOICE: "Multiple choice (choose more)",

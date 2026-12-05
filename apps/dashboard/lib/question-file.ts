@@ -224,6 +224,18 @@ function readGroup(from: number, to: number, lines: string[], key: Map<number, A
         numbers.push(Number(n));
         return `[${accepted(Number(n), key)}]`;
       });
+    } else if (variant === "SENTENCE") {
+      // Sentence completion: each numbered sentence is its own question, with its own answer and explanation, as
+      // the paper numbers them (8, 9, …).
+      missing(numbered.map((q) => q.n));
+      const questions = numbered.map((q): EditorQuestion => ({
+        ...(blankQuestion("COMPLETION") as Extract<EditorQuestion, { type: "COMPLETION" }>),
+        variant,
+        text: DOTS.test(q.text) ? q.text.replace(DOTS, `[${accepted(q.n, key)}]`) : `${q.text} [${accepted(q.n, key)}]`,
+        wordLimit: wordLimit(all),
+        explanation: key.get(q.n)?.explanation ?? "",
+      }));
+      return { title, instructions: instructionsUntil(firstQuestion), questions };
     } else {
       end = firstQuestion;
       text = numbered

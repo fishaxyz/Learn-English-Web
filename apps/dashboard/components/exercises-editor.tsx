@@ -3,6 +3,8 @@
 import {
   blankQuestion,
   COMPLETION_LABEL,
+  editorMarks,
+  editorNumbers,
   MATCHING_LABEL,
   TYPE_LABEL,
   type CompletionVariant,
@@ -456,19 +458,25 @@ export function QuestionFields({
 function QuestionEditor({
   q,
   id,
+  number,
   disabled,
   onChange,
   onRemove,
 }: {
   q: EditorQuestion;
   id: string;
+  /** The question's first number on the paper ("Question 8", or "Questions 1–4" for one worth several). */
+  number: number;
   disabled: boolean;
   onChange: (q: EditorQuestion) => void;
   onRemove: () => void;
 }) {
   return (
     <fieldset disabled={disabled} className="flex flex-col gap-3 rounded-xl border border-line p-4">
-      <legend className="px-1 text-sm font-semibold text-muted">{TYPE_LABEL[q.type]}</legend>
+      <legend className="px-1 text-sm font-semibold text-muted">
+        {editorMarks(q) > 1 ? `Questions ${number}–${number + editorMarks(q) - 1}` : `Question ${number}`} ·{" "}
+        {TYPE_LABEL[q.type]}
+      </legend>
       <QuestionFields q={q} id={id} onChange={onChange} />
       <TextField
         id={`${id}-explanation`}
@@ -495,6 +503,8 @@ export function ExercisesEditor({
   onChange: (sets: EditorSet[]) => void;
 }) {
   const update = (s: number, set: EditorSet) => onChange(sets.map((x, i) => (i === s ? set : x)));
+  // Each question's number on the paper, as the questions file numbers them.
+  const numbers = editorNumbers(sets);
   const [fileMessage, setFileMessage] = useState<{ tone: "good" | "bad"; text: string; problems: string[] } | null>(
     null
   );
@@ -616,6 +626,7 @@ export function ExercisesEditor({
               key={i}
               q={q}
               id={`set-${s}-q-${i}`}
+              number={numbers[s]?.[i] ?? 1}
               disabled={disabled}
               onChange={(next) => update(s, { ...set, questions: set.questions.map((x, j) => (j === i ? next : x)) })}
               onRemove={() => update(s, { ...set, questions: set.questions.filter((_, j) => j !== i) })}

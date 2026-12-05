@@ -247,11 +247,21 @@ describe("a questions file", () => {
       { type: "TRUE_FALSE_NOT_GIVEN", answer: "FALSE" },
       { type: "TRUE_FALSE_NOT_GIVEN", answer: "NOT_GIVEN" },
     ]);
-    expect(completion?.questions[0]).toMatchObject({
-      type: "COMPLETION",
-      wordLimit: 2,
-      text: "Farmers used graphite to put marks on their [sheep].\nGraphite sticks were covered in string or [sheepskin].",
-    });
+    // Sentence completion: each numbered sentence is its own question.
+    expect(completion?.questions).toMatchObject([
+      {
+        type: "COMPLETION",
+        variant: "SENTENCE",
+        wordLimit: 2,
+        text: "Farmers used graphite to put marks on their [sheep].",
+      },
+      {
+        type: "COMPLETION",
+        variant: "SENTENCE",
+        wordLimit: 2,
+        text: "Graphite sticks were covered in string or [sheepskin].",
+      },
+    ]);
     // Where and why stay in the explanation: the paragraph, the evidence, then the note under it.
     expect(judged?.questions[0]?.explanation).toBe(
       'Paragraph A\n"many small improvements, not one invention" ↔ "created by a single inventor"\n→ Nhiều cải tiến nhỏ, không phải một người phát minh.'
@@ -292,13 +302,14 @@ describe("a questions file", () => {
       { type: "TRUE_FALSE_NOT_GIVEN", answer: "FALSE" },
       { type: "TRUE_FALSE_NOT_GIVEN", answer: "NOT_GIVEN" },
     ]);
-    expect(completion?.questions[0]).toMatchObject({
-      type: "COMPLETION",
-      wordLimit: 2,
-      text:
-        "Farmers in Borrowdale used graphite to put marks on their [sheep].\n" +
-        "According to Dr Saleh, handwriting may help children remember new words better than [typing].",
-    });
+    expect(completion?.questions).toMatchObject([
+      { type: "COMPLETION", wordLimit: 2, text: "Farmers in Borrowdale used graphite to put marks on their [sheep]." },
+      {
+        type: "COMPLETION",
+        wordLimit: 2,
+        text: "According to Dr Saleh, handwriting may help children remember new words better than [typing].",
+      },
+    ]);
     // The label goes; the paragraph, the evidence and the explanation each get a line.
     expect(judged?.questions[0]?.explanation).toBe(
       'Paragraph A\n"the result of almost five hundred years of small improvements, rather than one great invention" ↔ "created by a single inventor"\n→ Bút chì là kết quả của nhiều cải tiến nhỏ, không phải do một người phát minh ra.'
@@ -307,8 +318,9 @@ describe("a questions file", () => {
     expect(judged?.questions[1]?.explanation).toBe(
       "Paragraph C\nBài chỉ nói công nhân bị khám xét để ngăn họ lấy trộm, không nói có ai bị bắt quả tang."
     );
-    expect(completion?.questions[0]?.explanation).toContain(
-      '3. Paragraph B\n"Farmers soon began using it to mark their sheep" ↔ "put marks on their"\n→ Nông dân dùng than chì để đánh dấu cừu.'
+    // Each sentence keeps its own explanation.
+    expect(completion?.questions[0]?.explanation).toBe(
+      'Paragraph B\n"Farmers soon began using it to mark their sheep" ↔ "put marks on their"\n→ Nông dân dùng than chì để đánh dấu cừu.'
     );
   });
 });
