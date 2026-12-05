@@ -9,8 +9,10 @@ import urllib.request
 from collections.abc import Callable, Iterator, Sequence
 from http.server import ThreadingHTTPServer
 
+import httpx
 import pytest
 
+from content_engine.vocab.llm import LanguageModel
 from content_engine.writing.check import MAX_WORDS, TooLong, check_writing, review_writing, rewrite_writing
 from content_engine.writing.correctors import (
     Correction,
@@ -18,6 +20,7 @@ from content_engine.writing.correctors import (
     CorrectorError,
     FakeCorrector,
     Hints,
+    LlmCorrector,
     Note,
     Relevance,
     Review,
@@ -213,6 +216,40 @@ def test_the_fake_knows_its_mistakes_questions_and_topics() -> None:
         "note": "Academic writing is formal and precise.",
     }
     assert fake.hints("Why?", "B1", "fr").words[0] == Translated("usually", "[FR] usually")
+
+
+def test_correcting_uses_its_own_model_and_the_rest_keep_the_main_one() -> None:
+    """ADR 0041: /check asks Qwen3-4B; the review, rewrites, questions and hints ask the main model (Qwen3-14B)."""
+    asked: list[tuple[str, str]] = []
+
+    def reply(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        asked.append((request.url.host, body["model"]))
+        schema = body["response_format"]["json_schema"]["schema"]
+        answer = (
+            {"corrected": "She goes home.", "changes": []}
+            if "corrected" in schema.get("properties", {})
+            else {"comment": "Good.", "answers": "YES", "feedback": "Fine."}
+        )
+        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(answer)}}]})
+
+    transport = httpx.MockTransport(reply)
+    main = LanguageModel("http://big.test/v1", "qwen3-14b", 5, transport=transport)
+    small = LanguageModel("http://small.test/v1", "qwen3-4b-2507", 5, transport=transport)
+    corrector = LlmCorrector(main, correct_model=small)
+    check_writing("She go home.", corrector)
+    review_writing("She goes home.", corrector, "Where does she go?")
+    assert asked == [("small.test", "qwen3-4b-2507"), ("big.test", "qwen3-14b")]
+
+    # Settings: the correcting model is used when its address is set, the main one otherwise.
+    both = make_corrector(
+        WritingSettings(llm_base_url="http://big.test/v1", correct_llm_base_url="http://small.test/v1")
+    )
+    assert isinstance(both, LlmCorrector)
+    assert both._correct_model is not both._model
+    alone = make_corrector(WritingSettings(llm_base_url="http://big.test/v1", correct_llm_base_url=""))
+    assert isinstance(alone, LlmCorrector)
+    assert alone._correct_model is alone._model
 
 
 def test_no_model_means_no_corrector_and_fake_is_used_when_asked() -> None:

@@ -1,6 +1,6 @@
 # ADR 0026: Writing check
 
-- Status: accepted (version 1: free writing, and answers to questions)
+- Status: accepted; correcting moved to Qwen3-4B in ADR 0041 (version 1: free writing, and answers to questions)
 - Date: 2026-12-02
 
 ## Context

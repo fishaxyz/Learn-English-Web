@@ -35,12 +35,16 @@ class WritingSettings(BaseSettings):
     writing_provider: Literal["llm", "fake"] | None = None
     llm_base_url: HttpUrl | None = None
     llm_model: str = "qwen3-14b"
+    # Correcting (/check) has a model of its own (ADR 0041): Qwen3-4B-Instruct-2507 on the second llama-server. Unset:
+    # correcting uses the model above too. Everything else (review, rewrites, questions, hints) keeps that one.
+    correct_llm_base_url: HttpUrl | None = None
+    correct_llm_model: str = "qwen3-4b-2507"
     # A 300-word paragraph can take a few minutes on a CPU.
     writing_timeout_seconds: float = Field(default=290.0, gt=0, le=900)
     writing_port: int = Field(default=8500, gt=0, lt=65536)
     log_level: Literal["debug", "info", "warn", "error"] = "info"
 
-    @field_validator("writing_provider", "llm_base_url", mode="before")
+    @field_validator("writing_provider", "llm_base_url", "correct_llm_base_url", mode="before")
     @classmethod
     def _unset_when_empty(cls, value: object) -> object:
         return None if value == "" else value
@@ -52,7 +56,15 @@ def make_corrector(settings: WritingSettings) -> Corrector | None:
         return FakeCorrector()
     if settings.llm_base_url is None:
         return None
-    return LlmCorrector(LanguageModel(str(settings.llm_base_url), settings.llm_model, settings.writing_timeout_seconds))
+    timeout = settings.writing_timeout_seconds
+    correcting = (
+        LanguageModel(str(settings.correct_llm_base_url), settings.correct_llm_model, timeout)
+        if settings.correct_llm_base_url is not None
+        else None
+    )
+    return LlmCorrector(
+        LanguageModel(str(settings.llm_base_url), settings.llm_model, timeout), correct_model=correcting
+    )
 
 
 class BadRequest(ValueError):

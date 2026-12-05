@@ -309,20 +309,32 @@ SAMPLE_WORDS = {"A2": (60, 80), "B1": (90, 120), "B2": (130, 170), "C1": (170, 2
 class LlmCorrector:
     """The local language model (llama.cpp, ADR 0007), asked for JSON that follows a schema."""
 
-    def __init__(self, model: LanguageModel, pick: random.Random | None = None) -> None:
+    def __init__(
+        self, model: LanguageModel, pick: random.Random | None = None, correct_model: LanguageModel | None = None
+    ) -> None:
         self._model = model
+        # Correcting may use a model of its own (ADR 0041: Qwen3-4B); without one, the same model as the rest.
+        self._correct_model = correct_model or model
         self._pick = pick or random.Random()  # noqa: S311 - variety, not security
 
-    def _json(self, system: str, prompt: str, schema: dict[str, Any], tokens: int, temp: float = 0.2) -> Any:
+    def _json(
+        self,
+        system: str,
+        prompt: str,
+        schema: dict[str, Any],
+        tokens: int,
+        temp: float = 0.2,
+        model: LanguageModel | None = None,
+    ) -> Any:
         try:
-            return self._model.json(system, prompt, schema, max_tokens=tokens, temperature=temp)
+            return (model or self._model).json(system, prompt, schema, max_tokens=tokens, temperature=temp)
         except LanguageModelError as error:
             raise CorrectorError(str(error)) from None
 
     def correct(self, text: str) -> Correction:
         # Room for a corrected copy and a note per change: a few tokens a word, plus the notes.
         tokens = 400 + len(text.split()) * 6
-        data = self._json(TEACHER, CORRECT_PROMPT.format(text=text), CORRECT_SCHEMA, tokens)
+        data = self._json(TEACHER, CORRECT_PROMPT.format(text=text), CORRECT_SCHEMA, tokens, model=self._correct_model)
         return _correction_from(data, text)
 
     def review(self, text: str, question: str | None) -> Review:

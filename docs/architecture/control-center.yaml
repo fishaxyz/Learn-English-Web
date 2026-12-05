@@ -529,6 +529,7 @@ roadmap:
   - { name: "Chunk translations and links on Qwen3-4B-Instruct-2507 only (port 8401)", status: built, adr: "0038" }
   - { name: "Chunk jobs answered in numbered lines, read by a middleware (no forced JSON)", status: built, adr: "0039" }
   - { name: "Delete a reading for good (owners and admins; confirm modal, typed DELETE for published ones)", status: built, adr: "0040" }
+  - { name: "Writing check corrects with Qwen3-4B (port 8401); review, rewrites, questions and hints keep Qwen3-14B", status: built, adr: "0041" }
   - { name: Writing check, short passages (v2), status: planned, adr: "0026" }
   - { name: Writing check, IELTS-style practice score (v3), status: proposed, adr: "0026" }
   - { name: Question Bank, Blog, Media Library, status: planned, note: '"Soon" in the CMS' }
