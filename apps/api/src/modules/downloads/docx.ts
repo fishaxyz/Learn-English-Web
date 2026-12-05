@@ -15,7 +15,9 @@ import type { Block, LessonDocument, Run } from "./document";
 
 /** A lesson document as a Word file (.docx). Word picks the font's fallbacks for any symbol. */
 const FONT = "Times New Roman";
-const MUTED = "555555";
+// Every document's text is black, the owner's choice (2026-12-05); only translations and Analysis Mode keep colours.
+const INK = "000000";
+const MUTED = INK;
 const STEP = 567; // 1 cm, in twentieths of a point
 
 const run = (r: Run, extra: IRunOptions = {}) =>
@@ -23,7 +25,7 @@ const run = (r: Run, extra: IRunOptions = {}) =>
     text: r.text,
     bold: r.bold,
     italics: r.italic,
-    color: r.color ?? (r.muted ? MUTED : undefined),
+    color: r.color ?? (r.muted ? MUTED : INK),
     ...(r.shade ? { shading: { type: ShadingType.CLEAR, color: "auto", fill: r.shade } } : {}),
     ...(r.sup ? { superScript: true } : {}),
     ...extra,
@@ -146,7 +148,8 @@ export async function toDocx(doc: LessonDocument): Promise<Buffer> {
   const file = new Document({
     title: doc.title,
     creator: "English Skills",
-    styles: { default: { document: { run: { font: FONT, size: 22 } } } },
+    // Black by default, so titles, headings and letters are #000000 too (not Word's "automatic" colour).
+    styles: { default: { document: { run: { font: FONT, size: 22, color: INK } } } },
     sections: [
       {
         properties: { page: { margin: { top: 1134, bottom: 1134, left: 1134, right: 1134 } } },

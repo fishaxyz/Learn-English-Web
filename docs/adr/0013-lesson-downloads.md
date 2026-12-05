@@ -75,3 +75,10 @@ The owner wanted the passage downloadable the way the learner is reading it.
   Mode only when it's on and the lesson has approved analyses.
 - Each combination is cached on its own; file names say what's in them (`…-article-vi-analysis.pdf`). Unknown
   languages or colours are refused (400). The Download tab doesn't show this file (it lives beside the switches).
+
+## Update (2026-12-05): black text
+
+Every document's text is black (#000000), as the owner chose: body text, titles, letters, notes, legends and page
+numbers (before: #1a1a1a, with notes in grey #555555). Word files set black as the document's default colour, not
+Word's "automatic" one. Only translations (the learner's translation colour) and Analysis Mode (its coloured letters
+and highlights) keep colour.

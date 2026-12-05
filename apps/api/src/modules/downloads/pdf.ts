@@ -17,8 +17,9 @@ const FILES = {
 const MARGIN = 56;
 const STEP = 24;
 const SIZE = { body: 11, title: 18, heading: 13.5, small: 9 };
-const INK = "#1a1a1a";
-const MUTED = "#555555";
+// Every document's text is black, the owner's choice (2026-12-05); only translations and Analysis Mode keep colours.
+const INK = "#000000";
+const MUTED = INK;
 
 let coverage: Font | null = null;
 /** Whether Noto Serif has a character (its regular, bold and italic cover the same ones). */
