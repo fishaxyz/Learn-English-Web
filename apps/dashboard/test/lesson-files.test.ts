@@ -257,4 +257,58 @@ describe("a questions file", () => {
       'Paragraph A\n"many small improvements, not one invention" ↔ "created by a single inventor"\n→ Nhiều cải tiến nhỏ, không phải một người phát minh.'
     );
   });
+
+  it('reads an answer key with the answer alone and an "Explain:" line under it', () => {
+    const read = parseQuestionFile(
+      [
+        "The Long Journey of the Pencil",
+        "Questions 1–2",
+        "Do the following statements agree with the information given in the Reading Passage?",
+        "Write",
+        "TRUE if the statement agrees with the information",
+        "FALSE if the statement contradicts the information",
+        "NOT GIVEN if there is no information on this",
+        "1. The pencil was created by a single inventor.",
+        "2. Some mine workers were caught taking graphite home.",
+        "Questions 3–4",
+        "Complete the sentences below.",
+        "Choose NO MORE THAN TWO WORDS from the passage for each answer.",
+        "3. Farmers in Borrowdale used graphite to put marks on their __________.",
+        "4. According to Dr Saleh, handwriting may help children remember new words better than __________.",
+        "ANSWER KEY",
+        "1. FALSE",
+        'Explain: [A] "the result of almost five hundred years of small improvements, rather than one great invention" ↔ "created by a single inventor" – Bút chì là kết quả của nhiều cải tiến nhỏ, không phải do một người phát minh ra.',
+        "2. NOT GIVEN",
+        "Explain: [C] Bài chỉ nói công nhân bị khám xét để ngăn họ lấy trộm, không nói có ai bị bắt quả tang.",
+        "3. sheep",
+        'Explain: [B] "Farmers soon began using it to mark their sheep" ↔ "put marks on their" – Nông dân dùng than chì để đánh dấu cừu.',
+        "4. typing",
+        'Explain: [F] "remember new words better when writing by hand than by typing" ↔ "handwriting may help children remember new words better than" – Viết tay giúp trẻ nhớ từ mới tốt hơn gõ phím.',
+      ].join("\n")
+    );
+    expect(read.problems).toEqual([]);
+    const [judged, completion] = read.sets;
+    expect(judged?.questions).toMatchObject([
+      { type: "TRUE_FALSE_NOT_GIVEN", answer: "FALSE" },
+      { type: "TRUE_FALSE_NOT_GIVEN", answer: "NOT_GIVEN" },
+    ]);
+    expect(completion?.questions[0]).toMatchObject({
+      type: "COMPLETION",
+      wordLimit: 2,
+      text:
+        "Farmers in Borrowdale used graphite to put marks on their [sheep].\n" +
+        "According to Dr Saleh, handwriting may help children remember new words better than [typing].",
+    });
+    // The label goes; the paragraph, the evidence and the explanation each get a line.
+    expect(judged?.questions[0]?.explanation).toBe(
+      'Paragraph A\n"the result of almost five hundred years of small improvements, rather than one great invention" ↔ "created by a single inventor"\n→ Bút chì là kết quả của nhiều cải tiến nhỏ, không phải do một người phát minh ra.'
+    );
+    // Without evidence, the explanation stays as written.
+    expect(judged?.questions[1]?.explanation).toBe(
+      "Paragraph C\nBài chỉ nói công nhân bị khám xét để ngăn họ lấy trộm, không nói có ai bị bắt quả tang."
+    );
+    expect(completion?.questions[0]?.explanation).toContain(
+      '3. Paragraph B\n"Farmers soon began using it to mark their sheep" ↔ "put marks on their"\n→ Nông dân dùng than chì để đánh dấu cừu.'
+    );
+  });
 });
