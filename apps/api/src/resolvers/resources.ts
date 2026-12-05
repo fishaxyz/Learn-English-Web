@@ -269,6 +269,10 @@ export const resourceResolvers: Resolvers = {
       const userId = await onLocalization(ctx, localizationId, "vocabulary.approve");
       return lexicalItems.approveLexicalItems(ctx.db, userId, localizationId, items);
     },
+    startPreparation: async (_, { localizationId }, ctx) => {
+      const userId = await onLocalization(ctx, localizationId, "content.write");
+      return prepare.startPreparation(ctx.db, userId, localizationId);
+    },
     prepareAgain: async (_, { localizationId }, ctx) => {
       const userId = await onLocalization(ctx, localizationId, "content.write");
       return prepare.prepareAgain(ctx.db, userId, localizationId);

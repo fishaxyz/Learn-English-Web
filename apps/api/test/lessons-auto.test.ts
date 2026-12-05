@@ -107,12 +107,14 @@ describe.skipIf(!testDatabaseUrl)("Auto Create Lesson", () => {
     expect(l.draft.autoWrite).toBe("DONE");
     expect(l.slug).toBe("how-bees-find-their-way");
 
-    // The usual helpers, as drafts to check: questions, vocabulary, Vietnamese translations and Analysis Mode.
-    for (const type of ["questions.suggest", "vocab.suggest", "translations.translate", "analysis.draft"]) {
+    // The usual helpers, as drafts to check: questions and vocabulary. The translation and grammar wait for the
+    // Publish step (ADR 0033).
+    for (const type of ["questions.suggest", "vocab.suggest"]) {
       const helper = await claim(type);
       expect(helper?.payload).toMatchObject({ revisionId: expect.any(String) });
-      if (type === "translations.translate") expect(helper?.payload.locale).toBe("vi");
     }
+    expect(await claim("translations.translate")).toBeNull();
+    expect(await claim("analysis.draft")).toBeNull();
     expect(await claim("tts.generate")).toBeNull(); // the voice-over stays manual
 
     // A second lesson with the same title gets the next free address.

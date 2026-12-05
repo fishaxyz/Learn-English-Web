@@ -52,7 +52,7 @@ test("a lesson is translated automatically, an admin edits one, and learners rea
   await expect(section.getByText("Approved 1 translation.")).toBeVisible();
   await expect(section.getByText("Auto-approved")).toHaveCount(3); // the edited one is the admin's now
 
-  // A new sentence is translated on save; the edited one keeps the admin's text.
+  // A new sentence is translated when the Publish step opens again; the edited one keeps the admin's text.
   await goToStep(page, "Script");
   await page.getByLabel("Lesson text").click();
   await page.keyboard.press("End");

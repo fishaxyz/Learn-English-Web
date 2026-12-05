@@ -59,6 +59,8 @@ services:
       TTS_PROVIDER: ${TTS_PROVIDER:-}
       # The Writing check's service (ADR 0026).
       WRITING_SERVICE_URL: http://writing:8500
+      # The pause between the steps of a reading's translation and grammar (ADR 0033).
+      PREPARATION_COOLDOWN_SECONDS: ${PREPARATION_COOLDOWN_SECONDS:-180}
     volumes:
       - media:/data/media
     ports:

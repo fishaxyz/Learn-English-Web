@@ -12,7 +12,7 @@ import { dropStaleSuggestions } from "../lexicon/suggestions";
 import { copyAnalyses, syncAnalyses } from "../analysis/service";
 import { copyTranslations, syncTranslations } from "../translations/service";
 import { copyChunkTranslations, syncChunkTranslations } from "../translations/chunks";
-import { assertPrepared, prepareScript } from "../translations/prepare";
+import { assertPrepared, isAutomatic } from "../translations/prepare";
 import { copyLexicalItems } from "../lexical-items/service";
 import { queueLessonPhrases, queueLessonWords } from "../dictionary/service";
 import { assertComplete, type LessonPart } from "./checklist";
@@ -183,8 +183,6 @@ export async function createResource(db: Database, actorUserId: string | null, i
         await tx.update(loc).set({ draftRevisionId: draft.id }).where(eq(loc.id, localization.id));
         if (input.topicSlugs) await setTopics(tx, input.siteId, draft.id, input.topicSlugs);
         await writeAnnotations(tx, input.siteId, draft.id, body);
-        // A reading's Vietnamese translation and grammar are made automatically (ADR 0032).
-        if (input.kind === "READING") await prepareScript(tx, draft, actorUserId);
         await audit(tx, {
           siteId: input.siteId,
           actorUserId,
@@ -256,8 +254,6 @@ export async function startDraft(db: Database, actorUserId: string | null, local
       await copyChunkTranslations(tx, p.id, d.id);
       await copyLexicalItems(tx, p.id, d.id);
       await tx.update(loc).set({ draftRevisionId: d.id }).where(eq(loc.id, l.id));
-      // Lessons published before ADR 0032 catch up on their translation and grammar.
-      if (await isReading(tx, l.resourceId)) await prepareScript(tx, d, actorUserId);
       await audit(tx, {
         siteId: l.siteId,
         actorUserId,
@@ -307,14 +303,15 @@ export async function updateDraft(db: Database, actorUserId: string | null, inpu
         // pending ones made for the old text.
         await dropStaleSuggestions(tx, draft.id, body);
         await dropStaleQuestionSuggestions(tx, draft.id, body);
-        // Translations follow the script: changed sentences are translated again, as drafts to check.
-        await syncTranslations(tx, draft, body, actorUserId);
+        // A reading's changed sentences are translated and analysed again from the Publish step, one step at a
+        // time (ADR 0033); other lessons' straight away.
+        const queue = !isAutomatic() || !(await isReading(tx, l.resourceId));
+        // Translations follow the script: changed sentences are translated again.
+        await syncTranslations(tx, draft, body, actorUserId, queue);
         // So does Analysis Mode (ADR 0019): changed sentences are drafted again.
-        await syncAnalyses(tx, draft, body, actorUserId);
+        await syncAnalyses(tx, draft, body, actorUserId, queue);
         // Chunk translations stay with their sentences (ADR 0021).
         await syncChunkTranslations(tx, draft, body);
-        // Then whatever the new script is missing is made, and approved, automatically (ADR 0032).
-        if (await isReading(tx, l.resourceId)) await prepareScript(tx, { ...draft, richText: body }, actorUserId);
       }
       await audit(tx, {
         siteId: l.siteId,

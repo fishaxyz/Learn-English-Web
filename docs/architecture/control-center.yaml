@@ -173,7 +173,7 @@ flows:
     badge: C
     color: "#1f5fae"
     status: built
-    summary: A reading is made in four steps (ADR 0030). Script (from a script file or typed), then Vocabulary (a vocabulary file read into draft items, plus the local AI's suggestions, that an owner or admin approves; approved items are highlighted in the script and the learner's article, ADR 0031), Question bank, and Publish (the Vietnamese translation, Analysis Mode and chunk translations are made and approved automatically, ADR 0032; then the voice-over, last). The API stores the draft and queues the follow-up jobs; publishing freezes the revision and refreshes the website.
+    summary: A reading is made in four steps (ADR 0030). Script (from a script file or typed), then Vocabulary (a vocabulary file read into draft items, plus the local AI's suggestions, that an owner or admin approves; approved items are highlighted in the script and the learner's article, ADR 0031), Question bank, and Publish (opening it starts the Vietnamese translation, then Analysis Mode, then the chunk translations, one at a time with a 3-minute pause after each, all approved automatically, ADR 0032 and 0033; then the voice-over, last). The API stores the draft and queues the follow-up jobs; publishing freezes the revision and refreshes the website.
     paths: [apps/dashboard/components/lesson-steps.tsx, apps/dashboard/components/lesson-editor.tsx, apps/dashboard/components/lexical-items-panel.tsx, apps/api/src/modules/lexical-items/sheet.ts, apps/api/src/modules/lexical-items/suggest.ts, packages/graphql/src/lexical-match.ts, apps/api/src/modules/resources/editorial.ts]
     steps:
       - { from: editor, to: dashboard, label: "1 Script: choose the script file, save" }
@@ -181,7 +181,7 @@ flows:
       - { from: worker, to: llama, label: "lexicon.suggest: more items from the script" }
       - { from: editor, to: dashboard, label: "3 Question bank, 4 Publish: voice-over, then publish" }
       - { from: dashboard, to: api, label: "updateDraft (as the editor)" }
-      - { from: api, to: postgres, label: "draft + queued jobs (translate, analysis, vocabulary)" }
+      - { from: api, to: postgres, label: "draft + queued jobs (vocabulary; translate → analysis → chunks from Publish)" }
       - { from: editor, to: dashboard, label: "5 Publish" }
       - { from: api, to: website, label: "refresh the lesson's pages" }
   - id: voice
@@ -522,6 +522,7 @@ roadmap:
   - { name: "Reading lessons made step by step: script file, vocabulary file (admin-approved), questions, voice-over, publish", status: built, adr: "0030" }
   - { name: "Lesson vocabulary highlighted in the script and the learner's article; AI-suggested lexical items", status: built, adr: "0031" }
   - { name: "Translation, Analysis Mode and chunk translations made and approved automatically from the saved script", status: built, adr: "0032" }
+  - { name: "…started from the Publish step, one step at a time with a pause after each; voice-over last", status: built, adr: "0033" }
   - { name: Writing check, short passages (v2), status: planned, adr: "0026" }
   - { name: Writing check, IELTS-style practice score (v3), status: proposed, adr: "0026" }
   - { name: Question Bank, Blog, Media Library, status: planned, note: '"Soon" in the CMS' }

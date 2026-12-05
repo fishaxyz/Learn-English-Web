@@ -50,15 +50,30 @@ type DraftTranslations {
   sentences: [TranslationSentence!]!
 }
 
+"The steps of a reading's automatic translation and grammar, in order (ADR 0033)."
+enum PreparationStep {
+  TRANSLATE
+  ANALYSIS
+  CHUNKS
+  LINKS
+}
+
 """
 How far a reading's automatic translation and grammar have got (ADR 0032): the Vietnamese sentence translation,
-Analysis Mode, and the chunk-by-chunk translation, each approved as it comes.
+Analysis Mode, and the chunk-by-chunk translation, each approved as it comes, one step at a time with a pause after
+each (ADR 0033).
 """
 type Preparation {
   "vi."
   locale: String!
-  "True while any of it is still being made: publishing waits."
+  "True while any of it is still being made or waiting its turn: publishing waits."
   working: Boolean!
+  "The step under way, or waiting out the pause before it."
+  step: PreparationStep
+  "When the waiting step starts (the pause before it), if it hasn't yet."
+  startsAt: DateTime
+  "When everything is done: the voice-over opens after a last pause, at this time."
+  voiceOverAt: DateTime
   "The script's sentences."
   sentences: Int!
   translated: Int!
@@ -102,6 +117,11 @@ extend type ReadingResource {
 }
 
 extend type Mutation {
+  """
+  Editors, on opening the Publish step: start the automatic translation and grammar of a reading's draft, if the
+  script's translation and analysis haven't been made (or tried) yet. True when it started.
+  """
+  startPreparation(localizationId: ID!): Boolean!
   "Editors: make whatever the automatic translation and grammar are still missing (after the local AI was down)."
   prepareAgain(localizationId: ID!): Boolean!
   "Editors: translate the draft's sentences that have none yet (redoDrafts: unapproved ones too). In the background."

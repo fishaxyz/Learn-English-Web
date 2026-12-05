@@ -35,7 +35,8 @@ export async function queueAnalysis(
   tx: Tx,
   revision: Pick<RevisionModel, "id" | "siteId" | "richText">,
   actorUserId: string | null,
-  again = false
+  again = false,
+  delaySeconds?: number
 ) {
   const doc = revision.richText as RichTextDocument;
   const have = await tx
@@ -52,6 +53,7 @@ export async function queueAnalysis(
     idempotencyKey: again ? `${key}:${Date.now()}` : key,
     createdBy: actorUserId,
     maxAttempts: 2,
+    delaySeconds,
     payload: {
       revisionId: revision.id,
       sentences: missing.map((s) => ({ blockId: s.blockId, start: s.start, text: s.source })),
@@ -82,7 +84,9 @@ export async function syncAnalyses(
   tx: Tx,
   revision: Pick<RevisionModel, "id" | "siteId">,
   doc: RichTextDocument,
-  actorUserId: string | null
+  actorUserId: string | null,
+  /** Queue the changed sentences' analysis now (a reading's waits for the Publish step: ADR 0033). */
+  queue = true
 ) {
   if (!(await hasAnalysis(tx, revision.siteId, revision.id))) return;
   const sentences = sentencesOfDoc(doc);
@@ -106,7 +110,7 @@ export async function syncAnalyses(
   }
   await tx.delete(rows).where(eq(rows.revisionId, revision.id));
   if (kept.length) await tx.insert(rows).values(kept);
-  await queueAnalysis(tx, { ...revision, richText: doc }, actorUserId);
+  if (queue) await queueAnalysis(tx, { ...revision, richText: doc }, actorUserId);
 }
 
 /** A new draft starts with the published revision's analysis. */

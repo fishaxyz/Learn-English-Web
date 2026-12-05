@@ -4,22 +4,20 @@ import { z } from "zod";
 import { conflict, invalid, notFound } from "../../errors";
 import type { RevisionModel } from "../../models";
 import { one } from "../../rows";
-import { queueAnalysis } from "../analysis/service";
 import { queueQuestionSuggestions } from "../assessment/suggestions";
 import { audit } from "../audit";
 import { enqueue, markSucceeded, type JobRow } from "../jobs/service";
 import { isLooking, queueSuggestions } from "../lexicon/suggestions";
 import { createResource, writeAnnotations } from "../resources/editorial";
 import { parseRichText, plainTextOf, type RichTextDocument } from "../rich-text";
-import { queueTranslation } from "../translations/service";
 import { refersToExam } from "../writing/exam";
 
 /**
  * Auto Create Lesson (ADR 0029). An admin gives a topic, a level, a length and a style; a reading lesson is made at
  * once (a draft titled "✨ AI is writing…"), and the worker's local language model writes its title, summary and
  * passage in the background (`lessons.write`). When the passage arrives it becomes the draft's script, the web
- * address follows the title, and the lesson's usual helpers start on it: question and vocabulary suggestions,
- * Vietnamese translations and Analysis Mode. Everything arrives as drafts for an editor to check, as for a lesson
+ * address follows the title, and the lesson's usual helpers start on it: question and vocabulary suggestions (the
+ * Vietnamese translation and Analysis Mode start from the Publish step, ADR 0033). Everything arrives as drafts for an editor to check, as for a lesson
  * written by hand; the voice-over stays manual (it uses ElevenLabs credits) and nothing is published by the AI.
  * The manual "New lesson" page is unchanged.
  */
@@ -222,8 +220,7 @@ export async function completeWriteJob(tx: Tx, job: JobRow, raw: unknown) {
   const current = { ...r, richText: doc };
   await queueQuestionSuggestions(tx, current, doc, job.createdBy);
   await queueSuggestions(tx, current, doc, job.createdBy);
-  await queueTranslation(tx, current, "vi", job.createdBy);
-  await queueAnalysis(tx, current, job.createdBy);
+  // The translation and grammar start from the Publish step, one at a time (ADR 0033).
   await audit(tx, {
     siteId: draft.siteId,
     actorUserId: job.createdBy,

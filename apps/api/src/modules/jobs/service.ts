@@ -21,6 +21,8 @@ export async function enqueue(
     idempotencyKey: string;
     createdBy: string | null;
     maxAttempts?: number;
+    /** Not before this many seconds from now (a pause between steps). */
+    delaySeconds?: number;
   }
 ) {
   const [row] = await tx
@@ -32,6 +34,7 @@ export async function enqueue(
       idempotencyKey: job.idempotencyKey,
       createdBy: job.createdBy,
       maxAttempts: job.maxAttempts ?? 3,
+      ...(job.delaySeconds ? { availableAt: sql`now() + make_interval(secs => ${job.delaySeconds})` } : {}),
     })
     .onConflictDoNothing({ target: [schema.jobs.siteId, schema.jobs.idempotencyKey] })
     .returning();

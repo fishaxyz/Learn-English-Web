@@ -11,9 +11,11 @@ import { createLocalStorage } from "./modules/media/storage";
 import { createDownloads } from "./modules/downloads/handler";
 import { createRevalidator } from "./modules/revalidate";
 import { elevenLabsCatalog, fakeCatalog } from "./modules/tts/voices";
+import { setPreparationCooldown } from "./modules/translations/prepare";
 import { createWritingService } from "./modules/writing/service";
 
 const env = loadEnv();
+setPreparationCooldown(env.PREPARATION_COOLDOWN_SECONDS);
 const log = createLogger(env.LOG_LEVEL, "api");
 const database = createDatabase(env.DATABASE_URL, { applicationName: "api" });
 const media = createLocalStorage({

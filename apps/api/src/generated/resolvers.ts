@@ -945,6 +945,11 @@ export type Mutation = {
   setWritingQuestionStatus: WritingBankQuestion;
   /** Editors: a new draft copied from the published revision (exercises included). */
   startDraft: EditorialResource;
+  /**
+   * Editors, on opening the Publish step: start the automatic translation and grammar of a reading's draft, if the
+   * script's translation and analysis haven't been made (or tried) yet. True when it started.
+   */
+  startPreparation: Scalars['Boolean']['output'];
   /** Editors: hand the draft to a reviewer. */
   submitForReview: EditorialResource;
   /**
@@ -1287,6 +1292,11 @@ export type MutationStartDraftArgs = {
 };
 
 
+export type MutationStartPreparationArgs = {
+  localizationId: Scalars['ID']['input'];
+};
+
+
 export type MutationSubmitForReviewArgs = {
   localizationId: Scalars['ID']['input'];
   lockVersion: Scalars['Int']['input'];
@@ -1373,7 +1383,8 @@ export type PracticeResult = {
 
 /**
  * How far a reading's automatic translation and grammar have got (ADR 0032): the Vietnamese sentence translation,
- * Analysis Mode, and the chunk-by-chunk translation, each approved as it comes.
+ * Analysis Mode, and the chunk-by-chunk translation, each approved as it comes, one step at a time with a pause after
+ * each (ADR 0033).
  */
 export type Preparation = {
   __typename?: 'Preparation';
@@ -1385,14 +1396,27 @@ export type Preparation = {
   locale: Scalars['String']['output'];
   /** The script's sentences. */
   sentences: Scalars['Int']['output'];
+  /** When the waiting step starts (the pause before it), if it hasn't yet. */
+  startsAt?: Maybe<Scalars['DateTime']['output']>;
+  /** The step under way, or waiting out the pause before it. */
+  step?: Maybe<PreparationStep>;
   translated: Scalars['Int']['output'];
   /** Analysed sentences whose parse looked doubtful: worth a look. */
   unsure: Scalars['Int']['output'];
   /** False when the local language model didn't answer the last translation. */
   usedLanguageModel?: Maybe<Scalars['Boolean']['output']>;
-  /** True while any of it is still being made: publishing waits. */
+  /** When everything is done: the voice-over opens after a last pause, at this time. */
+  voiceOverAt?: Maybe<Scalars['DateTime']['output']>;
+  /** True while any of it is still being made or waiting its turn: publishing waits. */
   working: Scalars['Boolean']['output'];
 };
+
+/** The steps of a reading's automatic translation and grammar, in order (ADR 0033). */
+export type PreparationStep =
+  | 'ANALYSIS'
+  | 'CHUNKS'
+  | 'LINKS'
+  | 'TRANSLATE';
 
 export type Pronunciation = {
   __typename?: 'Pronunciation';
@@ -2702,6 +2726,7 @@ export type ResolversTypes = {
   PracticeAnswerInput: PracticeAnswerInput;
   PracticeResult: ResolverTypeWrapper<Omit<PracticeResult, 'questions'> & { questions: Array<ResolversTypes['QuestionResult']> }>;
   Preparation: ResolverTypeWrapper<Preparation>;
+  PreparationStep: PreparationStep;
   Pronunciation: ResolverTypeWrapper<Pronunciation>;
   PronunciationInput: PronunciationInput;
   PublicChunk: ResolverTypeWrapper<PublicChunk>;
@@ -3494,6 +3519,7 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   setDictionaryVoices?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationSetDictionaryVoicesArgs, 'siteId' | 'voiceUk' | 'voiceUs'>>;
   setWritingQuestionStatus?: Resolver<ResolversTypes['WritingBankQuestion'], ParentType, ContextType, RequireFields<MutationSetWritingQuestionStatusArgs, 'id' | 'siteId' | 'status'>>;
   startDraft?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationStartDraftArgs, 'localizationId'>>;
+  startPreparation?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationStartPreparationArgs, 'localizationId'>>;
   submitForReview?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationSubmitForReviewArgs, 'localizationId' | 'lockVersion'>>;
   suggestLexicalItems?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationSuggestLexicalItemsArgs, 'language' | 'localizationId'>>;
   suggestQuestions?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationSuggestQuestionsArgs, 'localizationId'>>;
@@ -3523,9 +3549,12 @@ export type PreparationResolvers<ContextType = GraphQLContext, ParentType extend
   chunked?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   locale?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   sentences?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  startsAt?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
+  step?: Resolver<Maybe<ResolversTypes['PreparationStep']>, ParentType, ContextType>;
   translated?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   unsure?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   usedLanguageModel?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
+  voiceOverAt?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   working?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
 };
 

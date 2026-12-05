@@ -24,6 +24,7 @@ export function VoiceoverPanel({
   siteId,
   editable,
   textSaved,
+  waitsFor = null,
   text,
   speakerNames,
   tracks,
@@ -36,6 +37,8 @@ export function VoiceoverPanel({
   editable: boolean;
   /** The text must be saved first: voice-overs read the saved text. */
   textSaved: boolean;
+  /** Not yet: why (a reading's translation and grammar come first, ADR 0033). */
+  waitsFor?: string | null;
   /** What a voice-over of the saved text reads. */
   text: VoiceText;
   /** The draft's host names, to start the podcast settings with. */
@@ -160,6 +163,11 @@ export function VoiceoverPanel({
           {!textSaved ? (
             <p className="text-sm text-bad">Save the text first: voice-overs read the saved text.</p>
           ) : null}
+          {waitsFor ? (
+            <p id="voice-waits" className="rounded-xl bg-sun/50 p-3 text-sm text-on-pastel">
+              {waitsFor}
+            </p>
+          ) : null}
           <VoiceSettings siteId={siteId} text={text} value={choice} onChange={setChoice} onCatalog={setCatalog} />
           {textSaved && problem && (sent.mode === "conversation" || sent.voices.length) ? (
             <p className="text-sm text-bad">{problem}</p>
@@ -168,7 +176,7 @@ export function VoiceoverPanel({
             <button
               type="button"
               onClick={generate}
-              disabled={pending || !textSaved || !!problem}
+              disabled={pending || !textSaved || !!problem || !!waitsFor}
               className="self-start rounded-full bg-accent px-5 py-2 font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-50"
             >
               {pending ? "Starting…" : sent.mode === "conversation" ? "Make the podcast" : "Make voice-over"}

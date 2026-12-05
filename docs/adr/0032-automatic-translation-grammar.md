@@ -1,6 +1,7 @@
 # ADR 0032: Translation and grammar made automatically
 
-- Status: accepted (changes ADRs 0009, 0019 and 0021: their results are approved as they come)
+- Status: accepted (changes ADRs 0009, 0019 and 0021: their results are approved as they come); when it starts and
+  in what order changed in ADR 0033 (from the Publish step, one step at a time)
 - Date: 2026-12-05
 
 ## Context

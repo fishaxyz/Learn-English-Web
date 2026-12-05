@@ -80,7 +80,8 @@ export async function queueChunks(
   tx: Tx,
   revision: Pick<RevisionModel, "id" | "siteId" | "richText">,
   locale: string,
-  actorUserId: string | null
+  actorUserId: string | null,
+  delaySeconds?: number
 ) {
   const sentences = await analysedSentences(tx, revision);
   const have = await tx
@@ -112,6 +113,7 @@ export async function queueChunks(
     idempotencyKey: `${prefix(revision.id, locale)}${Date.now()}`,
     createdBy: actorUserId,
     maxAttempts: 2,
+    delaySeconds,
     payload: {
       revisionId: revision.id,
       locale,

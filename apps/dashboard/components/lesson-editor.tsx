@@ -166,6 +166,13 @@ export function LessonEditor({
   const [reviewRound, setReviewRound] = useState(0);
   // Publishing waits while the translation and grammar are being made (the API refuses too).
   const preparing = !!preparation?.working;
+  // A reading's voice-over comes after them and a last pause (ADR 0033): one heavy job at a time.
+  const voiceWaits =
+    lesson.kind === "READING" && (preparing || !!preparation?.voiceOverAt)
+      ? preparing
+        ? "Waits for the translation & grammar above (and a short pause after them)."
+        : "Opens after a short pause, once the computer has rested (see above)."
+      : null;
   const analysisPart = analysisSummary(analysis);
   const parts = sectionStates({
     words,
@@ -486,10 +493,12 @@ export function LessonEditor({
               </ul>
             </div>
           ) : null}
-          {/* Made automatically from the saved script (ADR 0032); publishing waits while it's being made. */}
+          {/* Made automatically from the saved script when this step opens, one step at a time (ADR 0032, 0033);
+              publishing waits while it's being made, the voice-over until after a last pause. */}
           {preparation && lesson.kind === "READING" ? (
             <PreparationPanel
               lockVersion={lockVersion}
+              active={step === "publish"}
               resourceId={lesson.id}
               localizationId={localization.id}
               editable={editable}
@@ -530,6 +539,7 @@ export function LessonEditor({
               siteId={lesson.site.id}
               editable={editable}
               textSaved={!textDirty}
+              waitsFor={voiceWaits}
               text={voiceText(savedBody)}
               speakerNames={draft.speakerNames}
               tracks={tracks}

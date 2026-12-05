@@ -58,7 +58,8 @@ export async function queueTranslation(
   revision: Pick<RevisionModel, "id" | "siteId" | "richText">,
   locale: TranslationLocale,
   actorUserId: string | null,
-  again = false
+  again = false,
+  delaySeconds?: number
 ) {
   const doc = revision.richText as RichTextDocument;
   const sentences = sentencesOfDoc(doc);
@@ -83,6 +84,7 @@ export async function queueTranslation(
     idempotencyKey: again ? `${jobKey(revision.id, locale, hash)}:${Date.now()}` : jobKey(revision.id, locale, hash),
     createdBy: actorUserId,
     maxAttempts: 2,
+    delaySeconds,
     payload: { revisionId: revision.id, locale, textHash: hash, paragraphs },
   });
 }
@@ -107,7 +109,9 @@ export async function syncTranslations(
   tx: Tx,
   revision: Pick<RevisionModel, "id" | "siteId">,
   doc: RichTextDocument,
-  actorUserId: string | null
+  actorUserId: string | null,
+  /** Queue the changed sentences' translation now (a reading's waits for the Publish step: ADR 0033). */
+  queue = true
 ) {
   const languages = await languagesOf(tx, revision.siteId, revision.id);
   if (!languages.length) return;
@@ -130,7 +134,9 @@ export async function syncTranslations(
   await tx.delete(rows).where(eq(rows.revisionId, revision.id));
   if (kept.length) await tx.insert(rows).values(kept);
   const current = { ...revision, richText: doc };
-  for (const locale of languages) await queueTranslation(tx, current, locale, actorUserId);
+  for (const locale of languages) {
+    if (queue || locale !== "vi") await queueTranslation(tx, current, locale, actorUserId);
+  }
 }
 
 /** A new draft starts with the published revision's translations. */

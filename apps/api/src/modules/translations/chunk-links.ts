@@ -79,7 +79,8 @@ export async function queueChunkLinks(
   revision: Pick<RevisionModel, "id" | "siteId">,
   locale: string,
   actorUserId: string | null,
-  redo = false
+  redo = false,
+  delaySeconds?: number
 ) {
   const chunks = await chunksByPlace(tx, revision.id);
   if (!chunks.size) return null;
@@ -109,6 +110,7 @@ export async function queueChunkLinks(
     idempotencyKey: `${prefix(revision.id, locale)}${Date.now()}`,
     createdBy: actorUserId,
     maxAttempts: 2,
+    delaySeconds,
     payload: { revisionId: revision.id, locale, items },
   });
 }

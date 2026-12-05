@@ -939,6 +939,9 @@ mutation AutoWriteLessonAgain($localizationId: ID!) {
 fragment PreparationFields on Preparation {
   locale
   working
+  step
+  startsAt
+  voiceOverAt
   sentences
   translated
   analysed
@@ -961,6 +964,10 @@ query DraftPreparation($id: ID!) {
       }
     }
   }
+}
+
+mutation StartPreparation($localizationId: ID!) {
+  startPreparation(localizationId: $localizationId)
 }
 
 mutation PrepareAgain($localizationId: ID!) {

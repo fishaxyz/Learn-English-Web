@@ -42,6 +42,11 @@ const schema = z.object({
   ELEVENLABS_API_KEY: z.preprocess((v) => (v === "" ? undefined : v), z.string().min(10).optional()),
   /** The Writing check's service (ADR 0026). Without it, sentence checks answer UNAVAILABLE. */
   WRITING_SERVICE_URL: z.preprocess((v) => (v === "" ? undefined : v), z.string().url().optional()),
+  /**
+   * The pause between the steps of a reading's translation and grammar (ADR 0033), so the local AI doesn't keep the
+   * computer busy without a break. The end-to-end tests set 0.
+   */
+  PREPARATION_COOLDOWN_SECONDS: z.coerce.number().int().min(0).max(3600).default(180),
   /** Browser origins allowed to call the API, comma-separated. Server-to-server calls don't need it. */
   CORS_ORIGINS: z
     .string()

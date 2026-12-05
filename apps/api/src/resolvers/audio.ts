@@ -23,6 +23,20 @@ import { completeLexiconJob, LEXICON_JOB } from "../modules/lexical-items/sugges
 import { prepareNext } from "../modules/translations/prepare";
 import { tagsForResource } from "../modules/revalidate";
 
+type Completer = (
+  tx: Parameters<typeof completeChunkJob>[0],
+  job: Parameters<typeof completeChunkJob>[1],
+  result: unknown
+) => Promise<boolean>;
+/** The jobs of the automatic translation and grammar, each followed by the next step (ADR 0033). */
+const PREPARATION_STEPS: Record<string, { name: "translate" | "analysis" | "chunks" | "links"; complete: Completer }> =
+  {
+    [TRANSLATE_JOB]: { name: "translate", complete: completeTranslateJob },
+    [ANALYSE_JOB]: { name: "analysis", complete: completeAnalyseJob },
+    [CHUNK_JOB]: { name: "chunks", complete: completeChunkJob },
+    [CHUNK_LINK_JOB]: { name: "links", complete: completeChunkLinkJob },
+  };
+
 const worker = (ctx: GraphQLContext) => {
   if (!ctx.isWorker) throw new AppError("FORBIDDEN", "Only the worker can do that");
 };
@@ -95,24 +109,16 @@ export const audioResolvers: Resolvers = {
       if (type === QUESTIONS_JOB) {
         return ctx.db.transaction(async (tx) => completeQuestionJob(tx, await heldJob(tx, jobId, claimToken), result));
       }
-      if (type === TRANSLATE_JOB || type === ANALYSE_JOB) {
-        // Then the next steps of the automatic translation and grammar (ADR 0032).
+      const step = type ? PREPARATION_STEPS[type] : undefined;
+      if (step) {
+        // Then the next step of the automatic translation and grammar, after a pause (ADR 0032, 0033).
         return ctx.db.transaction(async (tx) => {
           const job = await heldJob(tx, jobId, claimToken);
-          const done = await (type === TRANSLATE_JOB ? completeTranslateJob : completeAnalyseJob)(tx, job, result);
-          await prepareNext(
-            tx,
-            (job.payloadJson as { revisionId: string }).revisionId,
-            type === TRANSLATE_JOB ? "translate" : "analysis"
-          );
+          const done = await step.complete(tx, job, result);
+          const payload = job.payloadJson as { revisionId: string; locale?: string };
+          await prepareNext(tx, { ...payload, createdBy: job.createdBy }, step.name);
           return done;
         });
-      }
-      if (type === CHUNK_LINK_JOB) {
-        return ctx.db.transaction(async (tx) => completeChunkLinkJob(tx, await heldJob(tx, jobId, claimToken), result));
-      }
-      if (type === CHUNK_JOB) {
-        return ctx.db.transaction(async (tx) => completeChunkJob(tx, await heldJob(tx, jobId, claimToken), result));
       }
       if (type === dictionary.WORDS_JOB) {
         // New words are voiced in the site's voices: a site gets its first ones here (outside the transaction).

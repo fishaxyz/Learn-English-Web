@@ -99,6 +99,7 @@ export async function addQuestion(page: Page, statement: string, answer: "TRUE" 
  */
 export async function makeTestVoiceover(page: Page) {
   await goToStep(page, "Publish"); // the voice-over is made last, in the Publish step
+  await waitForTranslationAndGrammar(page); // a reading's voice-over waits for them (ADR 0033)
   const voice = page.locator("#voice");
   await voice.locator('input[type="checkbox"][id^="voice-"]').first().check();
   page.once("dialog", (d) => void d.accept());
