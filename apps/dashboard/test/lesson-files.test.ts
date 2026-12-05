@@ -310,17 +310,16 @@ describe("a questions file", () => {
         text: "According to Dr Saleh, handwriting may help children remember new words better than [typing].",
       },
     ]);
-    // The label goes; the paragraph, the evidence and the explanation each get a line.
+    // The explanation is kept exactly as the file writes it.
     expect(judged?.questions[0]?.explanation).toBe(
-      'Paragraph A\n"the result of almost five hundred years of small improvements, rather than one great invention" ↔ "created by a single inventor"\n→ Bút chì là kết quả của nhiều cải tiến nhỏ, không phải do một người phát minh ra.'
+      'Explain: [A] "the result of almost five hundred years of small improvements, rather than one great invention" ↔ "created by a single inventor" – Bút chì là kết quả của nhiều cải tiến nhỏ, không phải do một người phát minh ra.'
     );
-    // Without evidence, the explanation stays as written.
     expect(judged?.questions[1]?.explanation).toBe(
-      "Paragraph C\nBài chỉ nói công nhân bị khám xét để ngăn họ lấy trộm, không nói có ai bị bắt quả tang."
+      "Explain: [C] Bài chỉ nói công nhân bị khám xét để ngăn họ lấy trộm, không nói có ai bị bắt quả tang."
     );
-    // Each sentence keeps its own explanation.
+    // Each sentence keeps its own explanation, as written.
     expect(completion?.questions[0]?.explanation).toBe(
-      'Paragraph B\n"Farmers soon began using it to mark their sheep" ↔ "put marks on their"\n→ Nông dân dùng than chì để đánh dấu cừu.'
+      'Explain: [B] "Farmers soon began using it to mark their sheep" ↔ "put marks on their" – Nông dân dùng than chì để đánh dấu cừu.'
     );
   });
 });

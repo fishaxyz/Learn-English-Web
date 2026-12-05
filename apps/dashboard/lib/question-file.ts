@@ -22,7 +22,7 @@ import { blankQuestion, type CompletionVariant, type EditorQuestion, type Editor
  *   8. sheep – [B] "the passage's words" ↔ "the question's words"
  *      → an explanation
  *
- *   or the answer alone, then an "Explain:" line: the paragraph, the evidence, a dash, then the explanation:
+ *   or the answer alone, then an "Explain:" line, kept as written as the question's explanation:
  *   1. FALSE
  *      Explain: [A] "the passage's words" ↔ "the question's words" – an explanation
  *
@@ -45,10 +45,6 @@ const tidy = (s: string) => s.replace(/\s+/g, " ").trim();
 const ANSWER_THEN_EVIDENCE = /^(.+?)\s+[–—-]\s+(.+)$/;
 /** "[B] …": the paragraph the evidence is in. */
 const PARAGRAPH = /^\[([A-Z])\]\s*/;
-/** "Explain: …" (or "Explanation:", "Giải thích:"): the line that explains an answer. */
-const EXPLAIN = /^(?:explain|explanation|giải thích)\s*:\s*/i;
-/** After the evidence's "↔", a spaced dash starts the explanation: "… ↔ "…" – Bút chì là …". */
-const EVIDENCE_THEN_NOTE = /^(.*↔.*?)\s+[–—-]\s+(.+)$/;
 
 /** The answer key: by question number, the answer, its explanation, and other accepted answers. */
 function readKey(lines: string[]) {
@@ -87,22 +83,8 @@ function readKey(lines: string[]) {
         notes: tidy(evidence) ? [tidy(evidence)] : [],
       };
     } else if (current && !/^-{3,}$/.test(line)) {
-      let note = tidy(line);
-      // "Explain: [A] evidence ↔ question words – explanation": the label goes, the paragraph becomes where it is,
-      // and the explanation gets a line of its own ("→ …"), as in the other layouts.
-      if (EXPLAIN.test(note)) {
-        note = note.replace(EXPLAIN, "");
-        const paragraph = PARAGRAPH.exec(note);
-        if (paragraph) {
-          current.where ??= `Paragraph ${paragraph[1]}`;
-          note = note.slice(paragraph[0].length);
-        }
-        const split = EVIDENCE_THEN_NOTE.exec(note);
-        if (split) {
-          current.notes.push(tidy(split[1] ?? ""), `→ ${tidy(split[2] ?? "")}`);
-          continue;
-        }
-      }
+      // Every line under an answer is kept as written, "Explain: [B] … ↔ … – …" included.
+      const note = tidy(line);
       if (note) current.notes.push(note);
     }
   }

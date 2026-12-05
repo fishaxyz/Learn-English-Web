@@ -30,6 +30,7 @@ test("sentence completion shows one numbered line and box per question, as in th
     "1. FALSE",
     "2. NOT GIVEN",
     "3. sheep",
+    "Explain: [B] the farmers' sheep",
     "4. clay",
   ].join("\n");
   await page
@@ -43,8 +44,17 @@ test("sentence completion shows one numbered line and box per question, as in th
     /^Question 3 · Completion/,
     /^Question 4 · Completion/,
   ]);
-  await expect(questions.getByRole("group", { name: /^Question 3 · / }).getByLabel("Text with gaps")).toHaveValue(
-    "Farmers in Borrowdale used graphite to put marks on their [sheep]."
+  // A sentence completion's card: its statement with the blank, its answer, and its explanation, as in the file.
+  const q3 = questions.getByRole("group", { name: /^Question 3 · / });
+  await expect(q3.getByLabel("Statement")).toHaveValue(
+    "Farmers in Borrowdale used graphite to put marks on their __________."
+  );
+  await expect(q3.getByRole("textbox", { name: /^Answer/ })).toHaveValue("sheep");
+  await expect(q3.getByLabel("Explain (shown after checking)")).toHaveValue("Explain: [B] the farmers' sheep");
+  // Editing the answer keeps the statement as it is.
+  await q3.getByRole("textbox", { name: /^Answer/ }).fill("sheep|their sheep");
+  await expect(q3.getByLabel("Statement")).toHaveValue(
+    "Farmers in Borrowdale used graphite to put marks on their __________."
   );
   await page.getByRole("button", { name: "Save exercises" }).click();
   await expect(page.getByRole("button", { name: "Exercises saved" })).toBeVisible();

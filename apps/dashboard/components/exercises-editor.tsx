@@ -149,13 +149,21 @@ function JudgementField<T extends string>({
 const GAP_HELP = "Put each gap's answer in square brackets. Separate other accepted answers with |, like [forty|40].";
 
 /** The fields for one question, by type. */
+/** A sentence completion's blank, as a questions file writes it: "__________", "…" or "...". */
+const BLANK = /_{3,}|…+|\.{3,}/;
+const GAP = /\[([^\]]*)\]/;
+const BLANK_TEXT = "__________";
+
 export function QuestionFields({
   q,
   id,
+  number,
   onChange,
 }: {
   q: EditorQuestion;
   id: string;
+  /** The question's number on the paper, shown before a sentence completion's statement ("8."). */
+  number?: number;
   onChange: (q: EditorQuestion) => void;
 }) {
   switch (q.type) {
@@ -381,18 +389,54 @@ export function QuestionFields({
               </select>
             </label>
           </div>
-          <label className="flex flex-col gap-1 text-sm font-medium" htmlFor={`${id}-text`}>
-            Text with gaps
-            <textarea
-              id={`${id}-text`}
-              rows={q.variant === "SENTENCE" ? 1 : 4}
-              className={field}
-              value={q.text}
-              placeholder="Mia cycles along the [river] to the station."
-              onChange={(e) => onChange({ ...q, text: e.target.value })}
-            />
-            <span className="font-normal text-muted">{GAP_HELP}</span>
-          </label>
+          {q.variant === "SENTENCE" && (q.text.match(/\[[^\]]*\]/g) ?? []).length <= 1 ? (
+            // One sentence, one blank: the statement as the file writes it, and its answer on its own.
+            (() => {
+              const answer = GAP.exec(q.text)?.[1] ?? "";
+              const statement = q.text.replace(GAP, BLANK_TEXT);
+              const withAnswer = (text: string, a: string) =>
+                BLANK.test(text) ? text.replace(BLANK, `[${a}]`) : a ? `${text.trimEnd()} [${a}]` : text;
+              return (
+                <>
+                  <label className="flex flex-col gap-1 text-sm font-medium" htmlFor={`${id}-statement`}>
+                    Statement
+                    <span className="flex items-center gap-2">
+                      {number !== undefined ? <span className="font-semibold">{number}.</span> : null}
+                      <input
+                        id={`${id}-statement`}
+                        className={field}
+                        value={statement}
+                        placeholder={`Farmers used graphite to put marks on their ${BLANK_TEXT}.`}
+                        onChange={(e) => onChange({ ...q, text: withAnswer(e.target.value, answer) })}
+                      />
+                    </span>
+                    <span className="font-normal text-muted">Write the blank as {BLANK_TEXT}.</span>
+                  </label>
+                  <TextField
+                    id={`${id}-answer`}
+                    label="Answer"
+                    value={answer}
+                    placeholder="sheep"
+                    help="Other accepted answers after |, like forty|40."
+                    onChange={(a) => onChange({ ...q, text: withAnswer(statement, a) })}
+                  />
+                </>
+              );
+            })()
+          ) : (
+            <label className="flex flex-col gap-1 text-sm font-medium" htmlFor={`${id}-text`}>
+              Text with gaps
+              <textarea
+                id={`${id}-text`}
+                rows={q.variant === "SENTENCE" ? 1 : 4}
+                className={field}
+                value={q.text}
+                placeholder="Mia cycles along the [river] to the station."
+                onChange={(e) => onChange({ ...q, text: e.target.value })}
+              />
+              <span className="font-normal text-muted">{GAP_HELP}</span>
+            </label>
+          )}
           <TextField
             id={`${id}-box`}
             label="Word box (optional)"
@@ -477,11 +521,15 @@ function QuestionEditor({
         {editorMarks(q) > 1 ? `Questions ${number}–${number + editorMarks(q) - 1}` : `Question ${number}`} ·{" "}
         {TYPE_LABEL[q.type]}
       </legend>
-      <QuestionFields q={q} id={id} onChange={onChange} />
+      <QuestionFields q={q} id={id} number={number} onChange={onChange} />
       <TextField
         id={`${id}-explanation`}
-        label="Explanation (shown after checking)"
-        rows={q.explanation.includes("\n") ? 4 : 1}
+        label={
+          q.type === "COMPLETION" && q.variant === "SENTENCE"
+            ? "Explain (shown after checking)"
+            : "Explanation (shown after checking)"
+        }
+        rows={q.explanation.includes("\n") ? 4 : q.explanation.length > 80 ? 3 : 1}
         value={q.explanation}
         onChange={(explanation) => onChange({ ...q, explanation })}
       />
