@@ -13,8 +13,8 @@ export type ReadingRow = {
   topics: { slug: string; name: string }[];
   updatedAt: string;
   live: boolean;
-  /** Can be deleted for good (ADR 0040): never published, or archived first. */
-  deletable: boolean;
+  /** Was ever published (live now, or archived): deleting it needs the typed confirmation (ADR 0040). */
+  everPublished: boolean;
   /** Which of the four parts are finished (for the current draft, or the live lesson). */
   parts: Record<Part, boolean>;
 };
@@ -65,7 +65,7 @@ export function readingRows(resources: Resource[]): ReadingRow[] {
         topics: current?.topics ?? [],
         updatedAt: current?.updatedAt ?? r.createdAt,
         live: !!l?.published && !r.archivedAt,
-        deletable: !!r.archivedAt || !l?.published,
+        everPublished: !!l?.published,
         parts: {
           script: current?.checklist.script ?? false,
           voiceover: current?.checklist.voiceover ?? false,

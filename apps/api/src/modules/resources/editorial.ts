@@ -485,14 +485,16 @@ export type DeletedResource = {
 };
 
 /**
- * Deletes a lesson for good, with every revision and part (ADR 0040). A lesson that was ever published must be
- * archived first, so nothing disappears from the site by accident. Its background jobs are cancelled, and media
- * nothing else uses (the Quick dictionary's audio is shared, so it stays) is removed.
+ * Deletes a lesson for good, with every revision and part (ADR 0040). A lesson that was ever published (live or
+ * archived) is deleted only when the caller confirms it, so a stray call can't take a lesson off the site. Its
+ * background jobs are cancelled, and media nothing else uses (the Quick dictionary's audio is shared, so it stays)
+ * is removed.
  */
 export async function deleteResource(
   db: Database,
   actorUserId: string | null,
-  resourceId: string
+  resourceId: string,
+  options: { confirmPublished: boolean }
 ): Promise<DeletedResource> {
   return translateDbErrors(() =>
     db.transaction(async (tx) => {
@@ -515,8 +517,8 @@ export async function deleteResource(
             )
         : [];
       const everPublished = revs.some((r) => r.status === "PUBLISHED" || r.status === "SUPERSEDED");
-      if (everPublished && !row.archivedAt) {
-        throw conflict("This lesson has been published: archive it first, then delete it");
+      if (everPublished && !options.confirmPublished) {
+        throw conflict("This lesson has been published: confirm that it should be deleted for good");
       }
       const revIds = revs.map((r) => r.id);
 
@@ -591,6 +593,7 @@ export async function deleteResource(
           slugs: locs.map((l) => l.slug),
           revisions: revs.length,
           wasPublished: everPublished,
+          wasLive: everPublished && !row.archivedAt,
           files: removed.length,
         },
       });

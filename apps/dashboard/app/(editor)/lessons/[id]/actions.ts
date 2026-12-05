@@ -125,12 +125,15 @@ export async function archive(resourceId: string) {
 }
 
 /**
- * Owners and admins: delete a lesson for good (ADR 0040). Only a never-published lesson, or an archived one; the
- * API checks again and refuses the rest.
+ * Owners and admins: delete a lesson for good (ADR 0040). A lesson that was ever published needs
+ * `confirmPublished`, given only after the confirm dialog's typed confirmation; the API checks it again.
  */
-export async function deleteLesson(resourceId: string): Promise<{ ok: true } | { ok: false; message: string }> {
+export async function deleteLesson(
+  resourceId: string,
+  confirmPublished: boolean
+): Promise<{ ok: true } | { ok: false; message: string }> {
   try {
-    await editorMutation(DeleteResourceDocument, { resourceId });
+    await editorMutation(DeleteResourceDocument, { resourceId, confirmPublished });
   } catch (error) {
     return { ok: false, message: explain(error) };
   }

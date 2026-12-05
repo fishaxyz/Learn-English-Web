@@ -10,6 +10,7 @@ const CREATE = `mutation($input: CreateResourceInput!) { createResource(input: $
 const PUBLISH_NOW = `mutation($id: ID!, $v: Int!) { publishNow(localizationId: $id, lockVersion: $v) { id } }`;
 const ARCHIVE = `mutation($id: ID!) { archiveResource(resourceId: $id) { id } }`;
 const DELETE = `mutation($id: ID!) { deleteResource(resourceId: $id) }`;
+const CONFIRMED_DELETE = `mutation($id: ID!, $confirm: Boolean) { deleteResource(resourceId: $id, confirmPublished: $confirm) }`;
 const EDITORIAL = `query($id: ID!) { editorialResource(id: $id) { id } }`;
 const LESSON = `query($slug: String!) { resourceBySlug(kind: READING, slug: $slug) { title } }`;
 
@@ -111,24 +112,36 @@ describe.skipIf(!testDatabaseUrl)("deleting a lesson", () => {
     expect(codeOf(await h.gql(DELETE, { id: l.id }, { token: admin.token }))).toBe("NOT_FOUND");
   });
 
-  it("refuses a published lesson until it's archived, then deletes every revision", async () => {
+  it("deletes a live lesson only when that's confirmed, taking it off the site", async () => {
     const l = await lesson("was-live");
     expect((await h.gql(PUBLISH_NOW, { id: l.localizationId, v: 0 }, owner())).errors).toBeUndefined();
     expect((await h.gql(LESSON, { slug: "was-live" })).data?.resourceBySlug).toEqual({ title: "Lesson was-live" });
 
-    const refused = await h.gql(DELETE, { id: l.id }, owner());
-    expect(codeOf(refused)).toBe("CONFLICT");
-    expect(refused.errors?.[0]?.message).toMatch(/archive it first/);
+    for (const variables of [{ id: l.id }, { id: l.id, confirm: false }]) {
+      const refused = await h.gql(CONFIRMED_DELETE, variables, owner());
+      expect(codeOf(refused)).toBe("CONFLICT");
+      expect(refused.errors?.[0]?.message).toMatch(/confirm/);
+    }
     expect((await h.gql(LESSON, { slug: "was-live" })).data?.resourceBySlug).toEqual({ title: "Lesson was-live" });
 
-    expect((await h.gql(ARCHIVE, { id: l.id }, owner())).errors).toBeUndefined();
-    expect((await h.gql(DELETE, { id: l.id }, owner())).errors).toBeUndefined();
+    expect((await h.gql(CONFIRMED_DELETE, { id: l.id, confirm: true }, owner())).errors).toBeUndefined();
+    expect((await h.gql(LESSON, { slug: "was-live" })).data?.resourceBySlug).toBeNull();
     expect(await h.t.db.select().from(schema.resources).where(eq(schema.resources.id, l.id))).toEqual([]);
     expect(
       await h.t.db.select().from(schema.resourceRevisions).where(eq(schema.resourceRevisions.id, l.revisionId))
     ).toEqual([]);
     const [event] = await deletionOf(h, l.id);
-    expect(event?.data).toMatchObject({ wasPublished: true });
+    expect(event?.data).toMatchObject({ wasPublished: true, wasLive: true });
+  });
+
+  it("asks for the same confirmation for an archived lesson, which was published before", async () => {
+    const l = await lesson("was-archived");
+    expect((await h.gql(PUBLISH_NOW, { id: l.localizationId, v: 0 }, owner())).errors).toBeUndefined();
+    expect((await h.gql(ARCHIVE, { id: l.id }, owner())).errors).toBeUndefined();
+    expect(codeOf(await h.gql(DELETE, { id: l.id }, owner()))).toBe("CONFLICT");
+    expect((await h.gql(CONFIRMED_DELETE, { id: l.id, confirm: true }, owner())).errors).toBeUndefined();
+    const [event] = await deletionOf(h, l.id);
+    expect(event?.data).toMatchObject({ wasPublished: true, wasLive: false });
   });
 
   it("still keeps published revisions immutable outside a delete", async () => {
@@ -140,7 +153,7 @@ describe.skipIf(!testDatabaseUrl)("deleting a lesson", () => {
     expect(
       await refusal(h.t.db.delete(schema.revisionTopics).where(eq(schema.revisionTopics.revisionId, l.revisionId)))
     ).toMatch(/immutable/);
-    // Deleting the whole lesson without the API's checks is refused too (it wasn't archived, and no flag is set).
+    // Deleting the whole lesson behind the API's back is refused too: only its delete sets the flag.
     expect(await refusal(h.t.db.delete(schema.resources).where(eq(schema.resources.id, l.id)))).toMatch(/immutable/);
   });
 

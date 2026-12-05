@@ -295,11 +295,11 @@ export const resourceResolvers: Resolvers = {
       const actor = authorize(await ctx.actor(), siteId, "content.archive");
       return revalidate(ctx, await editorial.archiveResource(ctx.db, actor.user.id, resourceId));
     },
-    deleteResource: async (_, { resourceId }, ctx) => {
+    deleteResource: async (_, { resourceId, confirmPublished }, ctx) => {
       const siteId = await editorial.siteOfResource(ctx.db, resourceId);
       if (!siteId) throw notFound("Resource");
       const actor = authorize(await ctx.actor(), siteId, "content.delete");
-      const gone = await editorial.deleteResource(ctx.db, actor.user.id, resourceId);
+      const gone = await editorial.deleteResource(ctx.db, actor.user.id, resourceId, { confirmPublished });
       // After the commit: the files nothing uses any more, then the website's cached pages.
       for (const key of gone.objectKeys) {
         await ctx.storage

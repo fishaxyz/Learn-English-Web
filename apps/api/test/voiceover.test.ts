@@ -379,7 +379,7 @@ describe.skipIf(!testDatabaseUrl)("voice-overs", () => {
     expect((await fetch(local(draftUrl), { method: "HEAD" })).status).toBe(200);
 
     const deleted = await h.gql(
-      `mutation($id: ID!) { deleteResource(resourceId: $id) }`,
+      `mutation($id: ID!) { deleteResource(resourceId: $id, confirmPublished: true) }`,
       { id: resourceId },
       { token: h.people.ownerA.token }
     );

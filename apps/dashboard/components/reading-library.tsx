@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { deleteLesson } from "../app/(editor)/lessons/[id]/actions";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { DeleteLessonDialog } from "./delete-lesson-dialog";
 import {
   inTab,
   isReady,
@@ -52,21 +52,19 @@ type Notice = { tone: "good" | "bad"; text: string };
 
 /**
  * The "…" menu on each reading: edit, preview, the live page when there is one, and, for owners and admins, Delete
- * (ADR 0040): a never-published or archived lesson only; a published one must be archived first.
+ * (ADR 0040), which opens the confirm dialog.
  */
 function RowMenu({
   row,
   websiteUrl,
   canDelete,
-  onNotice,
+  onDelete,
 }: {
   row: ReadingRow;
   websiteUrl: string;
   canDelete: boolean;
-  onNotice: (notice: Notice) => void;
+  onDelete: (row: ReadingRow) => void;
 }) {
-  const router = useRouter();
-  const [deleting, startDelete] = useTransition();
   // Placed against the window, so the table's sideways scrolling can't clip it; above the button near the bottom.
   const [open, setOpen] = useState<{ top?: number; bottom?: number; right: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -128,34 +126,16 @@ function RowMenu({
             </a>
           ) : null}
           {canDelete ? (
-            row.deletable ? (
-              <button
-                type="button"
-                disabled={deleting}
-                onClick={() => {
-                  const title = titleCase(row.title);
-                  if (
-                    !window.confirm(
-                      `Delete “${title}” for good?\n\nIts script, vocabulary, questions, translations and voice-overs are all deleted. This can't be undone.`
-                    )
-                  )
-                    return;
-                  setOpen(null);
-                  startDelete(async () => {
-                    const result = await deleteLesson(row.id);
-                    onNotice(
-                      result.ok ? { tone: "good", text: `Deleted “${title}”.` } : { tone: "bad", text: result.message }
-                    );
-                    if (result.ok) router.refresh();
-                  });
-                }}
-                className={`${item} w-full text-left text-bad disabled:opacity-50`}
-              >
-                Delete…
-              </button>
-            ) : (
-              <p className="px-3 py-2 text-xs text-muted">To delete a published lesson, archive it first.</p>
-            )
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(null);
+                onDelete(row);
+              }}
+              className={`${item} w-full text-left text-bad`}
+            >
+              Delete…
+            </button>
           ) : null}
         </div>
       ) : null}
@@ -219,6 +199,7 @@ export function ReadingLibrary({
   websiteUrl: string;
 }) {
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [deleting, setDeleting] = useState<ReadingRow | null>(null);
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -329,7 +310,7 @@ export function ReadingLibrary({
             <span aria-hidden="true" className="grid size-12 place-items-center rounded-2xl bg-paper text-2xl">
               {topicEmoji(r.topics[0]?.slug)}
             </span>
-            <RowMenu row={r} websiteUrl={websiteUrl} canDelete={canDelete} onNotice={setNotice} />
+            <RowMenu row={r} websiteUrl={websiteUrl} canDelete={canDelete} onDelete={setDeleting} />
           </div>
           <Link href={`/lessons/${r.id}`} className="text-lg font-semibold leading-snug hover:underline">
             {titleCase(r.title)}
@@ -431,7 +412,6 @@ export function ReadingLibrary({
                     {perTopic.get(t.slug) ?? 0} reading{perTopic.get(t.slug) === 1 ? "" : "s"}
                   </span>
                   <span className="font-semibold">{t.name}</span>
-                  
                 </button>
               </li>
             ))}
@@ -620,7 +600,7 @@ export function ReadingLibrary({
                       </time>
                     </td>
                     <td className="px-5 py-3 text-right">
-                      <RowMenu row={r} websiteUrl={websiteUrl} canDelete={canDelete} onNotice={setNotice} />
+                      <RowMenu row={r} websiteUrl={websiteUrl} canDelete={canDelete} onDelete={setDeleting} />
                     </td>
                   </tr>
                 ))}
@@ -648,6 +628,25 @@ export function ReadingLibrary({
           </button>
         ) : null}
       </div>
+      <DeleteLessonDialog
+        lesson={
+          deleting
+            ? {
+                id: deleting.id,
+                title: titleCase(deleting.title),
+                live: deleting.live,
+                everPublished: deleting.everPublished,
+              }
+            : null
+        }
+        onClose={(deleted) => {
+          if (deleted && deleting) {
+            setNotice({ tone: "good", text: `Deleted “${titleCase(deleting.title)}”.` });
+            router.refresh();
+          }
+          setDeleting(null);
+        }}
+      />
     </div>
   );
 }

@@ -272,9 +272,10 @@ extend type Mutation {
   archiveResource(resourceId: ID!): EditorialResource!
   """
   Admins and owners: delete a lesson for good, with every revision, its questions, vocabulary, translations and
-  voice-overs. Only a lesson that was never published, or one that was archived first. Returns the deleted id.
+  voice-overs. A lesson that was ever published (live or archived) needs confirmPublished: true, else CONFLICT.
+  Returns the deleted id.
   """
-  deleteResource(resourceId: ID!): ID!
+  deleteResource(resourceId: ID!, confirmPublished: Boolean! = false): ID!
 }
 
 type SlugAvailability {
