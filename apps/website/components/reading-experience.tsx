@@ -15,7 +15,7 @@ import {
 } from "react";
 import { EXAMPLE_TRANSLATIONS } from "../lib/example-translations";
 import { languageName } from "../lib/languages";
-import { useReadingPrefs } from "../lib/reading-prefs";
+import { clampSplit, SPLIT_MAX, SPLIT_MIN, useReadingPrefs } from "../lib/reading-prefs";
 import { blockById, blockText, pointInText, rangeForSpan, sentenceAt, sentencesOf } from "../lib/text-spans";
 import { ReadingSettingsDialog, Switch } from "./reading-settings";
 import {
@@ -663,6 +663,54 @@ export function ReadingExperience({
     document.getElementById(`tab-${next.id}`)?.focus();
   }
 
+  // The Questions tab's divider: the passage's share of the width while dragging, saved when the drag ends.
+  const questionsPanel = useRef<HTMLDivElement>(null);
+  const [dragSplit, setDragSplit] = useState<number | null>(null);
+  const split = dragSplit ?? prefs.questionsSplit;
+  const splitAt = (clientX: number) => {
+    const box = questionsPanel.current?.getBoundingClientRect();
+    return box && box.width ? clampSplit(((clientX - box.left) / box.width) * 100) : split;
+  };
+  function setSplitFor(value: number, save: boolean) {
+    if (save) {
+      setDragSplit(null);
+      update({ questionsSplit: clampSplit(value) });
+    } else setDragSplit(clampSplit(value));
+  }
+  function startResize(e: React.PointerEvent<HTMLDivElement>) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    e.currentTarget.setAttribute("data-dragging", "");
+    setSplitFor(splitAt(e.clientX), false);
+  }
+  function moveResize(e: React.PointerEvent<HTMLDivElement>) {
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) setSplitFor(splitAt(e.clientX), false);
+  }
+  function endResize(e: React.PointerEvent<HTMLDivElement>) {
+    if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+    e.currentTarget.releasePointerCapture(e.pointerId);
+    e.currentTarget.removeAttribute("data-dragging");
+    setSplitFor(splitAt(e.clientX), true);
+  }
+  function onSplitKey(e: ReactKeyboardEvent<HTMLDivElement>) {
+    const next =
+      e.key === "ArrowLeft"
+        ? split - 2
+        : e.key === "ArrowRight"
+          ? split + 2
+          : e.key === "Home"
+            ? SPLIT_MIN
+            : e.key === "End"
+              ? SPLIT_MAX
+              : e.key === "Enter"
+                ? 40
+                : null;
+    if (next === null) return;
+    e.preventDefault();
+    setSplitFor(next, true);
+  }
+
   /** The article's switches, on the Article tab: on the right of the line under the listening bar. */
   const pill = "flex rounded-full border border-line/70 bg-surface py-1.5 pr-1.5 pl-4 shadow-soft [&>button]:w-full";
   const articleSwitches = (
@@ -942,11 +990,15 @@ export function ReadingExperience({
         role="tabpanel"
         aria-labelledby="tab-questions"
         hidden={tab !== "questions"}
-        className="flex flex-col gap-6 lg:ml-[calc(50%_-_min(40rem,_50vw_-_1.5rem))] lg:grid lg:w-[min(80rem,_100vw_-_3rem)] lg:grid-cols-2 lg:items-start lg:gap-8"
+        ref={questionsPanel}
+        // Columns: the passage, the divider, the questions (the grid applies on computers only).
+        style={{ gridTemplateColumns: `minmax(0, ${split}fr) 2rem minmax(0, ${100 - split}fr)` }}
+        className="flex flex-col gap-6 lg:ml-[calc(50%_-_min(40rem,_50vw_-_1.5rem))] lg:grid lg:w-[min(80rem,_100vw_-_3rem)] lg:items-start lg:gap-0"
       >
         {/* Only while the tab is open, so the lesson text is never on the page twice. */}
         {tab === "questions" ? (
           <section
+            id="passage-pane"
             aria-labelledby="passage-heading"
             className="max-h-[40vh] overflow-y-auto rounded-3xl border border-line/70 bg-surface p-5 shadow-soft lg:sticky lg:top-24 lg:max-h-[calc(100dvh_-_7rem)] lg:p-6"
           >
@@ -960,6 +1012,45 @@ export function ReadingExperience({
               <RichTextRenderer doc={body} speakers={speakers} />
             </div>
           </section>
+        ) : null}
+        {/*
+          The divider between the passage and the questions (computers): drag it to give either more room; arrow keys
+          move it too, Home/End to the limits, and a double-click (or Enter) goes back to 40/60. The width is
+          remembered.
+        */}
+        {tab === "questions" ? (
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize the passage and the questions"
+            aria-controls="passage-pane"
+            aria-valuenow={split}
+            aria-valuemin={SPLIT_MIN}
+            aria-valuemax={SPLIT_MAX}
+            aria-valuetext={`Passage ${split}%, questions ${100 - split}%`}
+            tabIndex={0}
+            title="Drag to resize · double-click to reset"
+            onPointerDown={startResize}
+            onPointerMove={moveResize}
+            onPointerUp={endResize}
+            onPointerCancel={endResize}
+            onDoubleClick={() => setSplitFor(40, true)}
+            onKeyDown={onSplitKey}
+            className="group hidden cursor-col-resize touch-none self-stretch justify-center outline-none lg:flex"
+          >
+            <span className="sticky top-24 flex h-[calc(100dvh_-_7rem)] items-center">
+              <span className="relative flex h-full w-px items-center justify-center bg-line transition-colors group-hover:bg-accent group-focus-visible:bg-accent group-data-dragging:bg-accent">
+                <span
+                  aria-hidden="true"
+                  className="absolute flex h-12 w-2.5 flex-col items-center justify-center gap-1 rounded-full border border-line bg-surface shadow-soft group-hover:border-accent group-focus-visible:border-accent group-focus-visible:ring-2 group-focus-visible:ring-accent"
+                >
+                  <span className="size-0.5 rounded-full bg-muted" />
+                  <span className="size-0.5 rounded-full bg-muted" />
+                  <span className="size-0.5 rounded-full bg-muted" />
+                </span>
+              </span>
+            </span>
+          </div>
         ) : null}
         <div className="flex min-w-0 flex-col gap-6 font-sans">
           {questionCount ? questions : <p className="text-muted">There are no questions for this lesson yet.</p>}

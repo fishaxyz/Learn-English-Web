@@ -21,6 +21,8 @@ export type ReadingPrefs = {
   shadowing: boolean;
   /** The sentence translations' text colour (`#rrggbb`); null for the theme's own (#1f4e8c, lighter in dark mode). */
   translationColor: string | null;
+  /** The Questions tab on a computer: the passage's share of the width, in per cent (the questions take the rest). */
+  questionsSplit: number;
 };
 
 /** Translation languages offered (BCP 47 codes). */
@@ -49,7 +51,13 @@ const DEFAULTS: ReadingPrefs = {
   analysis: false,
   shadowing: false,
   translationColor: null,
+  questionsSplit: 40,
 };
+
+/** How narrow either side of the Questions tab may get, in per cent of its width. */
+export const SPLIT_MIN = 25;
+export const SPLIT_MAX = 75;
+export const clampSplit = (value: number) => Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, Math.round(value)));
 const listeners = new Set<() => void>();
 let cache: ReadingPrefs | null = null;
 
@@ -77,6 +85,10 @@ function read(): ReadingPrefs {
       analysis: typeof stored?.analysis === "boolean" ? stored.analysis : DEFAULTS.analysis,
       shadowing: typeof stored?.shadowing === "boolean" ? stored.shadowing : DEFAULTS.shadowing,
       translationColor: isColor(stored?.translationColor) ? stored.translationColor : DEFAULTS.translationColor,
+      questionsSplit:
+        typeof stored?.questionsSplit === "number" && Number.isFinite(stored.questionsSplit)
+          ? clampSplit(stored.questionsSplit)
+          : DEFAULTS.questionsSplit,
     };
   } catch {
     cache = DEFAULTS; // storage blocked (private mode) or corrupt: the defaults, never a crash

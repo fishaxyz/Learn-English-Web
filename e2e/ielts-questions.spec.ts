@@ -62,4 +62,41 @@ test("IELTS question types are edited, published and marked", async ({ page }) =
   await page.getByRole("button", { name: "Check answers" }).click();
   await expect(page.getByText("You scored 1 out of 3.")).toBeVisible(); // B right, C wrong; the answer is too long
   await expect(page.getByText(/1 of 2 marks/)).toBeVisible();
+
+  // On a computer the passage sits beside the questions, 40/60 to start; the divider between them resizes them.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const passage = page.getByRole("region", { name: "Reading passage" });
+  await expect(passage.getByText("Her commute", { exact: false })).toBeVisible();
+  const divider = page.getByRole("separator", { name: "Resize the passage and the questions" });
+  await expect(divider).toHaveAttribute("aria-valuenow", "40");
+  const share = async () => {
+    const panel = await page.locator("#panel-questions").boundingBox();
+    const pane = await passage.boundingBox();
+    return panel && pane ? pane.width / panel.width : 0;
+  };
+  expect(await share()).toBeCloseTo(0.39, 1);
+
+  // Dragging it to the right gives the passage more room, and the width is remembered.
+  const handle = await divider.boundingBox();
+  if (!handle) throw new Error("no divider on screen");
+  const y = 450;
+  await page.mouse.move(handle.x + handle.width / 2, y);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + handle.width / 2 + 200, y, { steps: 5 });
+  await page.mouse.up();
+  const dragged = Number(await divider.getAttribute("aria-valuenow"));
+  expect(dragged).toBeGreaterThan(50);
+  expect(await share()).toBeGreaterThan(0.48);
+  await page.reload();
+  await page.getByRole("tab", { name: /^Questions/ }).click();
+  await expect(divider).toHaveAttribute("aria-valuenow", String(dragged));
+
+  // Never past the limits; the keyboard moves it too, and a double-click puts it back to 40/60.
+  await divider.focus();
+  await page.keyboard.press("End");
+  await expect(divider).toHaveAttribute("aria-valuenow", "75");
+  await page.keyboard.press("ArrowLeft");
+  await expect(divider).toHaveAttribute("aria-valuenow", "73");
+  await divider.dblclick();
+  await expect(divider).toHaveAttribute("aria-valuenow", "40");
 });
