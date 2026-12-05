@@ -1,5 +1,5 @@
 import { EditorialLessonDocument } from "@english/graphql";
-import { ExerciseRenderer, LessonLayout, LinkedText } from "@english/ui";
+import { ExerciseRenderer, LessonLayout, LinkedText, questionStarts } from "@english/ui";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -47,7 +47,13 @@ export default async function Preview({
           meta={revision.topics.map((t) => (
             <span key={t.slug}>{t.name}</span>
           ))}
-          after={draft ? previewSets(draft.exercises).map((set) => <ExerciseRenderer key={set.id} set={set} />) : null}
+          after={
+            draft
+              ? previewSets(draft.exercises).map((set, i, sets) => (
+                  <ExerciseRenderer key={set.id} set={set} start={questionStarts(sets)[i]} />
+                ))
+              : null
+          }
         >
           <LinkedText body={revision.body} vocabulary={draft?.vocabulary ?? []} speakers={revision.speakerNames} />
         </LessonLayout>

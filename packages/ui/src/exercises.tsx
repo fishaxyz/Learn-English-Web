@@ -2,6 +2,7 @@
 
 import type { ExerciseSetViewFragment, PracticeResultViewFragment } from "@english/graphql";
 import { useState, type FormEvent } from "react";
+import { marksOf } from "./question-numbers";
 
 type Question = ExerciseSetViewFragment["questions"][number];
 type QuestionResult = PracticeResultViewFragment["questions"][number];
@@ -34,8 +35,36 @@ const letter = (i: number) => String.fromCharCode(65 + i);
 const ROMAN = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi", "xii", "xiii", "xiv", "xv"];
 type Segments = { __typename?: string; text?: string; gapId?: string }[];
 
+const isSentenceCompletion = (q: Question) =>
+  q.__typename === "CompletionQuestion" && q.completionVariant === "SENTENCE";
+
+/** A sentence completion's sentences, one per line, each with its gap(s). */
+function linesOf(segments: Segments): Segments[] {
+  const lines: Segments[] = [[]];
+  for (const seg of segments) {
+    if (seg.gapId) {
+      lines.at(-1)?.push(seg);
+      continue;
+    }
+    (seg.text ?? "").split("\n").forEach((part, i) => {
+      if (i > 0) lines.push([]);
+      if (part) lines.at(-1)?.push({ text: part });
+    });
+  }
+  return lines.filter((l) => l.some((x) => x.gapId || x.text?.trim()));
+}
+
 /** Right or wrong, said in words and an icon (never by colour alone), with the explanation. */
-export function AnswerFeedback({ question, result }: { question: Question; result: QuestionResult }) {
+export function AnswerFeedback({
+  question,
+  result,
+  paperNumber,
+}: {
+  question: Question;
+  result: QuestionResult;
+  /** A sentence completion's first number on the paper: its answers are listed by number ("8. sheep; 9. …"). */
+  paperNumber?: number;
+}) {
   let correctText: string | null = null;
   const answer = result.correctAnswer;
   if (answer.__typename === "ChoiceAnswer" && question.__typename === "SingleChoiceQuestion") {
@@ -43,7 +72,14 @@ export function AnswerFeedback({ question, result }: { question: Question; resul
   } else if (answer.__typename === "JudgementAnswer") {
     correctText = LABELS[answer.judgement] ?? null;
   } else if (answer.__typename === "GapsAnswer") {
-    correctText = answer.gaps.map((g) => g.text).join(", ");
+    const gapIds =
+      "segments" in question ? (question.segments as Segments).flatMap((x) => (x.gapId ? [x.gapId] : [])) : [];
+    correctText =
+      paperNumber !== undefined && isSentenceCompletion(question)
+        ? answer.gaps
+            .map((g) => (gapIds.includes(g.gapId) ? `${paperNumber + gapIds.indexOf(g.gapId)}. ${g.text}` : g.text))
+            .join("; ")
+        : answer.gaps.map((g) => g.text).join(", ");
   } else if (answer.__typename === "TextAnswer") {
     correctText = answer.text;
   } else if (answer.__typename === "ChoicesAnswer" && question.__typename === "MultipleChoiceQuestion") {
@@ -78,12 +114,15 @@ export function AnswerFeedback({ question, result }: { question: Question; resul
 function QuestionField({
   question,
   number,
+  paperNumber,
   answer,
   onChange,
   disabled,
 }: {
   question: Question;
   number: number;
+  /** The question's first number on the paper (sentence completion numbers its lines with it). */
+  paperNumber: number;
   answer: Answer | undefined;
   onChange: (a: Answer) => void;
   disabled: boolean;
@@ -241,6 +280,53 @@ function QuestionField({
       </label>
     );
   }
+  // Sentence completion, as on the paper: each sentence its own numbered question (8, 9, …), with its own box.
+  if (isSentenceCompletion(question)) {
+    const segments = question.segments as Segments;
+    const limit = question.__typename === "CompletionQuestion" ? question.wordLimit : null;
+    const gapIds = segments.flatMap((x) => (x.gapId ? [x.gapId] : []));
+    const numberOf = (gapId: string) => paperNumber + gapIds.indexOf(gapId);
+    const gaps = new Map((answer?.gaps ?? []).map((g) => [g.gapId, g.text]));
+    const box = (gapId: string, key: number) => (
+      <input
+        key={key}
+        type="text"
+        aria-label={`Question ${numberOf(gapId)}`}
+        autoComplete="off"
+        spellCheck={false}
+        maxLength={200}
+        value={gaps.get(gapId) ?? ""}
+        onChange={(e) => {
+          const next = new Map(gaps).set(gapId, e.target.value);
+          onChange({ questionId: question.id, gaps: [...next].map(([id, t]) => ({ gapId: id, text: t })) });
+        }}
+        className="mx-1 w-32 rounded-md border-b-2 border-accent bg-accent-soft/40 px-2 py-0.5 text-center focus-visible:outline-2 focus-visible:outline-accent"
+      />
+    );
+    return (
+      <fieldset disabled={disabled}>
+        <legend className="sr-only">
+          Questions {paperNumber}–{paperNumber + Math.max(gapIds.length, 1) - 1}: complete the sentences
+        </legend>
+        {limit ? (
+          <p className="mb-2 text-sm text-muted">
+            No more than {limit} word{limit === 1 ? "" : "s"} for each answer.
+          </p>
+        ) : null}
+        <ol className="flex flex-col gap-3">
+          {linesOf(segments).map((line, li) => {
+            const first = line.find((x) => x.gapId)?.gapId;
+            return (
+              <li key={li} className="flex gap-2 leading-loose text-ink">
+                <span className="min-w-7 shrink-0 font-medium">{first ? `${numberOf(first)}.` : ""}</span>
+                <span>{line.map((x, i) => (x.gapId ? box(x.gapId, i) : <span key={i}>{x.text}</span>))}</span>
+              </li>
+            );
+          })}
+        </ol>
+      </fieldset>
+    );
+  }
   // Gap fill and completion: the text with a box (or a word-box choice) in each gap.
   const segments = question.segments as Segments;
   const wordBox = question.__typename === "CompletionQuestion" ? question.wordBox : null;
@@ -318,15 +404,23 @@ function QuestionField({
 export function ExerciseRenderer({
   set,
   grade,
+  start = 1,
 }: {
   set: ExerciseSetViewFragment;
   grade?: (exerciseSetId: string, answers: Answer[]) => Promise<GradeResult>;
+  /** The set's first number on the paper (see `questionStarts`), for sentence completion's numbered lines. */
+  start?: number;
 }) {
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
   const [result, setResult] = useState<PracticeResultViewFragment | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const byQuestion = new Map(result?.questions.map((q) => [q.questionId, q]));
+  // Each question's first number on the paper: the set's start plus the numbers the questions before it take.
+  const paperNumbers = set.questions.reduce<number[]>(
+    (out, q, i) => [...out, i === 0 ? start : (out[i - 1] ?? start) + marksOf(set.questions[i - 1] ?? q)],
+    []
+  );
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -353,11 +447,12 @@ export function ExerciseRenderer({
               <QuestionField
                 question={q}
                 number={i + 1}
+                paperNumber={paperNumbers[i] ?? start}
                 answer={answers[q.id]}
                 onChange={(a) => setAnswers((prev) => ({ ...prev, [q.id]: a }))}
                 disabled={busy || result !== null}
               />
-              {r ? <AnswerFeedback question={q} result={r} /> : null}
+              {r ? <AnswerFeedback question={q} result={r} paperNumber={paperNumbers[i] ?? start} /> : null}
             </div>
           );
         })}

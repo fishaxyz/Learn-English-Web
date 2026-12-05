@@ -1,6 +1,6 @@
 import { ReadingLessonDocument } from "@english/graphql";
 import { titleCase } from "@english/config/title-case";
-import { ExerciseRenderer, LessonLayout, minutes } from "@english/ui";
+import { ExerciseRenderer, LessonLayout, minutes, questionStarts } from "@english/ui";
 import { ReadingExperience } from "../../../components/reading-experience";
 import { VoiceTags } from "../../../components/voice-tags";
 import type { Chunk } from "../../../components/chunk-blocks";
@@ -149,8 +149,13 @@ export default async function ReadingLessonPage({
           chunkTranslations={chunksByLanguage(lesson.chunkTranslations)}
           translationLinks={linksByLanguage(lesson.translations)}
           questionCount={lesson.exerciseSets.reduce((n, set) => n + set.questions.length, 0)}
-          questions={lesson.exerciseSets.map((set) => (
-            <ExerciseRenderer key={set.id} set={set} grade={gradeExercises} />
+          questions={lesson.exerciseSets.map((set, i) => (
+            <ExerciseRenderer
+              key={set.id}
+              set={set}
+              grade={gradeExercises}
+              start={questionStarts(lesson.exerciseSets)[i]}
+            />
           ))}
         />
       </LessonLayout>
