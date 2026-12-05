@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import {
   addQuestion,
   DASHBOARD,
@@ -16,6 +16,13 @@ import {
 } from "./helpers";
 
 // An admin (here the owner) writes an essay and publishes it in one step, without the review queue.
+/** Where an element is on screen; fails if it isn't shown. */
+async function boxOf(locator: Locator) {
+  const box = await locator.boundingBox();
+  if (!box) throw new Error("not on screen");
+  return box;
+}
+
 test("an admin publishes an essay with Publish now", async ({ page }) => {
   test.setTimeout(120_000);
   const slug = `essay-${Date.now().toString(36)}`;
@@ -49,6 +56,13 @@ test("an admin publishes an essay with Publish now", async ({ page }) => {
 
   // Tapping a sentence plays just that sentence, from where it starts in the voice-over.
   await expect(page.getByText("Tap any sentence to hear it.")).toBeVisible();
+  // The hint and the article's switches share the line right under the listening bar: hint left, switches right.
+  const hintBox = await boxOf(page.getByText("Tap any sentence to hear it."));
+  const switchBox = await boxOf(page.getByRole("switch", { name: "Translation" }));
+  const listenBox = await boxOf(page.getByRole("button", { name: "Listen", exact: true }));
+  expect(hintBox.y).toBeGreaterThan(listenBox.y + listenBox.height);
+  expect(switchBox.x).toBeGreaterThan(hintBox.x + hintBox.width);
+  expect(Math.abs(switchBox.y + switchBox.height / 2 - (hintBox.y + hintBox.height / 2))).toBeLessThan(16);
   /** Where a word of the lesson text is on screen. */
   const pointAt = (word: string) =>
     page

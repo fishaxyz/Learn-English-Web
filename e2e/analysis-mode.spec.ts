@@ -192,8 +192,9 @@ test("a lesson's analysis is made automatically, an editor corrects one, and lea
   // (CHUNK_CARD_HOVER): resting the mouse on a word opens no card and lights nothing, and the hint doesn't offer it.
   await page.mouse.move(5, 5);
   await page.getByRole("switch", { name: "Translation" }).click();
-  await expect(article.getByText("Point at (or tap) a phrase for its meaning.")).toHaveCount(0);
-  await expect(article.getByText("Tap a phrase for its meaning.")).toBeHidden(); // a mouse can't tap
+  // The hint sits on the line under the listening bar, the switches beside it on the right.
+  await expect(page.getByText("Point at (or tap) a phrase for its meaning.")).toHaveCount(0);
+  await expect(page.getByText("Tap a phrase for its meaning.")).toBeHidden(); // a mouse can't tap
   await hoverText(page, "commute", "commute");
   await page.waitForTimeout(800); // longer than a hover card's wait
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -204,7 +205,7 @@ test("a lesson's analysis is made automatically, an editor corrects one, and lea
   const phone = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
   const tapPage = await phone.newPage();
   await tapPage.goto(page.url());
-  await expect(tapPage.locator("#panel-article").getByText("Tap a phrase for its meaning.")).toBeVisible();
+  await expect(tapPage.getByText("Tap a phrase for its meaning.")).toBeVisible();
   const word = await textBox(tapPage, "commute", "commute");
   await tapPage.touchscreen.tap(word.x, word.y);
   const card = tapPage.getByRole("dialog", { name: "Her commute: meaning" });

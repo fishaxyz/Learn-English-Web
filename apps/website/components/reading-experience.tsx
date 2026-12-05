@@ -663,7 +663,7 @@ export function ReadingExperience({
     document.getElementById(`tab-${next.id}`)?.focus();
   }
 
-  /** The article's switches, shown on the Article tab and always in view: see where they're placed below. */
+  /** The article's switches, on the Article tab: on the right of the line under the listening bar. */
   const pill = "flex rounded-full border border-line/70 bg-surface py-1.5 pr-1.5 pl-4 shadow-soft [&>button]:w-full";
   const articleSwitches = (
     <>
@@ -702,19 +702,6 @@ export function ReadingExperience({
 
   return (
     <div ref={top} className="flex scroll-mt-4 flex-col gap-6">
-      {/*
-        Wide screens: the switches float on the right of the text, in the margin beside it, fixed while the page
-        scrolls. (Outside the sticky bar: its blurred backdrop would pin them to the bar instead of the window.)
-      */}
-      {tab === "article" ? (
-        <div
-          role="group"
-          aria-label="Article view"
-          className="fixed top-40 left-[calc(50%+25.5rem)] z-20 hidden w-48 flex-col gap-2 font-sans xl:flex"
-        >
-          {articleSwitches}
-        </div>
-      ) : null}
       {/* The lesson's parts and its voice-over stay at the top of the screen while the learner scrolls. */}
       <div className="sticky top-0 z-30 -mx-4 flex flex-col gap-3 bg-paper/80 px-4 py-3 font-sans backdrop-blur-md">
         {/*
@@ -779,16 +766,41 @@ export function ReadingExperience({
           </button>
         </div>
         <ReadingSettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} anchor={settingsButton} />
-        {/* Narrower screens have no margin beside the text: the switches ride in this sticky bar, on the right. */}
-        {tab === "article" ? (
-          <div role="group" aria-label="Article view" className="flex flex-wrap justify-end gap-2 font-sans xl:hidden">
-            {articleSwitches}
-          </div>
-        ) : null}
         {/* The article's voice-over: shown on the Article tab only, kept loaded (and where it stopped) elsewhere. */}
         {tracks.length ? (
           <div hidden={tab !== "article"}>
             <AudioPlayer ref={player} tracks={tracks} text={text} />
+          </div>
+        ) : null}
+        {/*
+          Right under the listening bar, in the sticky bar so it stays in view: how to use the article on the left, its
+          Translation and Analysis Mode switches on the right (they wrap under the hint on a narrow phone).
+        */}
+        {tab === "article" ? (
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <p className="min-w-0 flex-1 basis-56 text-sm text-muted">
+              {(shadowing
+                ? [
+                    canHearSentences
+                      ? "Shadowing: tap a sentence to hear it, then say it aloud."
+                      : "Shadowing: this lesson’s voice can’t play single sentences yet.",
+                  ]
+                : [
+                    dictionaryOn ? "Tap a word for its meaning." : "",
+                    chunkCardsOn && CHUNK_CARD_HOVER ? "Point at (or tap) a phrase for its meaning." : "",
+                    canHearSentences ? `Tap ${dictionaryOn ? "anywhere else in" : "any"} sentence to hear it.` : "",
+                  ]
+              )
+                .filter(Boolean)
+                .join(" ")}
+              {/* Without hovering, chunk cards open by a tap only: said on touch screens, where it works. */}
+              {!shadowing && chunkCardsOn && !CHUNK_CARD_HOVER ? (
+                <span className="pointer-fine:hidden"> Tap a phrase for its meaning.</span>
+              ) : null}
+            </p>
+            <div role="group" aria-label="Article view" className="ml-auto flex flex-wrap justify-end gap-2">
+              {articleSwitches}
+            </div>
           </div>
         ) : null}
       </div>
@@ -801,30 +813,6 @@ export function ReadingExperience({
         className="flex flex-col gap-6"
       >
         <TranslationNote available={hasTranslations} preview={previewTranslations} chunks={hasChunks} />
-
-        {/* How to use the article; its Translation and Analysis Mode switches stay in view at the right (see above). */}
-        <div className="flex flex-col items-start gap-3 font-sans">
-          <p className="text-sm text-muted">
-            {(shadowing
-              ? [
-                  canHearSentences
-                    ? "Shadowing: tap a sentence to hear it, then say it aloud."
-                    : "Shadowing: this lesson’s voice can’t play single sentences yet.",
-                ]
-              : [
-                  dictionaryOn ? "Tap a word for its meaning." : "",
-                  chunkCardsOn && CHUNK_CARD_HOVER ? "Point at (or tap) a phrase for its meaning." : "",
-                  canHearSentences ? `Tap ${dictionaryOn ? "anywhere else in" : "any"} sentence to hear it.` : "",
-                ]
-            )
-              .filter(Boolean)
-              .join(" ")}
-            {/* Without hovering, chunk cards open by a tap only: said on touch screens, where it works. */}
-            {!shadowing && chunkCardsOn && !CHUNK_CARD_HOVER ? (
-              <span className="pointer-fine:hidden"> Tap a phrase for its meaning.</span>
-            ) : null}
-          </p>
-        </div>
 
         {analysisOn ? (
           // Folded by default: its title already shows the five parts' colours; open it for what each one means.
