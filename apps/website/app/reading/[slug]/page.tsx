@@ -6,7 +6,6 @@ import { VoiceTags } from "../../../components/voice-tags";
 import type { Chunk } from "../../../components/chunk-blocks";
 import type { TranslationLink } from "../../../components/translation-links";
 import type { Role } from "@english/ui";
-import { ReadingSettings } from "../../../components/reading-settings";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -136,7 +135,6 @@ export default async function ReadingLessonPage({
             ))}
           </>
         }
-        aside={<ReadingSettings />}
       >
         <ReadingExperience
           body={lesson.body}

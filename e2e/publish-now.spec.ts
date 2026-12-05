@@ -11,6 +11,8 @@ import {
   publishNow,
   goToStep,
   applyTranslation,
+  openReadingSettings,
+  closeReadingSettings,
 } from "./helpers";
 
 // An admin (here the owner) writes an essay and publishes it in one step, without the review queue.
@@ -93,19 +95,26 @@ test("an admin publishes an essay with Publish now", async ({ page }) => {
       return h ? [...h].map((r) => r.toString()).join(" ") : "";
     }, name);
   await expect.poll(() => lit("read-along")).toMatch(/^\w+[.,]?$/);
-  const highlightChoice = page.getByRole("radiogroup", { name: "Highlight while listening" });
+  // Reading settings float over the page from the ⚙️ button (no side panel): the text keeps the whole width.
+  await expect(page.getByRole("complementary")).toHaveCount(0);
+  const highlightChoice = (await openReadingSettings(page)).getByRole("radiogroup", {
+    name: "Highlight while listening",
+  });
   await highlightChoice.getByRole("radio", { name: "Sentence by sentence" }).click();
   await expect(highlightChoice.getByRole("radio", { name: "Sentence by sentence" })).toHaveAttribute(
     "aria-checked",
     "true"
   );
+  await closeReadingSettings(page);
   await page.mouse.click(second.x, second.y);
   await expect.poll(() => lit("read-along-sentence")).toBe("Others go for a run.");
   expect(await lit("read-along")).toBe("");
 
   // Combined: the sentence and the word in it. Only Reading settings changes the style (no button on the player).
   await expect(page.getByRole("button", { name: /highlight$/ })).toHaveCount(0);
+  await openReadingSettings(page);
   await highlightChoice.getByRole("radio", { name: "Combined" }).click();
+  await closeReadingSettings(page);
   await page.mouse.click(second.x, second.y);
   await expect.poll(() => lit("read-along-sentence")).toBe("Others go for a run.");
   await expect.poll(() => lit("read-along")).toMatch(/^\w+[.,]?$/);
@@ -121,25 +130,31 @@ test("an admin publishes an essay with Publish now", async ({ page }) => {
   await expect.poll(() => lit("read-along-sentence")).toBe("Others go for a run.");
 
   // Three display modes: on demand, under every sentence (the default), or beneath every chunk.
-  const display = page.getByRole("radiogroup", { name: "Display mode" });
+  const settings = await openReadingSettings(page);
+  const display = settings.getByRole("radiogroup", { name: "Display mode" });
   await expect(display.getByRole("radio")).toHaveText(["On demand", "Sentence by sentence", "Chunk by chunk"]);
   await display.getByRole("radio", { name: "On demand" }).click();
-  await expect(standIn).toBeHidden();
+  await expect(standIn).toBeHidden(); // the change shows behind the open panel
+  await closeReadingSettings(page);
   const tapAgain = await pointAt("Others");
   await page.mouse.click(tapAgain.x, tapAgain.y);
   await expect(standIn).toBeVisible();
 
   // The languages: Vietnamese, French and German.
-  await page.getByRole("combobox", { name: "Translation language" }).first().selectOption("fr");
+  await openReadingSettings(page);
+  await settings.getByRole("combobox", { name: "Translation language" }).selectOption("fr");
   await expect(page.getByText("[French translation of “Others go for a run.”]")).toBeVisible();
 
-  // The translation colour: #1f4e8c by default, changeable in Reading settings.
+  // The translation colour: #1f4e8c by default, changeable in Reading settings (seen live behind the panel).
   const translated = page.getByText("[French translation of “Others go for a run.”]");
   await expect(translated).toHaveCSS("color", "rgb(31, 78, 140)");
-  await page.getByRole("radio", { name: "#1e6b4f" }).first().click();
+  await settings.getByRole("radio", { name: "#1e6b4f" }).click();
   await expect(translated).toHaveCSS("color", "rgb(30, 107, 79)");
-  await page.getByRole("button", { name: "Reset" }).first().click();
+  await settings.getByRole("button", { name: "Reset" }).click();
   await expect(translated).toHaveCSS("color", "rgb(31, 78, 140)");
+  // ✕ closes it too.
+  await settings.getByRole("button", { name: "Close reading settings" }).click();
+  await expect(settings).toBeHidden();
 
   // Speed is a Slow | Natural toggle: Natural to start, Slow plays at 0.75×.
   const speed = page.getByRole("radiogroup", { name: "Speed" });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useEffect, useId, useRef, type RefObject } from "react";
 import {
   DISPLAY_LABEL,
   FOLLOW_LABEL,
@@ -123,7 +123,7 @@ export function Switch({ label, on, onChange }: { label: string; on: boolean; on
   );
 }
 
-/** Every reading setting: the side panel on wide screens, the player's Settings sheet on phones. */
+/** Every reading setting, as the floating Reading settings panel shows them. */
 export function ReadingSettingsControls() {
   const [prefs, update] = useReadingPrefs();
   const languageId = useId();
@@ -170,17 +170,83 @@ export function ReadingSettingsControls() {
   );
 }
 
-/** The reading page's side panel. */
-export function ReadingSettings() {
+/**
+ * Reading settings as a floating panel, opened by the ⚙️ button in the lesson's top bar, so the lesson text has the
+ * whole page. It's a modal (the browser's own dialog: focus stays inside, Esc closes it) with a light backdrop, so
+ * changes such as the translation colour show on the text behind it straight away. On wide screens it hangs under
+ * its button; on phones it rises from the bottom of the screen. A click outside closes it.
+ */
+export function ReadingSettingsDialog({
+  open,
+  onClose,
+  anchor,
+}: {
+  open: boolean;
+  onClose: () => void;
+  /** The button that opens it: the panel lines up under it, and focus goes back to it on closing. */
+  anchor: RefObject<HTMLElement | null>;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+
+  useEffect(() => {
+    const d = dialog.current;
+    if (!d) return;
+    /** Lines the panel up under its button (wide screens; phones ignore it and use the bottom of the screen). */
+    const place = () => {
+      const r = anchor.current?.getBoundingClientRect();
+      if (!r) return;
+      d.style.setProperty("--settings-top", `${Math.round(r.bottom + 8)}px`);
+      d.style.setProperty("--settings-right", `${Math.max(12, Math.round(window.innerWidth - r.right))}px`);
+    };
+    if (open && !d.open) {
+      place();
+      d.showModal();
+    } else if (!open && d.open) {
+      d.close();
+    }
+    if (!open) return;
+    // Follows its button when the window is resized or the page scrolls under the sticky top bar.
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, { passive: true });
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place);
+    };
+  }, [open, anchor]);
+
   return (
-    <section
-      aria-labelledby="reading-settings-heading"
-      className="flex flex-col gap-4 rounded-3xl border border-line/70 bg-surface p-5 font-sans shadow-soft"
+    <dialog
+      ref={dialog}
+      id="reading-settings-dialog"
+      aria-labelledby={titleId}
+      // Esc: the dialog closes itself; the page hears it so its state follows.
+      onClose={() => {
+        onClose();
+        anchor.current?.focus();
+      }}
+      // A click on the backdrop (outside the panel) closes it.
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-x-0 top-auto bottom-0 m-0 max-h-[80dvh] w-full max-w-none overflow-y-auto rounded-t-3xl border border-line/70 bg-surface p-0 font-sans text-ink shadow-2xl backdrop:bg-ink/15 sm:top-[var(--settings-top,5rem)] sm:right-[var(--settings-right,1rem)] sm:bottom-auto sm:left-auto sm:max-h-[calc(100dvh-var(--settings-top,5rem)-1rem)] sm:w-80 sm:rounded-3xl"
     >
-      <h2 id="reading-settings-heading" className="text-lg font-semibold text-ink">
-        Reading settings
-      </h2>
-      <ReadingSettingsControls />
-    </section>
+      <div className="flex flex-col gap-4 p-5">
+        <div className="flex items-center justify-between gap-3">
+          <h2 id={titleId} className="text-lg font-semibold">
+            Reading settings
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close reading settings"
+            className="grid size-9 place-items-center rounded-full text-muted hover:bg-paper hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <span aria-hidden="true">✕</span>
+          </button>
+        </div>
+        <ReadingSettingsControls />
+      </div>
+    </dialog>
   );
 }

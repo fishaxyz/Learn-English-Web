@@ -204,3 +204,17 @@ async function textBox(page: Page, context: string, word: string) {
   if (!box) throw new Error(`"${context}" isn't in the article`);
   return box;
 }
+
+/** Opens Reading settings (the ⚙️ button's floating panel on the reading page) and returns the panel. */
+export async function openReadingSettings(page: Page) {
+  const panel = page.getByRole("dialog", { name: "Reading settings" });
+  if (!(await panel.isVisible())) await page.getByRole("button", { name: "Reading settings", exact: true }).click();
+  await expect(panel).toBeVisible();
+  return panel;
+}
+
+/** Closes Reading settings with Esc, so the lesson text can be clicked again. */
+export async function closeReadingSettings(page: Page) {
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Reading settings" })).toBeHidden();
+}

@@ -11,6 +11,8 @@ import {
   WEBSITE,
   publishNow,
   applyTranslation,
+  openReadingSettings,
+  closeReadingSettings,
 } from "./helpers";
 
 const API = process.env.API_URL ?? "http://localhost:4400";
@@ -145,7 +147,13 @@ test("a lesson's analysis is made automatically, an editor corrects one, and lea
 
   // Chunk by chunk: each chunk's translation beneath it; pointing at a chunk colours it and its translation.
   await page.getByRole("switch", { name: "Translation" }).click();
-  await page.getByRole("radiogroup", { name: "Display mode" }).getByRole("radio", { name: "Chunk by chunk" }).click();
+  await (
+    await openReadingSettings(page)
+  )
+    .getByRole("radiogroup", { name: "Display mode" })
+    .getByRole("radio", { name: "Chunk by chunk" })
+    .click();
+  await closeReadingSettings(page);
   await expect(article.getByText("Each chunk's translation is beneath it.", { exact: false })).toBeVisible();
   const longChunk = article.getByText("dài", { exact: true });
   await expect(longChunk).toBeVisible();
@@ -156,10 +164,13 @@ test("a lesson's analysis is made automatically, an editor corrects one, and lea
   await expect.poll(background).not.toBe(before);
 
   // Sentence by sentence: pointing at a chunk lights up its piece of the sentence translation, and the other way.
-  await page
+  await (
+    await openReadingSettings(page)
+  )
     .getByRole("radiogroup", { name: "Display mode" })
     .getByRole("radio", { name: "Sentence by sentence" })
     .click();
+  await closeReadingSettings(page);
   // Each lit link is in its chunk's Analysis colour: the highlight is named after the chunk's part.
   const lit = () =>
     page.evaluate(() => {

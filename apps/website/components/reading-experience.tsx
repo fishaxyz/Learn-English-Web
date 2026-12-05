@@ -17,7 +17,7 @@ import { EXAMPLE_TRANSLATIONS } from "../lib/example-translations";
 import { languageName } from "../lib/languages";
 import { useReadingPrefs } from "../lib/reading-prefs";
 import { blockById, blockText, pointInText, rangeForSpan, sentenceAt, sentencesOf } from "../lib/text-spans";
-import { ReadingSettingsControls, Switch } from "./reading-settings";
+import { ReadingSettingsDialog, Switch } from "./reading-settings";
 import {
   analysisInserts,
   countSentences,
@@ -145,6 +145,7 @@ export function ReadingExperience({
   const top = useRef<HTMLDivElement>(null);
   const [tab, setTab] = useState<Tab>("article");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsButton = useRef<HTMLButtonElement>(null);
   const text = useRef<HTMLDivElement>(null);
   const player = useRef<PlayerHandle>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -696,27 +697,22 @@ export function ReadingExperience({
             ))}
           </div>
 
+          {/* Reading settings float over the page from here, on every screen, so the text keeps the whole width. */}
           <button
+            ref={settingsButton}
             type="button"
+            aria-haspopup="dialog"
             aria-expanded={settingsOpen}
-            aria-controls="reading-settings-sheet"
+            aria-controls="reading-settings-dialog"
             aria-label="Reading settings"
             title="Reading settings"
             onClick={() => setSettingsOpen((o) => !o)}
-            className="grid size-12 shrink-0 place-items-center rounded-full border border-line/70 bg-surface text-xl shadow-soft hover:border-accent aria-expanded:border-accent aria-expanded:bg-accent-soft lg:hidden"
+            className="grid size-12 shrink-0 place-items-center rounded-full border border-line/70 bg-surface text-xl shadow-soft hover:border-accent aria-expanded:border-accent aria-expanded:bg-accent-soft"
           >
             <span aria-hidden="true">⚙️</span>
           </button>
         </div>
-        {/* Phones have no side panel: the reading settings open here. */}
-        {settingsOpen ? (
-          <div
-            id="reading-settings-sheet"
-            className="max-h-[50vh] overflow-y-auto rounded-2xl border border-line bg-surface p-4 lg:hidden"
-          >
-            <ReadingSettingsControls />
-          </div>
-        ) : null}
+        <ReadingSettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} anchor={settingsButton} />
         {/* The article's voice-over: shown on the Article tab only, kept loaded (and where it stopped) elsewhere. */}
         {tracks.length ? (
           <div hidden={tab !== "article"}>

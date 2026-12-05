@@ -10,6 +10,8 @@ import {
   WEBSITE,
   publishNow,
   applyTranslation,
+  openReadingSettings,
+  closeReadingSettings,
 } from "./helpers";
 
 // Bilingual reading (ADRs 0009, 0032, 0034, 0035): in the Script step the editor chooses the translation languages
@@ -86,6 +88,7 @@ test("a lesson is translated automatically, an admin edits one, and learners rea
   await expect(page.getByText("[VI] She reads on the train.")).toBeVisible();
   await expect(page.getByText("[VI] It takes an hour.")).toBeVisible();
   // And in French, the other chosen language.
-  await page.getByRole("combobox", { name: "Translation language" }).first().selectOption("fr");
+  await (await openReadingSettings(page)).getByRole("combobox", { name: "Translation language" }).selectOption("fr");
+  await closeReadingSettings(page);
   await expect(page.getByText("[FR] She reads on the train.")).toBeVisible();
 });

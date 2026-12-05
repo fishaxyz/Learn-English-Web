@@ -10,6 +10,8 @@ import {
   WEBSITE,
   publishNow,
   goToStep,
+  openReadingSettings,
+  closeReadingSettings,
 } from "./helpers";
 
 /** A minimal zip archive (what a .docx is), its files deflated. */
@@ -160,7 +162,8 @@ test("an editor adds vocabulary sheets in two languages and learners study them 
 
   // …then in French: the French sheet's parts; the Vietnamese-only note is gone.
   await page.getByRole("tab", { name: /^Article/ }).click();
-  await page.getByRole("combobox", { name: "Translation language" }).first().selectOption("fr");
+  await (await openReadingSettings(page)).getByRole("combobox", { name: "Translation language" }).selectOption("fr");
+  await closeReadingSettings(page);
   await page.getByRole("tab", { name: /^Lexical Vocabulary/ }).click();
   await expect(rely.getByText("compter sur", { exact: true })).toBeVisible();
   await expect(rely.getByText("Les paysans avaient peu de choses sur quoi compter.")).toBeVisible();
