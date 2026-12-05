@@ -7,11 +7,12 @@ import type { LessonDownload } from "./download-panel";
 /** The article download's link for the page's switches: `?translation=vi&analysis=1&color=1f4e8c`. */
 export function articleLink(
   d: LessonDownload,
-  view: { translation: string | null; analysis: boolean; color: string | null }
+  view: { translation: string | null; analysis: boolean; color: string | null; paragraphs?: boolean }
 ) {
   const url = new URL(d.url);
   if (view.translation) {
     url.searchParams.set("translation", view.translation);
+    if (view.paragraphs) url.searchParams.set("layout", "paragraph");
     if (view.color) url.searchParams.set("color", view.color.replace(/^#/, "").toLowerCase());
   }
   if (view.analysis) url.searchParams.set("analysis", "1");
@@ -29,6 +30,7 @@ export function ArticleDownload({
   translation,
   analysis,
   color,
+  paragraphs = false,
 }: {
   downloads: LessonDownload[];
   /** The language whose translations go in, or null when the translation is off (or has none in that language). */
@@ -36,6 +38,8 @@ export function ArticleDownload({
   analysis: boolean;
   /** The learner's translation colour (`#rrggbb`), or null for the default. */
   color: string | null;
+  /** "Paragraph by paragraph": each paragraph's translation under it (otherwise under each sentence). */
+  paragraphs?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -62,10 +66,10 @@ export function ArticleDownload({
   const pdf = downloads.find((d) => d.file === "ARTICLE" && d.format === "PDF");
   const word = downloads.find((d) => d.file === "ARTICLE" && d.format === "DOCX");
   if (!pdf && !word) return null;
-  const view = { translation, analysis, color };
+  const view = { translation, analysis, color, paragraphs };
   const has = [
     "The passage",
-    translation ? `${languageName(translation)} translation under each sentence` : null,
+    translation ? `${languageName(translation)} translation under each ${paragraphs ? "paragraph" : "sentence"}` : null,
     analysis ? "Analysis Mode colours and letters" : null,
   ].filter((x): x is string => !!x);
   const link =

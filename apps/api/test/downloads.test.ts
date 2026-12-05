@@ -428,6 +428,13 @@ describe.skipIf(!testDatabaseUrl)("lesson downloads", () => {
     ]);
     expect(translated.blocks.at(-1)).toMatchObject({ type: "paragraph", runs: [{ color: "1e6b4f" }] });
 
+    // Paragraph by paragraph: the whole paragraph, then its translation under it.
+    const byParagraph = article(lesson, { translation: "vi", analysis: false, color: "1f4e8c", layout: "paragraph" });
+    expect(texts(byParagraph.blocks).slice(-2)).toEqual([
+      `[${String.fromCharCode(64 + lesson.passage.length)}] ${sentence}`,
+      "Nhịp điệu đó đã bị phá vỡ trên quy mô phi thường.",
+    ]);
+
     // With both: the legend, then each coloured sentence with its translation under it.
     const both = article(lesson, { translation: "vi", analysis: true, color: "1f4e8c" });
     expect(both.title).toBe(`${lesson.title} – with Vietnamese translation and Analysis Mode`);

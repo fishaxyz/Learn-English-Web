@@ -43,3 +43,12 @@ for other languages.
   from its text); every other mode keeps them bold.
 - First tries on The Vanishing Dark were accurate chunk by chunk; slips (an untranslated "He", a verb absorbing words
   the analysis left without a part) are for the editor to fix.
+
+## Update (2026-12-05): the "Chunk by chunk" display mode is removed
+
+The owner removed "Chunk by chunk" from the reading page's display modes and brought back "Paragraph by paragraph"
+(removed on 2026-11-29): each paragraph's sentence translations together in one block under it. The modes are now On
+demand, Sentence by sentence and Paragraph by paragraph; a saved "Chunk by chunk" falls back to Sentence by sentence.
+Chunk translations themselves stay: they're made, reviewed in the CMS and shown in chunk cards (ADR 0023), and chunk
+links (ADR 0022) work in the paragraph block too (each sentence's piece keeps its `data-translation` mark). The
+article download follows the mode: `&layout=paragraph` puts each paragraph's translation under it (ADR 0013).

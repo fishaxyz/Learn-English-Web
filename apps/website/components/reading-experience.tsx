@@ -2,8 +2,7 @@
 
 import { AnalysisLegend, RichTextRenderer, type BlockExtras, type SpeakerNames, ROLE_ORDER, ROLES } from "@english/ui";
 import {
-  isValidElement,
-  cloneElement,
+  Fragment,
   useCallback,
   useEffect,
   useMemo,
@@ -26,7 +25,7 @@ import {
   type SentenceAnalysis,
 } from "./analysis-marks";
 import { AudioPlayer, type PlayerHandle, type Track } from "./audio-player";
-import { chunkedChildren, type Chunk, type ChunkTranslations } from "./chunk-blocks";
+import type { ChunkTranslations } from "./chunk-blocks";
 import { linkAt, showLink, type TranslationLinks } from "./translation-links";
 import { LexicalItemPopover, LexicalPanel, type LexicalItem } from "./lexical-panel";
 import { lexicalSpots, spotAt, useLexicalHighlights } from "./lexical-marks";
@@ -56,9 +55,6 @@ const highlightRegistry = (): HighlightRegistry | null =>
 
 type Tab = "article" | "questions" | "vocabulary" | "downloads";
 
-/** A conversation turn ("HOST1: …") keeps its own layout: its label must stay hidden in the text. */
-const HOST = /^\s*HOST\s?[12]\s*:/i;
-
 /** Sentence translations by language, then by `${blockId}:${start}` of the sentence. */
 export type Translations = Record<string, Record<string, string>>;
 
@@ -75,7 +71,7 @@ function placeholder(language: string, sentence: string) {
 }
 
 /** What the learner should know about the translation they turned on (in Reading settings). */
-function TranslationNote({ available, preview, chunks }: { available: boolean; preview: boolean; chunks: boolean }) {
+function TranslationNote({ available, preview }: { available: boolean; preview: boolean }) {
   const [prefs] = useReadingPrefs();
   const name = languageName(prefs.language);
   const note =
@@ -83,15 +79,11 @@ function TranslationNote({ available, preview, chunks }: { available: boolean; p
       ? null
       : preview
         ? "Preview: example translations. Sentences without an example show a stand-in in brackets."
-        : prefs.display === "chunks"
-          ? chunks
-            ? "Each chunk's translation is beneath it. Point at a chunk (or tap it) to see which words go together."
-            : `There’s no chunk-by-chunk ${name} translation for this lesson yet${available ? ": here are whole sentences." : "."}`
-          : !available
-            ? `There’s no ${name} translation for this lesson yet.`
-            : prefs.display === "on-demand"
-              ? "Tap a sentence to see its translation."
-              : null;
+        : !available
+          ? `There’s no ${name} translation for this lesson yet.`
+          : prefs.display === "on-demand"
+            ? "Tap a sentence to see its translation."
+            : null;
   return note ? <p className="font-sans text-sm text-muted">{note}</p> : null;
 }
 
@@ -136,7 +128,7 @@ export function ReadingExperience({
   previewTranslations?: boolean;
   /** Approved sentence analyses, for Analysis Mode (ADR 0019). */
   analysis?: SentenceAnalysis[];
-  /** Chunk-by-chunk translations (ADR 0021), by language and sentence. */
+  /** Chunk translations (ADR 0021), by language and sentence: what a chunk card shows (ADR 0023). */
   chunkTranslations?: ChunkTranslations;
   /** Each translation's chunk links (ADR 0022), by language and sentence. */
   translationLinks?: TranslationLinks;
@@ -302,7 +294,7 @@ export function ReadingExperience({
   // Chunk links (ADR 0022): a chunk and its piece of the translation light up together, where the translation shows.
   const linkKey = useRef<string | null>(null);
   function linksOf(key: string) {
-    if (!translateOn || prefs.display === "chunks") return undefined;
+    if (!translateOn) return undefined;
     if (prefs.display === "on-demand" && !shown.has(key)) return undefined;
     return translationLinks[prefs.language]?.[key];
   }
@@ -533,17 +525,6 @@ export function ReadingExperience({
   const translationOf = (blockId: string, text: string, span: { start: number; end: number }) =>
     byLanguage[`${blockId}:${span.start}`] ?? (previewTranslations ? example(prefs.language, text, span) : null);
   const lang = prefs.language;
-  // Chunk by chunk (ADR 0021): each language's chunk translations, by block and sentence start.
-  const chunksHere = useMemo(() => {
-    const out: Record<string, Record<number, Chunk[]>> = {};
-    for (const [key, chunks] of Object.entries(chunkTranslations[lang] ?? {})) {
-      const cut = key.lastIndexOf(":");
-      (out[key.slice(0, cut)] ??= {})[Number(key.slice(cut + 1))] = chunks;
-    }
-    return out;
-  }, [chunkTranslations, lang]);
-  const hasChunks = Object.keys(chunksHere).length > 0;
-  const chunkMode = translateOn && prefs.display === "chunks" && hasChunks;
   // Analysis Mode (ADR 0019): the parts' letters and the clauses' brackets go in the text, their colours on top.
   const analysisOn = prefs.analysis && analysis.length > 0;
   const sentenceCount = useMemo(() => countSentences(body), [body]);
@@ -564,6 +545,34 @@ export function ReadingExperience({
               for (const [at, nodes] of analysisInserts(analysisByBlock.get(blockId) ?? [])) out.set(at, nodes);
             }
             if (!translateOn) return out;
+            const translationClass =
+              "my-2 block border-l-2 border-accent/40 pl-3 font-sans text-base leading-relaxed text-[var(--translation-ink,var(--color-tag-blue))]";
+            // Paragraph by paragraph: the paragraph's sentences translated together, in one block after it. Each
+            // sentence's piece keeps its own mark, so chunk links still light up the right words (ADR 0022).
+            if (prefs.display === "paragraph") {
+              const spans = sentencesOf(text);
+              const pieces = spans.flatMap((span) => {
+                const t = translationOf(blockId, text, span);
+                return t ? [{ key: `${blockId}:${span.start}`, t }] : [];
+              });
+              const end = spans.at(-1)?.end;
+              if (!pieces.length || end === undefined) return out;
+              out.set(
+                end,
+                <>
+                  {out.get(end)}
+                  <span data-extra="" lang={lang} className={translationClass}>
+                    {pieces.map((piece, i) => (
+                      <Fragment key={piece.key}>
+                        {i ? " " : null}
+                        <span data-translation={piece.key}>{piece.t}</span>
+                      </Fragment>
+                    ))}
+                  </span>
+                </>
+              );
+              return out;
+            }
             for (const span of sentencesOf(text)) {
               if (prefs.display === "on-demand" && !shown.has(`${blockId}:${span.start}`)) continue;
               const t = translationOf(blockId, text, span);
@@ -576,7 +585,7 @@ export function ReadingExperience({
                       data-extra=""
                       data-translation={`${blockId}:${span.start}`}
                       lang={lang}
-                      className="my-2 block border-l-2 border-accent/40 pl-3 font-sans text-base leading-relaxed text-[var(--translation-ink,var(--color-tag-blue))]"
+                      className={translationClass}
                     >
                       {t}
                     </span>
@@ -584,21 +593,6 @@ export function ReadingExperience({
                 );
             }
             return out;
-          },
-          // Chunk by chunk (ADR 0021): a paragraph with chunk translations is laid out again, chunk over translation.
-          wrap: (blockId, text, block) => {
-            const chunks = chunkMode ? chunksHere[`${blockId}`] : undefined;
-            if (!chunks || !isValidElement(block) || HOST.test(text)) return block;
-            return cloneElement(
-              block,
-              undefined,
-              chunkedChildren(
-                text,
-                (start) => chunks[start],
-                (span) => translationOf(blockId, text, span),
-                lang
-              )
-            );
           },
         };
 
@@ -864,6 +858,7 @@ export function ReadingExperience({
                 translation={translateOn && hasTranslations ? prefs.language : null}
                 analysis={analysisOn}
                 color={prefs.translationColor}
+                paragraphs={prefs.display === "paragraph"}
               />
             </div>
           </div>
@@ -877,7 +872,7 @@ export function ReadingExperience({
         hidden={tab !== "article"}
         className="flex flex-col gap-6"
       >
-        <TranslationNote available={hasTranslations} preview={previewTranslations} chunks={hasChunks} />
+        <TranslationNote available={hasTranslations} preview={previewTranslations} />
 
         {analysisOn ? (
           // Folded by default: its title already shows the five parts' colours; open it for what each one means.

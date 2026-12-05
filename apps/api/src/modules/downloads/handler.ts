@@ -22,8 +22,8 @@ import { toPdf } from "./pdf";
  * versions never change, so each file is kept once made (a small in-memory cache).
  *
  * The article (the passage as the learner reads it) takes the reading page's switches:
- * `?translation=vi|fr|de` (each sentence's translation under it), `&analysis=1` (Analysis Mode) and `&color=1f4e8c`
- * (the translations' colour).
+ * `?translation=vi|fr|de` (each sentence's translation under it; `&layout=paragraph` puts each paragraph's under the
+ * paragraph), `&analysis=1` (Analysis Mode) and `&color=1f4e8c` (the translations' colour).
  */
 export const DOWNLOAD_FILES = {
   "reading-test": { name: "reading-test", make: (l: DownloadLesson) => readingTest(l) },
@@ -53,7 +53,7 @@ export function createDownloads({ db, log }: { db: Database; log: Logger }) {
   ) {
     const key =
       file === "article"
-        ? `${revisionId}/article/${format}/${view.translation ?? ""}/${view.analysis ? 1 : 0}/${view.color}`
+        ? `${revisionId}/article/${format}/${view.translation ?? ""}/${view.analysis ? 1 : 0}/${view.color}/${view.layout}`
         : `${revisionId}/${file}/${format}/${file === "vocabulary" ? language : ""}`;
     const hit = cache.get(key);
     if (hit) return hit;
@@ -98,6 +98,7 @@ export function createDownloads({ db, log }: { db: Database; log: Logger }) {
       translation,
       analysis: url.searchParams.get("analysis") === "1",
       color: color.toLowerCase(),
+      layout: url.searchParams.get("layout") === "paragraph" ? "paragraph" : "sentence",
     };
     if ((translation && !(TRANSLATION_LOCALES as readonly string[]).includes(translation)) || !HEX.test(color)) {
       res.writeHead(400, { "content-type": "text/plain" }).end("Unknown translation language or colour");

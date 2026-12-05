@@ -147,23 +147,12 @@ test("a lesson's analysis is made automatically, an editor corrects one, and lea
   await page.getByRole("switch", { name: "Analysis Mode" }).click();
   await expect(article.locator("sup")).toHaveCount(0);
 
-  // Chunk by chunk: each chunk's translation beneath it; pointing at a chunk colours it and its translation.
+  // Chunk by chunk is gone from the display modes (2026-12-05); Paragraph by paragraph is back.
   await page.getByRole("switch", { name: "Translation" }).click();
-  await (
-    await openReadingSettings(page)
-  )
-    .getByRole("radiogroup", { name: "Display mode" })
-    .getByRole("radio", { name: "Chunk by chunk" })
-    .click();
+  await expect(
+    (await openReadingSettings(page)).getByRole("radiogroup", { name: "Display mode" }).getByRole("radio")
+  ).toHaveText(["On demand", "Sentence by sentence", "Paragraph by paragraph"]);
   await closeReadingSettings(page);
-  await expect(article.getByText("Each chunk's translation is beneath it.", { exact: false })).toBeVisible();
-  const longChunk = article.getByText("dài", { exact: true });
-  await expect(longChunk).toBeVisible();
-  await expect(article.getByText("[VI] Her commute", { exact: true })).toBeVisible();
-  const background = () => longChunk.evaluate((el) => getComputedStyle(el).backgroundColor);
-  const before = await background();
-  await longChunk.hover();
-  await expect.poll(background).not.toBe(before);
 
   // Sentence by sentence: pointing at a chunk lights up its piece of the sentence translation, and the other way.
   await (
@@ -187,6 +176,23 @@ test("a lesson's analysis is made automatically, an editor corrects one, and lea
   await expect.poll(lit).toEqual([]);
   await hoverText(page, "[VI] She reads books", "books");
   await expect.poll(lit).toEqual(["translation-link-o:books", "translation-link-o:books"]); // Object: green
+
+  // Paragraph by paragraph: each paragraph's translation in one block after it, its sentences together; chunk links
+  // still light up the right piece.
+  await page.mouse.move(5, 5);
+  await (
+    await openReadingSettings(page)
+  )
+    .getByRole("radiogroup", { name: "Display mode" })
+    .getByRole("radio", { name: "Paragraph by paragraph" })
+    .click();
+  await closeReadingSettings(page);
+  const paragraphTranslations = article.locator("span[data-extra][lang]");
+  await expect(paragraphTranslations).toHaveCount(await article.locator("p[data-block-id]").count());
+  await expect(paragraphTranslations.first()).toContainText("[VI] She reads books");
+  await expect(paragraphTranslations.first().locator("[data-translation]")).not.toHaveCount(0);
+  await hoverText(page, "[VI] She reads books", "books");
+  await expect.poll(lit).toEqual(["translation-link-o:books", "translation-link-o:books"]);
 
   // Chunk cards (ADR 0023), with the translation off. Opening them by hovering is turned off for now
   // (CHUNK_CARD_HOVER): resting the mouse on a word opens no card and lights nothing, and the hint doesn't offer it.
@@ -230,12 +236,13 @@ test("a lesson's analysis is made automatically, an editor corrects one, and lea
   await download.click();
   await expect(menu.getByRole("listitem")).toHaveText([
     "✓The passage",
-    "✓Vietnamese translation under each sentence",
+    "✓Vietnamese translation under each paragraph", // the display mode chosen above
     "✓Analysis Mode colours and letters",
   ]);
   const href = (await pdfLink.getAttribute("href")) ?? "";
   expect(new URL(href).searchParams.get("translation")).toBe("vi");
   expect(new URL(href).searchParams.get("analysis")).toBe("1");
+  expect(new URL(href).searchParams.get("layout")).toBe("paragraph");
   expect(new URL(href).searchParams.get("color")).toBeNull(); // the default colour
   const file = await page.request.get(href);
   expect(file.status()).toBe(200);

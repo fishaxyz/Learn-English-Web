@@ -143,10 +143,10 @@ test("an admin publishes an essay with Publish now", async ({ page }) => {
   await page.mouse.click(again.x, again.y);
   await expect.poll(() => lit("read-along-sentence")).toBe("Others go for a run.");
 
-  // Three display modes: on demand, under every sentence (the default), or beneath every chunk.
+  // Three display modes: on demand, under every sentence (the default), or under every paragraph.
   const settings = await openReadingSettings(page);
   const display = settings.getByRole("radiogroup", { name: "Display mode" });
-  await expect(display.getByRole("radio")).toHaveText(["On demand", "Sentence by sentence", "Chunk by chunk"]);
+  await expect(display.getByRole("radio")).toHaveText(["On demand", "Sentence by sentence", "Paragraph by paragraph"]);
   await display.getByRole("radio", { name: "On demand" }).click();
   await expect(standIn).toBeHidden(); // the change shows behind the open panel
   await closeReadingSettings(page);

@@ -441,6 +441,8 @@ export type ArticleOptions = {
   analysis: boolean;
   /** The translations' colour (hex, no #). */
   color: string;
+  /** Where translations go: under each sentence, or (as "Paragraph by paragraph" shows them) under each paragraph. */
+  layout?: "sentence" | "paragraph";
 };
 
 /** Part of a paragraph, from `from` to `to` (code points), with the analyses inside it moved to start at 0. */
@@ -503,6 +505,15 @@ export function article(lesson: DownloadLesson, options: ArticleOptions): Lesson
     const mark = lettered ? paragraphMark(i) : null;
     if (!language) {
       blocks.push(sentence(p, mark));
+      continue;
+    }
+    // Paragraph by paragraph: the whole paragraph, then its sentences' translations together under it.
+    if (options.layout === "paragraph") {
+      blocks.push(sentence(p, mark));
+      const together = pieces(p, translations)
+        .flatMap((piece) => (piece.translation ? [piece.translation] : []))
+        .join(" ");
+      if (together) blocks.push({ type: "paragraph", runs: [text(together, { color: options.color })] });
       continue;
     }
     // Sentence by sentence, each translation under its sentence; the paragraph's letter starts its first sentence.

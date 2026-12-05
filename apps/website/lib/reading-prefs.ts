@@ -4,8 +4,11 @@ import { useSyncExternalStore } from "react";
 
 /** How the text follows the voice-over: the word being spoken, its sentence, or both. */
 export type FollowAlong = "word" | "sentence" | "combined";
-/** Where translations show: under a sentence the learner taps, under every sentence, or beneath every chunk. */
-export type DisplayMode = "on-demand" | "sentence" | "chunks";
+/**
+ * Where translations show: under a sentence the learner taps, under every sentence, or under every paragraph.
+ * (Chunk by chunk was removed on 2026-12-05; a saved choice of it falls back to sentence by sentence.)
+ */
+export type DisplayMode = "on-demand" | "sentence" | "paragraph";
 
 export type ReadingPrefs = {
   follow: FollowAlong;
@@ -36,7 +39,7 @@ export const FOLLOW_LABEL: Record<FollowAlong, string> = {
 export const DISPLAY_LABEL: Record<DisplayMode, string> = {
   "on-demand": "On demand",
   sentence: "Sentence by sentence",
-  chunks: "Chunk by chunk",
+  paragraph: "Paragraph by paragraph",
 };
 
 const KEY = "learn-english-web:reading-prefs";

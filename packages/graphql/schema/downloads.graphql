@@ -11,7 +11,8 @@ enum LessonDownloadFile {
   ANALYSIS
   """
   The passage as the learner reads it, with the reading page's switches: add ?translation=vi (fr, de) for each
-  sentence's translation under it, &analysis=1 for Analysis Mode, &color=1f4e8c for the translations' colour.
+  sentence's translation under it (&layout=paragraph: each paragraph's under it), &analysis=1 for Analysis Mode,
+  &color=1f4e8c for the translations' colour.
   """
   ARTICLE
 }
