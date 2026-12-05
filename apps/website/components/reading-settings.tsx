@@ -59,7 +59,7 @@ function TranslationColor() {
       <p id={id} className={heading}>
         Translation colour
       </p>
-      <div role="radiogroup" aria-labelledby={id} className="flex flex-wrap items-center gap-2">
+      <div role="radiogroup" aria-labelledby={id} className="flex flex-wrap items-center gap-1.5">
         {TRANSLATION_COLORS.map((c) => (
           <button
             key={c}
@@ -123,49 +123,57 @@ export function Switch({ label, on, onChange }: { label: string; on: boolean; on
   );
 }
 
-/** Every reading setting, as the floating Reading settings panel shows them. */
+/**
+ * Every reading setting, as the floating Reading settings panel shows them: side by side in three columns on wide
+ * screens (the translation, its colour, listening), one under another on phones.
+ */
 export function ReadingSettingsControls() {
   const [prefs, update] = useReadingPrefs();
   const languageId = useId();
+  const column = "flex flex-col gap-5 py-5 first:pt-0 last:pb-0 sm:py-0 md:px-6 md:first:pl-0 md:last:pr-0";
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-col gap-2">
-        <label htmlFor={languageId} className={heading}>
-          Translation language
-        </label>
-        <select
-          id={languageId}
-          value={prefs.language}
-          onChange={(e) => update({ language: e.target.value })}
-          className="cursor-pointer rounded-xl border border-line bg-surface px-3 py-2 text-sm"
-        >
-          {TRANSLATION_LANGUAGES.map((l) => (
-            <option key={l} value={l}>
-              {languageName(l)}
-            </option>
-          ))}
-        </select>
+    <div className="grid divide-y divide-line sm:grid-cols-2 sm:gap-x-6 sm:gap-y-6 sm:divide-y-0 md:grid-cols-3 md:gap-x-0 md:divide-x">
+      <div className={`${column} sm:row-span-2 md:row-span-1`}>
+        <div className="flex flex-col gap-2">
+          <label htmlFor={languageId} className={heading}>
+            Translation language
+          </label>
+          <select
+            id={languageId}
+            value={prefs.language}
+            onChange={(e) => update({ language: e.target.value })}
+            className="cursor-pointer rounded-xl border border-line bg-surface px-3 py-2 text-sm"
+          >
+            {TRANSLATION_LANGUAGES.map((l) => (
+              <option key={l} value={l}>
+                {languageName(l)}
+              </option>
+            ))}
+          </select>
+        </div>
+        <Choices<DisplayMode>
+          label="Display mode"
+          options={DISPLAY_LABEL}
+          value={prefs.display}
+          onChange={(display) => update({ display, translate: true, shadowing: false })}
+        />
       </div>
-      <Choices<DisplayMode>
-        label="Display mode"
-        options={DISPLAY_LABEL}
-        value={prefs.display}
-        onChange={(display) => update({ display, translate: true, shadowing: false })}
-      />
-      <TranslationColor />
-      <hr className="border-line" />
-      <Choices<FollowAlong>
-        label="Highlight while listening"
-        options={FOLLOW_LABEL}
-        value={prefs.follow}
-        onChange={(follow) => update({ follow })}
-      />
-      <hr className="border-line" />
-      <Switch
-        label="Auto-scroll while listening"
-        on={prefs.autoScroll}
-        onChange={(autoScroll) => update({ autoScroll })}
-      />
+      <div className={column}>
+        <TranslationColor />
+      </div>
+      <div className={column}>
+        <Choices<FollowAlong>
+          label="Highlight while listening"
+          options={FOLLOW_LABEL}
+          value={prefs.follow}
+          onChange={(follow) => update({ follow })}
+        />
+        <Switch
+          label="Auto-scroll while listening"
+          on={prefs.autoScroll}
+          onChange={(autoScroll) => update({ autoScroll })}
+        />
+      </div>
     </div>
   );
 }
@@ -173,8 +181,9 @@ export function ReadingSettingsControls() {
 /**
  * Reading settings as a floating panel, opened by the ⚙️ button in the lesson's top bar, so the lesson text has the
  * whole page. It's a modal (the browser's own dialog: focus stays inside, Esc closes it) with a light backdrop, so
- * changes such as the translation colour show on the text behind it straight away. On wide screens it hangs under
- * its button; on phones it rises from the bottom of the screen. A click outside closes it.
+ * changes such as the translation colour show on the text behind it straight away. On wide screens it's a wide panel,
+ * its settings side by side, centred just under the lesson's top bar; on phones it rises from the bottom of the
+ * screen. A click outside closes it.
  */
 export function ReadingSettingsDialog({
   open,
@@ -192,12 +201,11 @@ export function ReadingSettingsDialog({
   useEffect(() => {
     const d = dialog.current;
     if (!d) return;
-    /** Lines the panel up under its button (wide screens; phones ignore it and use the bottom of the screen). */
+    /** Puts the panel just under its button's bar (wide screens; phones use the bottom of the screen). */
     const place = () => {
       const r = anchor.current?.getBoundingClientRect();
       if (!r) return;
       d.style.setProperty("--settings-top", `${Math.round(r.bottom + 8)}px`);
-      d.style.setProperty("--settings-right", `${Math.max(12, Math.round(window.innerWidth - r.right))}px`);
     };
     if (open && !d.open) {
       place();
@@ -229,7 +237,7 @@ export function ReadingSettingsDialog({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-x-0 top-auto bottom-0 m-0 max-h-[80dvh] w-full max-w-none overflow-y-auto rounded-t-3xl border border-line/70 bg-surface p-0 font-sans text-ink shadow-2xl backdrop:bg-ink/15 sm:top-[var(--settings-top,5rem)] sm:right-[var(--settings-right,1rem)] sm:bottom-auto sm:left-auto sm:max-h-[calc(100dvh-var(--settings-top,5rem)-1rem)] sm:w-80 sm:rounded-3xl"
+      className="fixed inset-x-0 top-auto bottom-0 m-0 max-h-[80dvh] w-full max-w-none overflow-y-auto rounded-t-3xl border border-line/70 bg-surface p-0 font-sans text-ink shadow-2xl backdrop:bg-ink/15 sm:inset-x-0 sm:top-[var(--settings-top,5rem)] sm:bottom-auto sm:mx-auto sm:max-h-[calc(100dvh-var(--settings-top,5rem)-1rem)] sm:w-[min(56rem,calc(100vw-2rem))] sm:rounded-3xl"
     >
       <div className="flex flex-col gap-4 p-5">
         <div className="flex items-center justify-between gap-3">
