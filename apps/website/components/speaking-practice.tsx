@@ -89,7 +89,62 @@ function Listen({ text, url }: { text: string; url: string | null }) {
 }
 
 /** The question, then its two sample answers, folded away until the learner has tried their own. */
+type Hints = NonNullable<SpeakingQuestion["hints"]>;
+
+/** Help before answering (ADR 0042, update): ideas, a way to start, useful words and sentence structures. */
+function HintsView({ h }: { h: Hints }) {
+  return (
+    <div className="flex flex-col gap-4 rounded-2xl border border-line/70 bg-paper px-5 py-4 text-ink">
+      {h.ideas.length ? (
+        <section aria-label="Ideas to think about">
+          <h3 className="font-semibold">🤔 Ideas to think about</h3>
+          <ul className="mt-1 ml-5 list-disc">
+            {h.ideas.map((i) => (
+              <li key={i}>{i}</li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {h.start ? (
+        <section aria-label="You could start with">
+          <h3 className="font-semibold">🚀 You could start with</h3>
+          <p className="mt-1">“{h.start.text}”</p>
+          {h.start.translation ? <p className="text-sm text-muted">{h.start.translation}</p> : null}
+        </section>
+      ) : null}
+      {h.words.length ? (
+        <section aria-label="Useful words and phrases">
+          <h3 className="font-semibold">📚 Useful words and phrases</h3>
+          <ul className="mt-1 grid gap-x-6 gap-y-1 sm:grid-cols-2">
+            {h.words.map((w) => (
+              <li key={w.text}>
+                <span className="font-medium">{w.text}</span>
+                {w.translation ? <span className="text-sm text-muted"> – {w.translation}</span> : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {h.structures.length ? (
+        <section aria-label="Impressive sentence structures">
+          <h3 className="font-semibold">✨ Impressive sentence structures</h3>
+          <ul className="mt-1 flex flex-col gap-2">
+            {h.structures.map((x) => (
+              <li key={x.pattern}>
+                <p className="font-medium text-accent">{x.pattern}</p>
+                {x.example ? <p>“{x.example}”</p> : null}
+                {x.translation ? <p className="text-sm text-muted">{x.translation}</p> : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
 function QuestionView({ q }: { q: SpeakingQuestion }) {
+  const [hinted, setHinted] = useState(false);
   const [shown, setShown] = useState(false);
   // Which of the question's sets of sample answers is shown (ADR 0042: up to three ways of answering).
   const [which, setWhich] = useState(0);
@@ -129,6 +184,19 @@ function QuestionView({ q }: { q: SpeakingQuestion }) {
         </div>
       ) : null}
       {part ? <p className="rounded-2xl bg-paper px-4 py-3 text-sm text-muted">💡 {part.tip}</p> : null}
+      {q.hints ? (
+        <div className="flex flex-col gap-3">
+          <button
+            type="button"
+            aria-expanded={hinted}
+            onClick={() => setHinted((v) => !v)}
+            className="self-start rounded-full border border-line bg-surface px-5 py-2 font-semibold hover:border-accent"
+          >
+            {hinted ? "Hide the hints" : "💡 Show hints"}
+          </button>
+          {hinted ? <HintsView h={q.hints} /> : null}
+        </div>
+      ) : null}
       {set ? (
         <div className="flex flex-col gap-3">
           <button

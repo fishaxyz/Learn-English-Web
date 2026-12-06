@@ -7,6 +7,8 @@ import { voiceCatalog } from "../app/(editor)/lessons/[id]/actions";
 import { confirmCost, OverQuota, remainingOf, VoicePicker, type Catalog } from "./voice-picker";
 import type { SpeakingFilter, SpeakingOverview, SpeakingQuestion } from "../app/(editor)/speaking-bank/actions";
 import { SpeakingTaskStatus } from "./speaking-task";
+import { SpeakingPackUpload } from "./speaking-pack-upload";
+import { SpeakingHintsPanel } from "./speaking-hints";
 
 const LEVELS: CefrLevel[] = ["A2", "B1", "B2", "C1"];
 const PARTS: { id: SpeakingPart; label: string; short: string }[] = [
@@ -625,7 +627,32 @@ function QuestionCard({
           </button>
         )}
       </div>
-      {q.status === "APPROVED" ? <Samples q={q} siteId={siteId} restingUntil={restingUntil} onDone={onDone} /> : null}
+      <SpeakingHintsPanel q={q} siteId={siteId} onDone={onDone} />
+      {q.status === "APPROVED" ? (
+        <Samples q={q} siteId={siteId} restingUntil={restingUntil} onDone={onDone} />
+      ) : q.samples?.length ? (
+        <details className="rounded-xl bg-paper px-3 py-2 text-sm">
+          <summary className="cursor-pointer font-semibold">
+            Sample answers · {q.samples.length} set{q.samples.length === 1 ? "" : "s"} (approve the question to edit
+            them)
+          </summary>
+          <ol className="mt-2 flex flex-col gap-2">
+            {q.samples.map((s, i) => (
+              <li key={i}>
+                <p className="font-medium">Sample {i + 1}</p>
+                <p>
+                  <span className="text-muted">Natural: </span>
+                  {s.natural.text}
+                </p>
+                <p>
+                  <span className="text-muted">Academic: </span>
+                  {s.academic.text}
+                </p>
+              </li>
+            ))}
+          </ol>
+        </details>
+      ) : null}
     </li>
   );
 }
@@ -638,6 +665,7 @@ export function SpeakingBankAdmin({ siteId, initial }: { siteId: string; initial
   const [bank, setBank] = useState(initial);
   const [filter, setFilter] = useState<SpeakingFilter>({ level: null, part: null, status: "DRAFT" });
   const [notice, setNotice] = useState<Notice>(null);
+  const [source, setSource] = useState<"ai" | "file">("ai");
   const [pending, start] = useTransition();
   const [form, setForm] = useState({
     level: "B1" as CefrLevel,
@@ -693,101 +721,128 @@ export function SpeakingBankAdmin({ siteId, initial }: { siteId: string; initial
         <h2 id="make-heading" className="text-lg font-bold">
           Make questions
         </h2>
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="flex flex-col gap-1 text-sm font-medium">
-            Level
-            <select
-              className={field}
-              value={form.level}
-              onChange={(e) => setForm({ ...form, level: e.target.value as CefrLevel })}
+        <div role="group" aria-label="How to make them" className="flex flex-wrap gap-2">
+          {(["ai", "file"] as const).map((s) => (
+            <button
+              key={s}
+              type="button"
+              aria-pressed={source === s}
+              onClick={() => setSource(s)}
+              className="rounded-full border border-line px-4 py-1.5 text-sm font-semibold aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-paper"
             >
-              {LEVELS.map((l) => (
-                <option key={l}>{l}</option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-sm font-medium">
-            Part
-            <select
-              className={field}
-              value={form.part}
-              onChange={(e) => setForm({ ...form, part: e.target.value as SpeakingPart })}
-            >
-              {PARTS.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-sm font-medium">
-            How many
-            <select
-              className={field}
-              value={form.count}
-              onChange={(e) => setForm({ ...form, count: Number(e.target.value) })}
-            >
-              {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
-                <option key={n}>{n}</option>
-              ))}
-            </select>
-          </label>
-          <label className="flex min-w-48 flex-1 flex-col gap-1 text-sm font-medium">
-            Topic (optional)
-            <input
-              className={field}
-              value={form.topic}
-              placeholder="travel, food, technology…"
-              onChange={(e) => setForm({ ...form, topic: e.target.value })}
-            />
-          </label>
+              {s === "ai" ? "✨ Use the local AI" : "📄 Upload a question pack"}
+            </button>
+          ))}
         </div>
-        <div className="flex flex-wrap items-center gap-4 text-sm">
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={form.samples}
-              onChange={(e) =>
-                setForm({ ...form, samples: e.target.checked, approve: e.target.checked && form.approve })
-              }
-            />
-            Make the sample answers when a question is approved
-          </label>
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={form.approve}
-              disabled={!form.samples}
-              onChange={(e) => setForm({ ...form, approve: e.target.checked })}
-            />
-            Approve them automatically
-          </label>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            className={primary}
-            disabled={pending || bank.state === "WORKING"}
-            onClick={() =>
-              start(async () => {
-                const r = await actions.generateQuestions(siteId, form.level, form.part, form.count, form.topic, {
-                  samples: form.samples,
-                  approve: form.approve,
-                });
-                setNotice(
-                  r.ok
-                    ? { tone: "good", text: "The local AI is writing the questions…" }
-                    : { tone: "bad", text: r.message }
-                );
-                await reload();
-              })
-            }
-          >
-            ✨ Make questions
-          </button>
-          {!bank.task && bank.error ? <span className="text-sm text-bad">{bank.error}</span> : null}
-        </div>
-        <SpeakingTaskStatus kind="questions" task={bank.task} restingUntil={bank.restingUntil} />
+        {source === "file" ? (
+          <SpeakingPackUpload
+            siteId={siteId}
+            level={form.level}
+            part={form.part}
+            onDone={(n, imported) => {
+              setNotice(n);
+              if (imported) choose({ status: "DRAFT" });
+            }}
+          />
+        ) : (
+          <>
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="flex flex-col gap-1 text-sm font-medium">
+                Level
+                <select
+                  className={field}
+                  value={form.level}
+                  onChange={(e) => setForm({ ...form, level: e.target.value as CefrLevel })}
+                >
+                  {LEVELS.map((l) => (
+                    <option key={l}>{l}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-sm font-medium">
+                Part
+                <select
+                  className={field}
+                  value={form.part}
+                  onChange={(e) => setForm({ ...form, part: e.target.value as SpeakingPart })}
+                >
+                  {PARTS.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1 text-sm font-medium">
+                How many
+                <select
+                  className={field}
+                  value={form.count}
+                  onChange={(e) => setForm({ ...form, count: Number(e.target.value) })}
+                >
+                  {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+                    <option key={n}>{n}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex min-w-48 flex-1 flex-col gap-1 text-sm font-medium">
+                Topic (optional)
+                <input
+                  className={field}
+                  value={form.topic}
+                  placeholder="travel, food, technology…"
+                  onChange={(e) => setForm({ ...form, topic: e.target.value })}
+                />
+              </label>
+            </div>
+            <div className="flex flex-wrap items-center gap-4 text-sm">
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={form.samples}
+                  onChange={(e) =>
+                    setForm({ ...form, samples: e.target.checked, approve: e.target.checked && form.approve })
+                  }
+                />
+                Make the sample answers when a question is approved
+              </label>
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={form.approve}
+                  disabled={!form.samples}
+                  onChange={(e) => setForm({ ...form, approve: e.target.checked })}
+                />
+                Approve them automatically
+              </label>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                className={primary}
+                disabled={pending || bank.state === "WORKING"}
+                onClick={() =>
+                  start(async () => {
+                    const r = await actions.generateQuestions(siteId, form.level, form.part, form.count, form.topic, {
+                      samples: form.samples,
+                      approve: form.approve,
+                    });
+                    setNotice(
+                      r.ok
+                        ? { tone: "good", text: "The local AI is writing the questions…" }
+                        : { tone: "bad", text: r.message }
+                    );
+                    await reload();
+                  })
+                }
+              >
+                ✨ Make questions
+              </button>
+              {!bank.task && bank.error ? <span className="text-sm text-bad">{bank.error}</span> : null}
+            </div>
+            <SpeakingTaskStatus kind="questions" task={bank.task} restingUntil={bank.restingUntil} />
+          </>
+        )}
       </section>
 
       <div aria-live="polite">

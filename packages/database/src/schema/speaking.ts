@@ -27,6 +27,18 @@ export type SpeakingTranslation = {
   /** sha256 of the English answer it translates: when the answer is edited, it no longer matches. */
   sourceHash: string;
 };
+/** An English line with its Vietnamese (or other) translation, e.g. a useful phrase in a question's hints. */
+export type SpeakingHintLine = { text: string; translation: string | null };
+/**
+ * Help for a learner before they answer (ADR 0042, update): ideas to think about, a way to start, useful words and
+ * phrases, and sentence structures (a pattern with an example). Written by an admin, e.g. from an uploaded pack.
+ */
+export type SpeakingHints = {
+  ideas: string[];
+  start: SpeakingHintLine | null;
+  words: SpeakingHintLine[];
+  structures: { pattern: string; example: string | null; translation: string | null }[];
+};
 /** The voice that read a question's sample answers (ADR 0042, update), and the files it made. */
 export type SpeakingVoice = {
   voiceId: string;
@@ -75,6 +87,8 @@ export const speakingQuestions = pgTable(
     /** DRAFT or APPROVED once sample answers exist (all the sets together). */
     samplesStatus: text(),
     auto: jsonb().$type<SpeakingAuto>(),
+    /** Hints shown to learners before they answer; null when it has none (the AI doesn't make them). */
+    hints: jsonb().$type<SpeakingHints>(),
     /** The sample answers read aloud by one ElevenLabs voice, made on an admin's request; null until then. */
     voice: jsonb().$type<SpeakingVoice>(),
     /** The sample answers in other languages (vi, fr, de), made on an admin's request by Qwen3-4B. */

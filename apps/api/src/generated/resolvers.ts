@@ -947,6 +947,11 @@ export type Mutation = {
   generateWritingSamples: Scalars['Boolean']['output'];
   /** Grades answers on the server. Nothing is stored: practice is anonymous in the MVP. */
   gradePractice: PracticeResult;
+  /**
+   * Admins: add an uploaded question pack (up to 50 questions) at a level and part, as drafts, each with its hints and
+   * sample answers (kept and approved with the question). Questions the bank already has are skipped.
+   */
+  importSpeakingQuestions: SpeakingImportResult;
   /** Editors: link each analysed chunk to its piece of the translations (redo: all again). In the background. */
   linkTranslationChunks: Scalars['Boolean']['output'];
   manageLexicalSense: EditorialSense;
@@ -1010,6 +1015,8 @@ export type Mutation = {
   /** Editors: correct an entry (every lesson using the word shows the change). */
   updateDictionaryEntry: DictionaryEntry;
   updateDraft: EditorialResource;
+  /** Admins: replace a question's hints (null removes them). */
+  updateSpeakingHints: SpeakingBankQuestion;
   /** Admins: edit a question's text, a part 2 card's prompts, or its topic. */
   updateSpeakingQuestion: SpeakingBankQuestion;
   /** Admins: correct one translation of one sample answer. */
@@ -1265,6 +1272,15 @@ export type MutationGradePracticeArgs = {
 };
 
 
+export type MutationImportSpeakingQuestionsArgs = {
+  level: CefrLevel;
+  part: SpeakingPart;
+  questions: Array<SpeakingImportQuestionInput>;
+  siteId: Scalars['ID']['input'];
+  topic?: InputMaybe<Scalars['String']['input']>;
+};
+
+
 export type MutationLinkTranslationChunksArgs = {
   locale: Scalars['String']['input'];
   localizationId: Scalars['ID']['input'];
@@ -1446,6 +1462,13 @@ export type MutationUpdateDraftArgs = {
 };
 
 
+export type MutationUpdateSpeakingHintsArgs = {
+  hints?: InputMaybe<SpeakingHintsInput>;
+  id: Scalars['ID']['input'];
+  siteId: Scalars['ID']['input'];
+};
+
+
 export type MutationUpdateSpeakingQuestionArgs = {
   id: Scalars['ID']['input'];
   prompts?: InputMaybe<Array<Scalars['String']['input']>>;
@@ -1622,6 +1645,8 @@ export type PublicSentenceAnalysis = {
 /** An approved speaking question for a learner, with its approved sample answers. */
 export type PublicSpeakingQuestion = {
   __typename?: 'PublicSpeakingQuestion';
+  /** Help before answering: ideas, a way to start, useful words and sentence structures (null if none). */
+  hints?: Maybe<SpeakingHints>;
   id: Scalars['ID']['output'];
   level: CefrLevel;
   part: SpeakingPart;
@@ -2285,6 +2310,8 @@ export type SpeakingBankQuestion = {
   __typename?: 'SpeakingBankQuestion';
   auto?: Maybe<SpeakingBankAuto>;
   createdAt: Scalars['DateTime']['output'];
+  /** Hints for learners (null if none). */
+  hints?: Maybe<SpeakingHints>;
   id: Scalars['ID']['output'];
   level: CefrLevel;
   part: SpeakingPart;
@@ -2308,6 +2335,70 @@ export type SpeakingBankQuestion = {
   voice?: Maybe<SpeakingVoice>;
   voiceState: VocabularySuggestionsState;
   voiceTask?: Maybe<SpeakingTask>;
+};
+
+/** An English line and its translation (Vietnamese in the packs), e.g. a useful phrase. */
+export type SpeakingHintLine = {
+  __typename?: 'SpeakingHintLine';
+  text: Scalars['String']['output'];
+  translation?: Maybe<Scalars['String']['output']>;
+};
+
+export type SpeakingHintLineInput = {
+  text: Scalars['String']['input'];
+  translation?: InputMaybe<Scalars['String']['input']>;
+};
+
+/** A sentence structure worth using: the pattern, an example sentence and the example's translation. */
+export type SpeakingHintStructure = {
+  __typename?: 'SpeakingHintStructure';
+  example?: Maybe<Scalars['String']['output']>;
+  pattern: Scalars['String']['output'];
+  translation?: Maybe<Scalars['String']['output']>;
+};
+
+export type SpeakingHintStructureInput = {
+  example?: InputMaybe<Scalars['String']['input']>;
+  pattern: Scalars['String']['input'];
+  translation?: InputMaybe<Scalars['String']['input']>;
+};
+
+/** Help for a learner before they answer, written by an admin (e.g. from an uploaded question pack). */
+export type SpeakingHints = {
+  __typename?: 'SpeakingHints';
+  /** Ideas to think about. */
+  ideas: Array<Scalars['String']['output']>;
+  /** A way to start the answer. */
+  start?: Maybe<SpeakingHintLine>;
+  /** Impressive sentence structures. */
+  structures: Array<SpeakingHintStructure>;
+  /** Useful words and phrases. */
+  words: Array<SpeakingHintLine>;
+};
+
+export type SpeakingHintsInput = {
+  ideas: Array<Scalars['String']['input']>;
+  start?: InputMaybe<SpeakingHintLineInput>;
+  structures: Array<SpeakingHintStructureInput>;
+  words: Array<SpeakingHintLineInput>;
+};
+
+/** One question of an uploaded pack, with its hints and its sets of sample answers. */
+export type SpeakingImportQuestionInput = {
+  hints?: InputMaybe<SpeakingHintsInput>;
+  /** A part 2 card's prompts. */
+  prompts?: InputMaybe<Array<Scalars['String']['input']>>;
+  /** Up to three sets of sample answers. */
+  samples: Array<WritingSamplesInput>;
+  text: Scalars['String']['input'];
+};
+
+/** What an upload added. */
+export type SpeakingImportResult = {
+  __typename?: 'SpeakingImportResult';
+  added: Scalars['Int']['output'];
+  /** Questions left out because the bank already has them (at that level and part), or they name an exam. */
+  skipped: Array<Scalars['String']['output']>;
 };
 
 /** The bank's three kinds of question. */
@@ -3134,6 +3225,14 @@ export type ResolversTypes = {
   SpeakingBankCount: ResolverTypeWrapper<SpeakingBankCount>;
   SpeakingBankOverview: ResolverTypeWrapper<SpeakingBankOverview>;
   SpeakingBankQuestion: ResolverTypeWrapper<SpeakingBankQuestion>;
+  SpeakingHintLine: ResolverTypeWrapper<SpeakingHintLine>;
+  SpeakingHintLineInput: SpeakingHintLineInput;
+  SpeakingHintStructure: ResolverTypeWrapper<SpeakingHintStructure>;
+  SpeakingHintStructureInput: SpeakingHintStructureInput;
+  SpeakingHints: ResolverTypeWrapper<SpeakingHints>;
+  SpeakingHintsInput: SpeakingHintsInput;
+  SpeakingImportQuestionInput: SpeakingImportQuestionInput;
+  SpeakingImportResult: ResolverTypeWrapper<SpeakingImportResult>;
   SpeakingPart: SpeakingPart;
   SpeakingTask: ResolverTypeWrapper<SpeakingTask>;
   SpeakingTaskPhase: SpeakingTaskPhase;
@@ -3323,6 +3422,14 @@ export type ResolversParentTypes = {
   SpeakingBankCount: SpeakingBankCount;
   SpeakingBankOverview: SpeakingBankOverview;
   SpeakingBankQuestion: SpeakingBankQuestion;
+  SpeakingHintLine: SpeakingHintLine;
+  SpeakingHintLineInput: SpeakingHintLineInput;
+  SpeakingHintStructure: SpeakingHintStructure;
+  SpeakingHintStructureInput: SpeakingHintStructureInput;
+  SpeakingHints: SpeakingHints;
+  SpeakingHintsInput: SpeakingHintsInput;
+  SpeakingImportQuestionInput: SpeakingImportQuestionInput;
+  SpeakingImportResult: SpeakingImportResult;
   SpeakingTask: SpeakingTask;
   SpeakingTranslation: SpeakingTranslation;
   SpeakingVoice: SpeakingVoice;
@@ -3890,6 +3997,7 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   generateWritingQuestions?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationGenerateWritingQuestionsArgs, 'count' | 'level' | 'siteId'>>;
   generateWritingSamples?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationGenerateWritingSamplesArgs, 'id' | 'siteId'>>;
   gradePractice?: Resolver<ResolversTypes['PracticeResult'], ParentType, ContextType, RequireFields<MutationGradePracticeArgs, 'input'>>;
+  importSpeakingQuestions?: Resolver<ResolversTypes['SpeakingImportResult'], ParentType, ContextType, RequireFields<MutationImportSpeakingQuestionsArgs, 'level' | 'part' | 'questions' | 'siteId'>>;
   linkTranslationChunks?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationLinkTranslationChunksArgs, 'locale' | 'localizationId' | 'redo'>>;
   manageLexicalSense?: Resolver<ResolversTypes['EditorialSense'], ParentType, ContextType, RequireFields<MutationManageLexicalSenseArgs, 'input'>>;
   newWritingQuestion?: Resolver<ResolversTypes['String'], ParentType, ContextType, RequireFields<MutationNewWritingQuestionArgs, 'level'>>;
@@ -3920,6 +4028,7 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   translateDraft?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationTranslateDraftArgs, 'locale' | 'localizationId' | 'redoDrafts'>>;
   updateDictionaryEntry?: Resolver<ResolversTypes['DictionaryEntry'], ParentType, ContextType, RequireFields<MutationUpdateDictionaryEntryArgs, 'id' | 'input' | 'siteId'>>;
   updateDraft?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationUpdateDraftArgs, 'input'>>;
+  updateSpeakingHints?: Resolver<ResolversTypes['SpeakingBankQuestion'], ParentType, ContextType, RequireFields<MutationUpdateSpeakingHintsArgs, 'id' | 'siteId'>>;
   updateSpeakingQuestion?: Resolver<ResolversTypes['SpeakingBankQuestion'], ParentType, ContextType, RequireFields<MutationUpdateSpeakingQuestionArgs, 'id' | 'siteId' | 'text'>>;
   updateSpeakingTranslation?: Resolver<ResolversTypes['SpeakingBankQuestion'], ParentType, ContextType, RequireFields<MutationUpdateSpeakingTranslationArgs, 'id' | 'kind' | 'locale' | 'set' | 'siteId' | 'text'>>;
   updateWritingQuestion?: Resolver<ResolversTypes['WritingBankQuestion'], ParentType, ContextType, RequireFields<MutationUpdateWritingQuestionArgs, 'id' | 'siteId' | 'text'>>;
@@ -4007,6 +4116,7 @@ export type PublicSentenceAnalysisResolvers<ContextType = GraphQLContext, Parent
 };
 
 export type PublicSpeakingQuestionResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['PublicSpeakingQuestion'] = ResolversParentTypes['PublicSpeakingQuestion']> = {
+  hints?: Resolver<Maybe<ResolversTypes['SpeakingHints']>, ParentType, ContextType>;
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
   level?: Resolver<ResolversTypes['CefrLevel'], ParentType, ContextType>;
   part?: Resolver<ResolversTypes['SpeakingPart'], ParentType, ContextType>;
@@ -4291,6 +4401,7 @@ export type SpeakingBankOverviewResolvers<ContextType = GraphQLContext, ParentTy
 export type SpeakingBankQuestionResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['SpeakingBankQuestion'] = ResolversParentTypes['SpeakingBankQuestion']> = {
   auto?: Resolver<Maybe<ResolversTypes['SpeakingBankAuto']>, ParentType, ContextType>;
   createdAt?: Resolver<ResolversTypes['DateTime'], ParentType, ContextType>;
+  hints?: Resolver<Maybe<ResolversTypes['SpeakingHints']>, ParentType, ContextType>;
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
   level?: Resolver<ResolversTypes['CefrLevel'], ParentType, ContextType>;
   part?: Resolver<ResolversTypes['SpeakingPart'], ParentType, ContextType>;
@@ -4308,6 +4419,29 @@ export type SpeakingBankQuestionResolvers<ContextType = GraphQLContext, ParentTy
   voice?: Resolver<Maybe<ResolversTypes['SpeakingVoice']>, ParentType, ContextType>;
   voiceState?: Resolver<ResolversTypes['VocabularySuggestionsState'], ParentType, ContextType>;
   voiceTask?: Resolver<Maybe<ResolversTypes['SpeakingTask']>, ParentType, ContextType>;
+};
+
+export type SpeakingHintLineResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['SpeakingHintLine'] = ResolversParentTypes['SpeakingHintLine']> = {
+  text?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  translation?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+};
+
+export type SpeakingHintStructureResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['SpeakingHintStructure'] = ResolversParentTypes['SpeakingHintStructure']> = {
+  example?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  pattern?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  translation?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+};
+
+export type SpeakingHintsResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['SpeakingHints'] = ResolversParentTypes['SpeakingHints']> = {
+  ideas?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
+  start?: Resolver<Maybe<ResolversTypes['SpeakingHintLine']>, ParentType, ContextType>;
+  structures?: Resolver<Array<ResolversTypes['SpeakingHintStructure']>, ParentType, ContextType>;
+  words?: Resolver<Array<ResolversTypes['SpeakingHintLine']>, ParentType, ContextType>;
+};
+
+export type SpeakingImportResultResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['SpeakingImportResult'] = ResolversParentTypes['SpeakingImportResult']> = {
+  added?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  skipped?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
 };
 
 export type SpeakingTaskResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['SpeakingTask'] = ResolversParentTypes['SpeakingTask']> = {
@@ -4709,6 +4843,10 @@ export type Resolvers<ContextType = GraphQLContext> = {
   SpeakingBankCount?: SpeakingBankCountResolvers<ContextType>;
   SpeakingBankOverview?: SpeakingBankOverviewResolvers<ContextType>;
   SpeakingBankQuestion?: SpeakingBankQuestionResolvers<ContextType>;
+  SpeakingHintLine?: SpeakingHintLineResolvers<ContextType>;
+  SpeakingHintStructure?: SpeakingHintStructureResolvers<ContextType>;
+  SpeakingHints?: SpeakingHintsResolvers<ContextType>;
+  SpeakingImportResult?: SpeakingImportResultResolvers<ContextType>;
   SpeakingTask?: SpeakingTaskResolvers<ContextType>;
   SpeakingTranslation?: SpeakingTranslationResolvers<ContextType>;
   SpeakingVoice?: SpeakingVoiceResolvers<ContextType>;

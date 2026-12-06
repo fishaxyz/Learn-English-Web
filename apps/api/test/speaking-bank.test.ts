@@ -459,4 +459,79 @@ describe.skipIf(!testDatabaseUrl)("the speaking bank", () => {
     expect((await complete(all!, { sets: [fresh, fresh, fresh] })).errors).toBeUndefined();
     expect((await admin()).translations).toEqual([]);
   });
+
+  it("adds an uploaded pack as drafts with hints and samples, which learners get once approved", async () => {
+    const IMPORT = `mutation($siteId: ID!, $level: CefrLevel!, $part: SpeakingPart!, $topic: String,
+      $questions: [SpeakingImportQuestionInput!]!) {
+      importSpeakingQuestions(siteId: $siteId, level: $level, part: $part, topic: $topic, questions: $questions) {
+        added skipped } }`;
+    const HINTS = `mutation($siteId: ID!, $id: ID!, $hints: SpeakingHintsInput) {
+      updateSpeakingHints(siteId: $siteId, id: $id, hints: $hints) { hints { ideas words { text translation } } } }`;
+    const PUBLIC = `query($id: ID!) { speakingQuestion(id: $id) {
+      samples { natural { text } } hints { ideas start { text translation } words { text translation }
+      structures { pattern example translation } } } }`;
+    const hints = {
+      ideas: ["Do I work, study, or do both?"],
+      start: { text: "I'm a student.", translation: "Tôi là sinh viên." },
+      words: [{ text: "work full-time", translation: "làm việc toàn thời gian" }],
+      structures: [{ pattern: "I hope to + verb", example: "I hope to work abroad.", translation: "Tôi hy vọng…" }],
+    };
+    const set = (n: number) => ({
+      natural: { text: `I'm a student, sample ${n}.`, note: "" },
+      academic: { text: `I am a student, sample ${n}.`, note: "" },
+    });
+    const pack = [
+      { text: "Do you work or are you a student?", hints, samples: [set(1), set(2), set(3)] },
+      { text: "Do you like cooking?", samples: [set(1)] },
+    ];
+    const vars = { siteId: site(), level: "B1", part: "PART_1", topic: "everyday life", questions: pack };
+
+    // Admins only.
+    expect(codeOf(await h.gql(IMPORT, vars, { token: h.people.editorA.token }))).toBe("FORBIDDEN");
+    expect((await h.gql(IMPORT, vars, owner())).data).toEqual({ importSpeakingQuestions: { added: 2, skipped: [] } });
+    // The same pack again: both are already in the bank.
+    expect((await h.gql(IMPORT, vars, owner())).data?.importSpeakingQuestions).toEqual({
+      added: 0,
+      skipped: ["Do you work or are you a student?", "Do you like cooking?"],
+    });
+    expect(
+      codeOf(
+        await h.gql(
+          IMPORT,
+          { ...vars, questions: [{ text: "Hi?", samples: [set(1), set(2), set(3), set(4)] }] },
+          owner()
+        )
+      )
+    ).toBe("VALIDATION_ERROR");
+
+    // Drafts, with their samples; approving the question makes it live with its hints and samples.
+    const draft = (await bank({ status: "DRAFT", level: "B1", part: "PART_1" })).questions.find(
+      (q) => q.text === "Do you work or are you a student?"
+    );
+    expect(draft?.samplesStatus).toBe("APPROVED");
+    expect((await h.gql(PUBLIC, { id: draft!.id })).data?.speakingQuestion).toBeNull();
+    await h.gql(STATUS, { siteId: site(), id: draft!.id, status: "APPROVED" }, owner());
+    const live = (await h.gql(PUBLIC, { id: draft!.id })).data?.speakingQuestion as {
+      samples: unknown[];
+      hints: typeof hints;
+    };
+    expect(live.samples).toHaveLength(3);
+    expect(live.hints).toEqual(hints);
+    // Approving didn't queue the AI for samples it already has.
+    expect(await claim("speaking.samples")).toBeNull();
+
+    // Admins edit the hints; empty hints remove them.
+    const edited = await h.gql(
+      HINTS,
+      { siteId: site(), id: draft!.id, hints: { ...hints, ideas: ["  What is my job?  "], words: [] } },
+      owner()
+    );
+    expect(edited.data?.updateSpeakingHints).toEqual({ hints: { ideas: ["What is my job?"], words: [] } });
+    const cleared = await h.gql(
+      HINTS,
+      { siteId: site(), id: draft!.id, hints: { ideas: [""], start: null, words: [], structures: [] } },
+      owner()
+    );
+    expect(cleared.data?.updateSpeakingHints).toEqual({ hints: null });
+  });
 });

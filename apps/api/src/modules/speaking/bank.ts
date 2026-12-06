@@ -236,6 +236,7 @@ async function asAdmin(db: Database | Tx, row: Row) {
     samplesStatus: row.samplesStatus as "DRAFT" | "APPROVED" | null,
     samples: row.samples,
     auto: row.auto,
+    hints: row.hints,
     createdAt: row.createdAt,
   };
 }
@@ -593,6 +594,157 @@ export async function approveSamples(
   });
 }
 
+// --- Uploaded question packs, and hints (ADR 0042, update): written by an admin, with their own sample answers
+
+const MAX_IMPORT = 50;
+const MAX_HINT = 300;
+const MAX_HINT_ITEMS = 15;
+
+type HintsInput = {
+  ideas: readonly string[];
+  start?: { text: string; translation?: string | null } | null;
+  words: readonly { text: string; translation?: string | null }[];
+  structures: readonly { pattern: string; example?: string | null; translation?: string | null }[];
+};
+
+/** Hints tidied and capped; null when nothing is left (so a question with empty hints shows none). */
+function cleanHints(input: HintsInput | null | undefined): schema.SpeakingHints | null {
+  if (!input) return null;
+  const line = (s: string | null | undefined) => {
+    const t = tidy(s ?? "");
+    if (t.length > MAX_HINT) throw invalid(`A hint can be up to ${MAX_HINT} characters`);
+    return t;
+  };
+  const ideas = input.ideas.map(line).filter(Boolean).slice(0, MAX_HINT_ITEMS);
+  const startText = line(input.start?.text);
+  const start = startText ? { text: startText, translation: line(input.start?.translation) || null } : null;
+  const words = input.words
+    .map((w) => ({ text: line(w.text), translation: line(w.translation) || null }))
+    .filter((w) => w.text)
+    .slice(0, MAX_HINT_ITEMS * 2);
+  const structures = input.structures
+    .map((x) => ({
+      pattern: line(x.pattern),
+      example: line(x.example) || null,
+      translation: line(x.translation) || null,
+    }))
+    .filter((x) => x.pattern)
+    .slice(0, MAX_HINT_ITEMS);
+  return ideas.length || start || words.length || structures.length ? { ideas, start, words, structures } : null;
+}
+
+type ImportQuestion = {
+  text: string;
+  prompts?: readonly string[] | null;
+  hints?: HintsInput | null;
+  samples: readonly { natural: { text: string; note: string }; academic: { text: string; note: string } }[];
+};
+
+/**
+ * An uploaded pack: each question saved as a draft at the level and part, with its hints and its sets of sample
+ * answers (the admin's own, so approved; learners see them once the question is approved). Questions the bank
+ * already has, or that name a real exam, are skipped and listed.
+ */
+export async function importQuestions(
+  db: Database,
+  actorUserId: string,
+  siteId: string,
+  level: string,
+  part: string,
+  topic: string | null | undefined,
+  pack: readonly ImportQuestion[]
+) {
+  const lvl = checkLevel(level);
+  const n = partNumber(checkPart(part));
+  const subject = cleanTopic(topic);
+  if (!pack.length) throw invalid("The file has no questions");
+  if (pack.length > MAX_IMPORT) throw invalid(`Upload up to ${MAX_IMPORT} questions at a time`);
+  const rows = pack.map((q, i) => {
+    const text = tidy(q.text);
+    const where = `Question ${i + 1}`;
+    if (!text || text.length > MAX_QUESTION_CHARS)
+      throw invalid(`${where} needs a text of up to ${MAX_QUESTION_CHARS} characters`);
+    const prompts = n === 2 ? (q.prompts ?? []).map(tidy).filter(Boolean).slice(0, MAX_PROMPTS) : [];
+    if (prompts.some((p) => p.length > MAX_PROMPT))
+      throw invalid(`${where}: a prompt can be up to ${MAX_PROMPT} characters`);
+    if (q.samples.length > SETS) throw invalid(`${where} has more than ${SETS} sets of sample answers`);
+    const samples = q.samples.map((s, k) => {
+      const set = (a: { text: string; note: string }, kind: string) => {
+        const t = tidy(a.text);
+        if (!t || t.length > MAX_SAMPLE)
+          throw invalid(`${where}, Samples ${k + 1}: the ${kind} answer is missing or too long`);
+        return { text: t, note: tidy(a.note).slice(0, 500) };
+      };
+      return { natural: set(s.natural, "natural"), academic: set(s.academic, "academic") };
+    });
+    return { text, normalized: normalize(text), prompts, samples, hints: cleanHints(q.hints) };
+  });
+  return db.transaction(async (tx) => {
+    let added = 0;
+    const skipped: string[] = [];
+    for (const r of rows) {
+      if (!r.normalized || refersToExam(r.text)) {
+        skipped.push(r.text);
+        continue;
+      }
+      const [row] = await tx
+        .insert(questions)
+        .values({
+          siteId,
+          level: lvl,
+          part: n,
+          text: r.text,
+          normalized: r.normalized,
+          prompts: r.prompts,
+          topic: subject,
+          hints: r.hints,
+          samples: r.samples.length ? r.samples : null,
+          samplesStatus: r.samples.length ? "APPROVED" : null,
+          createdBy: actorUserId,
+        })
+        .onConflictDoNothing()
+        .returning({ id: questions.id });
+      if (row) added++;
+      else skipped.push(r.text);
+    }
+    await audit(tx, {
+      siteId,
+      actorUserId,
+      action: "speaking.questions.imported",
+      entityType: "site",
+      entityId: siteId,
+      data: { level: lvl, part: n, added, skipped: skipped.length },
+    });
+    return { added, skipped };
+  });
+}
+
+/** Replaces a question's hints (null, or empty hints, removes them). */
+export async function updateHints(
+  db: Database,
+  actorUserId: string,
+  siteId: string,
+  id: string,
+  hints: HintsInput | null | undefined
+) {
+  return db.transaction(async (tx) => {
+    const row = await questionRow(tx, siteId, id);
+    const [saved] = await tx
+      .update(questions)
+      .set({ hints: cleanHints(hints) })
+      .where(eq(questions.id, row.id))
+      .returning();
+    await audit(tx, {
+      siteId,
+      actorUserId,
+      action: "speaking.hints.edited",
+      entityType: "speaking_question",
+      entityId: row.id,
+    });
+    return asAdmin(tx, saved ?? row);
+  });
+}
+
 // --- What learners get: approved questions only, with approved sample answers
 
 const forLearner = (row: Row) => ({
@@ -605,6 +757,7 @@ const forLearner = (row: Row) => ({
   prompts: row.prompts,
   topic: row.topic,
   samples: row.samplesStatus === "APPROVED" ? row.samples : null,
+  hints: row.hints,
 });
 
 /** A random approved question for the level and part, not one of `exclude` unless there's nothing else. */

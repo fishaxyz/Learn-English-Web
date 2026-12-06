@@ -145,3 +145,17 @@ the other sets' answers as `earlier`, so it comes out different), and only that 
 remade sets lose their voice files and translations (they read other words), and the samples go back to draft.
 The CMS also stopped resetting the shown set and unsaved edits on every refresh while a task runs: it compares the
 samples by content, not by object.
+
+## Update (2026-12-06): uploaded question packs, and hints
+
+Beside "Use the local AI", admins can upload a question pack (.txt or .docx; a Word file saved under a .txt name is
+read as Word). Each question is `[Question N] - …`, then `[Hints]:` (Ideas to think about / You could start with /
+Useful words and phrases / Impressive sentence structures, with translations after " – ") and up to three
+`[Samples N]:` with `[Natural]:` and `[Academic]:` answers; a part 2 card's prompts are bullet lines before the hints.
+The CMS reads the file in the browser (`lib/speaking-pack.ts`), guesses the level and part from the file name (IELTS
+band 4–5 → B1, 5.5–6.5 → B2, 7+ → C1; "Part1"), shows it for a check, and `importSpeakingQuestions` adds the
+questions as drafts (up to 50; repeats and exam names skipped and listed). Their samples are the admin's own, so
+they're saved approved: approving the question makes it live with them, and no AI job is queued.
+Questions gain `hints` (jsonb, migration 0041), editable in the CMS as text in the pack's format
+(`updateSpeakingHints`), and learners get a "💡 Show hints" button on the Speaking page. AI-made questions have no
+hints.

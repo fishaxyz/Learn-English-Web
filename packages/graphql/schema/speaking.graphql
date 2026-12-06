@@ -81,6 +81,66 @@ type SpeakingTask {
   error: String
 }
 
+"An English line and its translation (Vietnamese in the packs), e.g. a useful phrase."
+type SpeakingHintLine {
+  text: String!
+  translation: String
+}
+
+"A sentence structure worth using: the pattern, an example sentence and the example's translation."
+type SpeakingHintStructure {
+  pattern: String!
+  example: String
+  translation: String
+}
+
+"Help for a learner before they answer, written by an admin (e.g. from an uploaded question pack)."
+type SpeakingHints {
+  "Ideas to think about."
+  ideas: [String!]!
+  "A way to start the answer."
+  start: SpeakingHintLine
+  "Useful words and phrases."
+  words: [SpeakingHintLine!]!
+  "Impressive sentence structures."
+  structures: [SpeakingHintStructure!]!
+}
+
+input SpeakingHintLineInput {
+  text: String!
+  translation: String
+}
+
+input SpeakingHintStructureInput {
+  pattern: String!
+  example: String
+  translation: String
+}
+
+input SpeakingHintsInput {
+  ideas: [String!]!
+  start: SpeakingHintLineInput
+  words: [SpeakingHintLineInput!]!
+  structures: [SpeakingHintStructureInput!]!
+}
+
+"One question of an uploaded pack, with its hints and its sets of sample answers."
+input SpeakingImportQuestionInput {
+  text: String!
+  "A part 2 card's prompts."
+  prompts: [String!]
+  hints: SpeakingHintsInput
+  "Up to three sets of sample answers."
+  samples: [WritingSamplesInput!]!
+}
+
+"What an upload added."
+type SpeakingImportResult {
+  added: Int!
+  "Questions left out because the bank already has them (at that level and part), or they name an exam."
+  skipped: [String!]!
+}
+
 "What to do once a question is approved, chosen when it was made."
 type SpeakingBankAuto {
   "Make its sample answers."
@@ -120,6 +180,8 @@ type SpeakingBankQuestion {
   translateState: VocabularySuggestionsState!
   translateTask: SpeakingTask
   auto: SpeakingBankAuto
+  "Hints for learners (null if none)."
+  hints: SpeakingHints
   createdAt: DateTime!
 }
 
@@ -157,6 +219,8 @@ type PublicSpeakingQuestion {
   voice: SpeakingVoice
   "The sample answers in other languages (only those that still match their answer)."
   translations: [SpeakingTranslation!]!
+  "Help before answering: ideas, a way to start, useful words and sentence structures (null if none)."
+  hints: SpeakingHints
 }
 
 "An approved speaking question in the list a learner browses."
@@ -192,6 +256,19 @@ extend type Mutation {
     topic: String
     auto: SpeakingBankAutoInput
   ): Boolean!
+  """
+  Admins: add an uploaded question pack (up to 50 questions) at a level and part, as drafts, each with its hints and
+  sample answers (kept and approved with the question). Questions the bank already has are skipped.
+  """
+  importSpeakingQuestions(
+    siteId: ID!
+    level: CefrLevel!
+    part: SpeakingPart!
+    topic: String
+    questions: [SpeakingImportQuestionInput!]!
+  ): SpeakingImportResult!
+  "Admins: replace a question's hints (null removes them)."
+  updateSpeakingHints(siteId: ID!, id: ID!, hints: SpeakingHintsInput): SpeakingBankQuestion!
   "Admins: edit a question's text, a part 2 card's prompts, or its topic."
   updateSpeakingQuestion(siteId: ID!, id: ID!, text: String!, prompts: [String!], topic: String): SpeakingBankQuestion!
   "Admins: approve, archive or return a question to drafts. Approving starts the sample answers it was made with."

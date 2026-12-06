@@ -371,6 +371,22 @@ fragment PublicSpeakingQuestionFields on PublicSpeakingQuestion {
     text
     stale
   }
+  hints {
+    ideas
+    start {
+      text
+      translation
+    }
+    words {
+      text
+      translation
+    }
+    structures {
+      pattern
+      example
+      translation
+    }
+  }
 }
 
 query RandomSpeakingQuestion($level: CefrLevel!, $part: SpeakingPart!, $exclude: [ID!]) {

@@ -1067,6 +1067,22 @@ fragment SpeakingBankQuestionFields on SpeakingBankQuestion {
     maxAttempts
     error
   }
+  hints {
+    ideas
+    start {
+      text
+      translation
+    }
+    words {
+      text
+      translation
+    }
+    structures {
+      pattern
+      example
+      translation
+    }
+  }
   createdAt
 }
 
@@ -1130,6 +1146,25 @@ mutation SetSpeakingQuestionStatus($siteId: ID!, $id: ID!, $status: WritingQuest
 
 mutation DeleteSpeakingQuestion($siteId: ID!, $id: ID!) {
   deleteSpeakingQuestion(siteId: $siteId, id: $id)
+}
+
+mutation ImportSpeakingQuestions(
+  $siteId: ID!
+  $level: CefrLevel!
+  $part: SpeakingPart!
+  $topic: String
+  $questions: [SpeakingImportQuestionInput!]!
+) {
+  importSpeakingQuestions(siteId: $siteId, level: $level, part: $part, topic: $topic, questions: $questions) {
+    added
+    skipped
+  }
+}
+
+mutation UpdateSpeakingHints($siteId: ID!, $id: ID!, $hints: SpeakingHintsInput) {
+  updateSpeakingHints(siteId: $siteId, id: $id, hints: $hints) {
+    ...SpeakingBankQuestionFields
+  }
 }
 
 mutation GenerateSpeakingSamples($siteId: ID!, $id: ID!, $set: Int) {

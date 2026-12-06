@@ -12,6 +12,10 @@ import {
   SetSpeakingQuestionStatusDocument,
   SpeakingBankDocument,
   UpdateSpeakingQuestionDocument,
+  ImportSpeakingQuestionsDocument,
+  UpdateSpeakingHintsDocument,
+  type SpeakingHintsInput,
+  type SpeakingImportQuestionInput,
   type CefrLevel,
   type SpeakingBankAutoInput,
   type SpeakingBankQuery,
@@ -133,3 +137,32 @@ export const updateTranslation = async (
       (await editorMutation(UpdateSpeakingTranslationDocument, { siteId, id, locale, set, kind, text }))
         .updateSpeakingTranslation
   );
+
+/** An uploaded question pack, added as drafts with its hints and sample answers. */
+export const importQuestions = async (
+  siteId: string,
+  level: CefrLevel,
+  part: SpeakingPart,
+  topic: string,
+  questions: SpeakingImportQuestionInput[]
+): Promise<Result<{ added: number; skipped: string[] }>> =>
+  attempt(
+    async () =>
+      (
+        await editorMutation(ImportSpeakingQuestionsDocument, {
+          siteId,
+          level,
+          part,
+          topic: topic.trim() || null,
+          questions,
+        })
+      ).importSpeakingQuestions
+  );
+
+/** A question's hints, replaced (null removes them). */
+export const updateHints = async (
+  siteId: string,
+  id: string,
+  hints: SpeakingHintsInput | null
+): Promise<Result<SpeakingQuestion>> =>
+  attempt(async () => (await editorMutation(UpdateSpeakingHintsDocument, { siteId, id, hints })).updateSpeakingHints);
