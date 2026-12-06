@@ -3,6 +3,8 @@
 import type { CefrLevel, SpeakingPart, WritingQuestionStatus } from "@english/graphql";
 import { useCallback, useEffect, useState, useTransition } from "react";
 import * as actions from "../app/(editor)/speaking-bank/actions";
+import { voiceCatalog } from "../app/(editor)/lessons/[id]/actions";
+import { confirmCost, OverQuota, remainingOf, VoicePicker, type Catalog } from "./voice-picker";
 import type { SpeakingFilter, SpeakingOverview, SpeakingQuestion } from "../app/(editor)/speaking-bank/actions";
 
 const LEVELS: CefrLevel[] = ["A2", "B1", "B2", "C1"];
@@ -28,6 +30,78 @@ const primary =
 type Notice = { tone: "good" | "bad"; text: string } | null;
 
 type Answer = { text: string; note: string };
+
+/**
+ * "Make voice…" (ADR 0042): one ElevenLabs voice reads every saved sample answer of the question (all three sets,
+ * natural and academic). The same voice picker as a reading's voice-over: filter, hear a sample, see the cost.
+ */
+function VoicePanel({
+  q,
+  siteId,
+  onClose,
+  onDone,
+}: {
+  q: SpeakingQuestion;
+  siteId: string;
+  onClose: () => void;
+  onDone: (notice: Notice) => void;
+}) {
+  const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<string[]>(q.voice ? [q.voice.voiceId] : []);
+  const [pending, start] = useTransition();
+  useEffect(() => {
+    void voiceCatalog(siteId).then((r) => (r.ok ? setCatalog(r.catalog) : setError(r.message)));
+  }, [siteId]);
+  const answers = (q.samples ?? []).flatMap((x) => [x.natural.text, x.academic.text]);
+  const characters = answers.reduce((n, t) => n + t.trim().length, 0);
+  const remaining = catalog ? remainingOf(catalog) : null;
+  return (
+    <div
+      role="group"
+      aria-label="Make voice"
+      className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-3"
+    >
+      <p className="text-sm text-muted">
+        One voice reads all {answers.length} saved answers ({(q.samples ?? []).length} sets, natural and academic):
+        about {characters.toLocaleString("en")} characters. Learners can then listen to each answer.
+      </p>
+      {error ? <p className="text-sm text-bad">The voices couldn&apos;t be loaded: {error}</p> : null}
+      {!catalog && !error ? <p className="text-sm text-muted">Loading voices…</p> : null}
+      {catalog ? (
+        <VoicePicker
+          catalog={catalog}
+          characters={characters}
+          chosen={chosen}
+          // One voice reads them all: choosing another replaces it.
+          onChange={(ids) => setChosen(ids.slice(-1))}
+        />
+      ) : null}
+      {remaining != null && characters > remaining ? <OverQuota /> : null}
+      <div className="flex gap-2">
+        <button
+          type="button"
+          className={primary}
+          disabled={pending || !chosen.length || !catalog}
+          onClick={() => {
+            const voiceId = chosen[0];
+            if (!voiceId || !confirmCost(catalog, `a voice for all ${answers.length} answers`, characters)) return;
+            start(async () => {
+              const r = await actions.generateVoice(siteId, q.id, voiceId);
+              if (r.ok) onClose();
+              onDone(r.ok ? { tone: "good", text: "Making the voice…" } : { tone: "bad", text: r.message });
+            });
+          }}
+        >
+          🎙 Make voice
+        </button>
+        <button type="button" className={button} onClick={onClose}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
 type SampleSet = { natural: Answer; academic: Answer };
 const copySets = (sets: readonly SampleSet[] | null | undefined): SampleSet[] =>
   (sets ?? []).map((x) => ({ natural: { ...x.natural }, academic: { ...x.academic } }));
@@ -48,6 +122,9 @@ function Samples({ q, siteId, onDone }: { q: SpeakingQuestion; siteId: string; o
     setAt(0);
   }
   const working = q.samplesState === "WORKING";
+  const [voicing, setVoicing] = useState(false);
+  const voiceWorking = q.voiceState === "WORKING";
+  const fileOf = (kind: "NATURAL" | "ACADEMIC") => q.voice?.files.find((f) => f.set === at && f.kind === kind);
   const make = () =>
     start(async () => {
       const r = await actions.generateSamples(siteId, q.id);
@@ -76,8 +153,25 @@ function Samples({ q, siteId, onDone }: { q: SpeakingQuestion; siteId: string; o
     setSets((all) => all.map((x, i) => (i === at ? { ...x, [kind]: value } : x)));
   const box = (label: string, kind: "natural" | "academic") => {
     const value = current?.[kind] ?? { text: "", note: "" };
+    const file = fileOf(kind === "natural" ? "NATURAL" : "ACADEMIC");
     return (
       <div className="flex flex-col gap-1.5">
+        {file ? (
+          <div className="flex flex-col gap-1">
+            <audio
+              controls
+              preload="none"
+              src={file.url}
+              aria-label={`${label} answer, read aloud`}
+              className="h-9 w-full"
+            />
+            {file.stale ? (
+              <p className="text-xs text-bad">
+                Edited since it was read: make the voice again for learners to hear it.
+              </p>
+            ) : null}
+          </div>
+        ) : null}
         <label className="flex flex-col gap-1 text-sm font-medium">
           {label}
           <textarea
@@ -109,10 +203,28 @@ function Samples({ q, siteId, onDone }: { q: SpeakingQuestion; siteId: string; o
             <span className="text-muted">Draft: check them</span>
           )}
         </span>
-        <button type="button" className={button} disabled={pending || working} onClick={make}>
-          {working ? "Making again…" : "✨ Make again"}
-        </button>
+        <span className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className={button}
+            disabled={voiceWorking}
+            aria-expanded={voicing}
+            onClick={() => setVoicing((v) => !v)}
+          >
+            {voiceWorking ? "🎙 Making the voice…" : q.voice ? "🎙 Make voice again…" : "🎙 Make voice…"}
+          </button>
+          <button type="button" className={button} disabled={pending || working} onClick={make}>
+            {working ? "Making again…" : "✨ Make again"}
+          </button>
+        </span>
       </div>
+      {q.voice ? (
+        <p className="text-sm text-muted">
+          Voice: <span className="font-medium text-ink">{q.voice.label}</span> · {q.voice.voiceName.split(" - ")[0]}
+          {q.voice.files.some((f) => f.stale) ? " · some answers changed since: make the voice again" : ""}
+        </p>
+      ) : null}
+      {voicing ? <VoicePanel q={q} siteId={siteId} onClose={() => setVoicing(false)} onDone={onDone} /> : null}
       <div role="tablist" aria-label="Sample sets" className="flex gap-2">
         {sets.map((_, i) => (
           <button
@@ -306,7 +418,8 @@ export function SpeakingBankAdmin({ siteId, initial }: { siteId: string; initial
     },
     [siteId, filter]
   );
-  const working = bank.state === "WORKING" || bank.questions.some((q) => q.samplesState === "WORKING");
+  const working =
+    bank.state === "WORKING" || bank.questions.some((q) => q.samplesState === "WORKING" || q.voiceState === "WORKING");
   useEffect(() => {
     if (!working) return;
     const timer = setInterval(() => void reload(), 4000);

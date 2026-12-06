@@ -922,6 +922,11 @@ export type Mutation = {
   generateSpeakingQuestions: Scalars['Boolean']['output'];
   /** Admins: draft three sets of natural and academic sample answers for an approved question (in the background). */
   generateSpeakingSamples: Scalars['Boolean']['output'];
+  /**
+   * Admins: one ElevenLabs voice reads all of an approved question's sample answers (every set, natural and academic),
+   * in the background. Uses ElevenLabs credits; replaces the question's earlier voice.
+   */
+  generateSpeakingVoice: Scalars['Boolean']['output'];
   /** Admins: draft hints for an approved question in vi, fr or de (in the background). */
   generateWritingHints: Scalars['Boolean']['output'];
   /**
@@ -1201,6 +1206,13 @@ export type MutationGenerateSpeakingQuestionsArgs = {
 export type MutationGenerateSpeakingSamplesArgs = {
   id: Scalars['ID']['input'];
   siteId: Scalars['ID']['input'];
+};
+
+
+export type MutationGenerateSpeakingVoiceArgs = {
+  id: Scalars['ID']['input'];
+  siteId: Scalars['ID']['input'];
+  voiceId: Scalars['ID']['input'];
 };
 
 
@@ -1584,6 +1596,8 @@ export type PublicSpeakingQuestion = {
   samples?: Maybe<Array<WritingSamples>>;
   text: Scalars['String']['output'];
   topic?: Maybe<Scalars['String']['output']>;
+  /** The sample answers read aloud (only those that still match their answer), or null. */
+  voice?: Maybe<SpeakingVoice>;
 };
 
 /** An approved speaking question in the list a learner browses. */
@@ -2189,6 +2203,11 @@ export type SpeakerNamesInput = {
   host2?: InputMaybe<Scalars['String']['input']>;
 };
 
+/** Which of a set's two sample answers. */
+export type SpeakingAnswerKind =
+  | 'ACADEMIC'
+  | 'NATURAL';
+
 /** What to do once a question is approved, chosen when it was made. */
 export type SpeakingBankAuto = {
   __typename?: 'SpeakingBankAuto';
@@ -2241,6 +2260,9 @@ export type SpeakingBankQuestion = {
   status: WritingQuestionStatus;
   text: Scalars['String']['output'];
   topic?: Maybe<Scalars['String']['output']>;
+  /** The sample answers read aloud, and the latest job making them. */
+  voice?: Maybe<SpeakingVoice>;
+  voiceState: VocabularySuggestionsState;
 };
 
 /** The bank's three kinds of question. */
@@ -2251,6 +2273,29 @@ export type SpeakingPart =
   | 'PART_2'
   /** A discussion: wider, more abstract questions. */
   | 'PART_3';
+
+/** The voice that read a question's sample answers, and its files. */
+export type SpeakingVoice = {
+  __typename?: 'SpeakingVoice';
+  files: Array<SpeakingVoiceFile>;
+  /** Shown to learners, e.g. "Woman · UK". */
+  label: Scalars['String']['output'];
+  voiceId: Scalars['ID']['output'];
+  voiceName: Scalars['String']['output'];
+};
+
+/** One sample answer read aloud. */
+export type SpeakingVoiceFile = {
+  __typename?: 'SpeakingVoiceFile';
+  durationMs: Scalars['Int']['output'];
+  kind: SpeakingAnswerKind;
+  /** Which set (0, 1 or 2) and which answer. */
+  set: Scalars['Int']['output'];
+  /** The answer was edited after it was read: make the voice again. */
+  stale: Scalars['Boolean']['output'];
+  /** Where to play it: admins get a short-lived link, learners a lasting one. */
+  url: Scalars['String']['output'];
+};
 
 export type TextAnswer = {
   __typename?: 'TextAnswer';
@@ -2994,12 +3039,15 @@ export type ResolversTypes = {
   SlugAvailability: ResolverTypeWrapper<SlugAvailability>;
   SpeakerNames: ResolverTypeWrapper<SpeakerNames>;
   SpeakerNamesInput: SpeakerNamesInput;
+  SpeakingAnswerKind: SpeakingAnswerKind;
   SpeakingBankAuto: ResolverTypeWrapper<SpeakingBankAuto>;
   SpeakingBankAutoInput: SpeakingBankAutoInput;
   SpeakingBankCount: ResolverTypeWrapper<SpeakingBankCount>;
   SpeakingBankOverview: ResolverTypeWrapper<SpeakingBankOverview>;
   SpeakingBankQuestion: ResolverTypeWrapper<SpeakingBankQuestion>;
   SpeakingPart: SpeakingPart;
+  SpeakingVoice: ResolverTypeWrapper<SpeakingVoice>;
+  SpeakingVoiceFile: ResolverTypeWrapper<SpeakingVoiceFile>;
   String: ResolverTypeWrapper<Scalars['String']['output']>;
   TextAnswer: ResolverTypeWrapper<TextAnswer>;
   TextOccurrence: ResolverTypeWrapper<TextOccurrence>;
@@ -3183,6 +3231,8 @@ export type ResolversParentTypes = {
   SpeakingBankCount: SpeakingBankCount;
   SpeakingBankOverview: SpeakingBankOverview;
   SpeakingBankQuestion: SpeakingBankQuestion;
+  SpeakingVoice: SpeakingVoice;
+  SpeakingVoiceFile: SpeakingVoiceFile;
   String: Scalars['String']['output'];
   TextAnswer: TextAnswer;
   TextOccurrence: TextOccurrence;
@@ -3740,6 +3790,7 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   failJob?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationFailJobArgs, 'claimToken' | 'error' | 'jobId' | 'retryable'>>;
   generateSpeakingQuestions?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationGenerateSpeakingQuestionsArgs, 'count' | 'level' | 'part' | 'siteId'>>;
   generateSpeakingSamples?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationGenerateSpeakingSamplesArgs, 'id' | 'siteId'>>;
+  generateSpeakingVoice?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationGenerateSpeakingVoiceArgs, 'id' | 'siteId' | 'voiceId'>>;
   generateWritingHints?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationGenerateWritingHintsArgs, 'id' | 'locale' | 'siteId'>>;
   generateWritingQuestions?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationGenerateWritingQuestionsArgs, 'count' | 'level' | 'siteId'>>;
   generateWritingSamples?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationGenerateWritingSamplesArgs, 'id' | 'siteId'>>;
@@ -3867,6 +3918,7 @@ export type PublicSpeakingQuestionResolvers<ContextType = GraphQLContext, Parent
   samples?: Resolver<Maybe<Array<ResolversTypes['WritingSamples']>>, ParentType, ContextType>;
   text?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   topic?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  voice?: Resolver<Maybe<ResolversTypes['SpeakingVoice']>, ParentType, ContextType>;
 };
 
 export type PublicSpeakingQuestionItemResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['PublicSpeakingQuestionItem'] = ResolversParentTypes['PublicSpeakingQuestionItem']> = {
@@ -4151,6 +4203,23 @@ export type SpeakingBankQuestionResolvers<ContextType = GraphQLContext, ParentTy
   status?: Resolver<ResolversTypes['WritingQuestionStatus'], ParentType, ContextType>;
   text?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   topic?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  voice?: Resolver<Maybe<ResolversTypes['SpeakingVoice']>, ParentType, ContextType>;
+  voiceState?: Resolver<ResolversTypes['VocabularySuggestionsState'], ParentType, ContextType>;
+};
+
+export type SpeakingVoiceResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['SpeakingVoice'] = ResolversParentTypes['SpeakingVoice']> = {
+  files?: Resolver<Array<ResolversTypes['SpeakingVoiceFile']>, ParentType, ContextType>;
+  label?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  voiceId?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  voiceName?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+};
+
+export type SpeakingVoiceFileResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['SpeakingVoiceFile'] = ResolversParentTypes['SpeakingVoiceFile']> = {
+  durationMs?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  kind?: Resolver<ResolversTypes['SpeakingAnswerKind'], ParentType, ContextType>;
+  set?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  stale?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  url?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 };
 
 export type TextAnswerResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['TextAnswer'] = ResolversParentTypes['TextAnswer']> = {
@@ -4516,6 +4585,8 @@ export type Resolvers<ContextType = GraphQLContext> = {
   SpeakingBankCount?: SpeakingBankCountResolvers<ContextType>;
   SpeakingBankOverview?: SpeakingBankOverviewResolvers<ContextType>;
   SpeakingBankQuestion?: SpeakingBankQuestionResolvers<ContextType>;
+  SpeakingVoice?: SpeakingVoiceResolvers<ContextType>;
+  SpeakingVoiceFile?: SpeakingVoiceFileResolvers<ContextType>;
   TextAnswer?: TextAnswerResolvers<ContextType>;
   TextOccurrence?: TextOccurrenceResolvers<ContextType>;
   TextSegment?: TextSegmentResolvers<ContextType>;

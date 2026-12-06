@@ -1,7 +1,7 @@
 "use client";
 
 import type { CefrLevel, SpeakingPart } from "@english/graphql";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import {
   questionById,
   questionList,
@@ -32,33 +32,52 @@ const PARTS: { id: SpeakingPart; name: string; what: string; tip: string }[] = [
   },
 ];
 
-/** Reads a sample answer aloud in the browser's English voice; the button stops it again. */
-function Listen({ text }: { text: string }) {
+/**
+ * Reads a sample answer aloud: its recording when the bank has one (ADR 0042: an ElevenLabs voice the admin chose),
+ * otherwise the browser's own English voice. The button stops it again.
+ */
+function Listen({ text, url }: { text: string; url: string | null }) {
   const [speaking, setSpeaking] = useState(false);
+  const audio = useRef<HTMLAudioElement | null>(null);
   // Shown only after a learner picks a question (never on the server), so the browser can be asked directly.
-  const supported = typeof window !== "undefined" && "speechSynthesis" in window;
+  const browserVoice = typeof window !== "undefined" && "speechSynthesis" in window;
   useEffect(
     () => () => {
+      audio.current?.pause();
       if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
     },
     []
   );
-  if (!supported) return null;
+  if (!url && !browserVoice) return null;
+  const stop = () => {
+    audio.current?.pause();
+    if (browserVoice) window.speechSynthesis.cancel();
+    setSpeaking(false);
+  };
   return (
     <button
       type="button"
       aria-pressed={speaking}
       onClick={() => {
-        const synth = window.speechSynthesis;
-        synth.cancel();
-        if (speaking) return setSpeaking(false);
+        if (speaking) return stop();
+        stop();
+        if (url) {
+          // A new player each time, set up before it's kept (the recording is cached by the browser).
+          const player = new Audio(url);
+          player.onended = () => setSpeaking(false);
+          player.onerror = () => setSpeaking(false);
+          audio.current = player;
+          setSpeaking(true);
+          void player.play().catch(() => setSpeaking(false));
+          return;
+        }
         const say = new SpeechSynthesisUtterance(text);
         say.lang = "en-GB";
         say.rate = 0.95;
         say.onend = () => setSpeaking(false);
         say.onerror = () => setSpeaking(false);
         setSpeaking(true);
-        synth.speak(say);
+        window.speechSynthesis.speak(say);
       }}
       className="rounded-full border border-line bg-surface px-3 py-1 text-sm font-semibold hover:border-accent aria-pressed:border-accent aria-pressed:bg-accent-soft"
     >
@@ -74,6 +93,8 @@ function QuestionView({ q }: { q: SpeakingQuestion }) {
   const [which, setWhich] = useState(0);
   const sets = q.samples ?? [];
   const set = sets[which % Math.max(sets.length, 1)];
+  const recording = (kind: "NATURAL" | "ACADEMIC") =>
+    q.voice?.files.find((f) => f.set === which % Math.max(sets.length, 1) && f.kind === kind)?.url ?? null;
   const part = PARTS.find((p) => p.id === q.part);
   return (
     <article
@@ -130,10 +151,10 @@ function QuestionView({ q }: { q: SpeakingQuestion }) {
             <div key={which} className="grid gap-4 md:grid-cols-2">
               {(
                 [
-                  ["Natural", "Relaxed, everyday English", set.natural],
-                  ["Academic", "More formal and precise", set.academic],
+                  ["Natural", "Relaxed, everyday English", set.natural, recording("NATURAL")],
+                  ["Academic", "More formal and precise", set.academic, recording("ACADEMIC")],
                 ] as const
-              ).map(([name, kind, sample]) => (
+              ).map(([name, kind, sample, url]) => (
                 <section
                   key={name}
                   aria-label={`${name} sample answer`}
@@ -143,7 +164,7 @@ function QuestionView({ q }: { q: SpeakingQuestion }) {
                     <h3 className="font-bold text-ink">
                       {name} <span className="text-sm font-normal text-muted">· {kind}</span>
                     </h3>
-                    <Listen text={sample.text} />
+                    <Listen text={sample.text} url={url} />
                   </div>
                   <p className="leading-relaxed whitespace-pre-line text-ink">{sample.text}</p>
                   {sample.note ? <p className="text-sm text-muted">✨ {sample.note}</p> : null}

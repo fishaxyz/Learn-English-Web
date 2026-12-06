@@ -52,6 +52,17 @@ test("an admin makes and approves speaking questions, and learners practise with
   await approved.getByRole("tab", { name: "Sample 3" }).click();
   await expect(approved.getByLabel("Natural")).toHaveValue("Well, honestly, I love it. (C1, sample 3)");
 
+  // One voice reads all six answers (the test stack's voices are silent stand-ins), with a player for each answer.
+  await approved.getByRole("button", { name: "🎙 Make voice…" }).click();
+  const panel = approved.getByRole("group", { name: "Make voice" });
+  await expect(panel).toContainText("One voice reads all 6 saved answers");
+  await panel.locator('input[type="checkbox"][id^="voice-"]').first().check();
+  page.once("dialog", (d) => void d.accept());
+  await panel.getByRole("button", { name: "🎙 Make voice" }).click();
+  await expect(approved.getByText(/^Voice: /)).toBeVisible({ timeout: 60_000 });
+  await expect(approved.getByLabel("Natural answer, read aloud")).toBeVisible();
+  await expect(approved.getByLabel("Academic answer, read aloud")).toBeVisible();
+
   // Learners: the Speaking page, C1, Part 2; pick it from the list; try first, then show the samples.
   await page.goto(`${WEBSITE}/speaking`);
   await page.getByRole("group", { name: "Level" }).getByRole("button", { name: "C1" }).click();
@@ -83,4 +94,10 @@ test("an admin makes and approves speaking questions, and learners practise with
   await expect(question.getByText("Sample 1 of 3")).toBeVisible();
   await expect(question.getByRole("region", { name: "Academic sample answer" })).toContainText("(C1, sample 1)");
   await expect(question.getByRole("button", { name: "🔊 Listen" })).toHaveCount(2);
+  // Listen plays the recorded voice (a lasting link), not the browser's.
+  const played = page.waitForRequest(/\/media\/words\/[0-9a-f-]{36}\.(wav|mp3)$/);
+  await question.getByRole("button", { name: "🔊 Listen" }).first().click();
+  const request = await played;
+  // 200, or 206 when the browser asks for the audio in byte ranges.
+  expect([200, 206]).toContain((await request.response())?.status());
 });

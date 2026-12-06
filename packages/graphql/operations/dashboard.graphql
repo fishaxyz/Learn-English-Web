@@ -1010,6 +1010,19 @@ fragment SpeakingBankQuestionFields on SpeakingBankQuestion {
     samples
     approve
   }
+  voice {
+    voiceId
+    voiceName
+    label
+    files {
+      set
+      kind
+      url
+      durationMs
+      stale
+    }
+  }
+  voiceState
   createdAt
 }
 
@@ -1071,4 +1084,8 @@ mutation ApproveSpeakingSamples($siteId: ID!, $id: ID!, $samples: [WritingSample
   approveSpeakingSamples(siteId: $siteId, id: $id, samples: $samples) {
     ...SpeakingBankQuestionFields
   }
+}
+
+mutation GenerateSpeakingVoice($siteId: ID!, $id: ID!, $voiceId: ID!) {
+  generateSpeakingVoice(siteId: $siteId, id: $id, voiceId: $voiceId)
 }

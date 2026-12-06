@@ -352,6 +352,18 @@ fragment PublicSpeakingQuestionFields on PublicSpeakingQuestion {
       note
     }
   }
+  voice {
+    voiceId
+    voiceName
+    label
+    files {
+      set
+      kind
+      url
+      durationMs
+      stale
+    }
+  }
 }
 
 query RandomSpeakingQuestion($level: CefrLevel!, $part: SpeakingPart!, $exclude: [ID!]) {

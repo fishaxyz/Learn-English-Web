@@ -5,6 +5,7 @@ import {
   DeleteSpeakingQuestionDocument,
   GenerateSpeakingQuestionsDocument,
   GenerateSpeakingSamplesDocument,
+  GenerateSpeakingVoiceDocument,
   SetSpeakingQuestionStatusDocument,
   SpeakingBankDocument,
   UpdateSpeakingQuestionDocument,
@@ -93,4 +94,10 @@ export const approveSamples = async (
 ): Promise<Result<unknown>> =>
   attempt(
     async () => (await editorMutation(ApproveSpeakingSamplesDocument, { siteId, id, samples })).approveSpeakingSamples
+  );
+
+/** One ElevenLabs voice reads every sample answer of the question (ADR 0042); it uses credits. */
+export const generateVoice = async (siteId: string, id: string, voiceId: string): Promise<Result<boolean>> =>
+  attempt(
+    async () => (await editorMutation(GenerateSpeakingVoiceDocument, { siteId, id, voiceId })).generateSpeakingVoice
   );

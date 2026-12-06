@@ -700,8 +700,11 @@ export function wordAudioLookup(db: Database) {
       .where(
         and(
           eq(assets.id, assetId),
+          // Also a speaking question's sample answers read aloud (ADR 0042), while it and its answers are approved.
           sql`(exists (select 1 from dictionary_entries e where e.audio_uk_asset_id = ${assets.id} or e.audio_us_asset_id = ${assets.id})
-            or exists (select 1 from dictionary_phrases p where p.audio_uk_asset_id = ${assets.id} or p.audio_us_asset_id = ${assets.id}))`
+            or exists (select 1 from dictionary_phrases p where p.audio_uk_asset_id = ${assets.id} or p.audio_us_asset_id = ${assets.id})
+            or exists (select 1 from speaking_questions q where q.status = 'APPROVED' and q.samples_status = 'APPROVED'
+              and q.voice -> 'files' @> jsonb_build_array(jsonb_build_object('assetId', ${assets.id}::text))))`
         )
       )
       .limit(1);

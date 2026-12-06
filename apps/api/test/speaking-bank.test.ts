@@ -221,4 +221,89 @@ describe.skipIf(!testDatabaseUrl)("the speaking bank", () => {
     });
     expect((await bank({ status: "DRAFT" })).questions).toEqual([]);
   });
+
+  it("reads every sample answer aloud in one voice; learners get the files that still match their answer", async () => {
+    const VOICE = `mutation($siteId: ID!, $id: ID!, $voiceId: ID!) {
+      generateSpeakingVoice(siteId: $siteId, id: $id, voiceId: $voiceId) }`;
+    const ADMIN = `query($siteId: ID!, $id: ID!) { speakingBankQuestion(siteId: $siteId, id: $id) {
+      voiceState voice { voiceName label files { set kind url durationMs stale } } } }`;
+    const UPLOAD = `mutation($job: ID!, $token: String!, $type: String!) {
+      createJobUpload(jobId: $job, claimToken: $token, contentType: $type) { objectKey } }`;
+    const PUBLIC = `query($id: ID!) { speakingQuestion(id: $id) { voice { label files { set kind url stale } } } }`;
+    const [trip] = (await bank({ status: "APPROVED" })).questions;
+    const id = trip!.id;
+
+    // Only an existing voice; only for a question with sample answers (the test catalog's voices).
+    expect(codeOf(await h.gql(VOICE, { siteId: site(), id, voiceId: "nobody" }, owner()))).toBe("VALIDATION_ERROR");
+    expect(
+      codeOf(await h.gql(VOICE, { siteId: site(), id, voiceId: "fake-woman-uk" }, { token: h.people.editorA.token }))
+    ).toBe("FORBIDDEN");
+    expect((await h.gql(VOICE, { siteId: site(), id, voiceId: "fake-woman-uk" }, owner())).data).toEqual({
+      generateSpeakingVoice: true,
+    });
+    expect(codeOf(await h.gql(VOICE, { siteId: site(), id, voiceId: "fake-man-us" }, owner()))).toBe("CONFLICT");
+
+    // The worker gets all six answers: three sets, natural and academic.
+    const job = await claim("speaking.voice");
+    const items = (job!.payload as { items: { set: number; kind: string; text: string }[] }).items;
+    expect(items.map((i) => `${i.set}:${i.kind}`)).toEqual([
+      "0:natural",
+      "0:academic",
+      "1:natural",
+      "1:academic",
+      "2:natural",
+      "2:academic",
+    ]);
+    expect(items[0]!.text).toBe("Well, the beach!");
+    const files = [];
+    for (const item of items) {
+      const upload = await h.gql(
+        UPLOAD,
+        { job: job!.id, token: job!.claimToken, type: "audio/mpeg" },
+        { worker: true }
+      );
+      const objectKey = (upload.data?.createJobUpload as { objectKey: string }).objectKey;
+      expect(objectKey).toMatch(new RegExp(`^${site()}/speaking/`));
+      files.push({
+        set: item.set,
+        kind: item.kind,
+        objectKey,
+        mimeType: "audio/mpeg",
+        bytes: 100,
+        checksumSha256: "x",
+        durationMs: 1500,
+      });
+    }
+    expect((await complete(job!, { provider: "fake", files })).errors).toBeUndefined();
+
+    const admin = (await h.gql(ADMIN, { siteId: site(), id }, owner())).data?.speakingBankQuestion as {
+      voiceState: string;
+      voice: { voiceName: string; label: string; files: { set: number; kind: string; url: string; stale: boolean }[] };
+    };
+    expect(admin.voiceState).toBe("DONE");
+    expect(admin.voice.label).toBe("Woman · UK");
+    expect(admin.voice.files).toHaveLength(6);
+    expect(admin.voice.files.every((f) => !f.stale && /\?exp=/.test(f.url))).toBe(true); // short-lived links
+    const learner = (await h.gql(PUBLIC, { id })).data?.speakingQuestion as {
+      voice: { files: { set: number; kind: string; url: string }[] };
+    };
+    expect(learner.voice.files).toHaveLength(6);
+    expect(learner.voice.files[0]!.url).toMatch(/\/media\/words\/[0-9a-f-]{36}\.mp3$/); // lasting links
+
+    // An answer edited after it was read: its file is stale for admins, and learners don't get it.
+    const sets = (await h.gql(RANDOM, { level: "B1", part: "PART_2" })).data?.randomSpeakingQuestion as {
+      samples: { natural: { text: string; note: string }; academic: { text: string } }[];
+    };
+    const edited = sets.samples.map((x, i) => ({
+      natural: { text: i === 0 ? "Well, the sea!" : x.natural.text, note: x.natural.note },
+      academic: { text: x.academic.text, note: "Formal." },
+    }));
+    expect((await h.gql(APPROVE_SAMPLES, { siteId: site(), id, samples: edited }, owner())).errors).toBeUndefined();
+    const after = (await h.gql(ADMIN, { siteId: site(), id }, owner())).data?.speakingBankQuestion as {
+      voice: { files: { set: number; kind: string; stale: boolean }[] };
+    };
+    expect(after.voice.files.filter((f) => f.stale).map((f) => `${f.set}:${f.kind}`)).toEqual(["0:NATURAL"]);
+    const learnerAfter = (await h.gql(PUBLIC, { id })).data?.speakingQuestion as { voice: { files: unknown[] } };
+    expect(learnerAfter.voice.files).toHaveLength(5);
+  });
 });

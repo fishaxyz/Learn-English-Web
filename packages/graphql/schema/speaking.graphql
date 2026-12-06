@@ -11,6 +11,33 @@ enum SpeakingPart {
   PART_3
 }
 
+"Which of a set's two sample answers."
+enum SpeakingAnswerKind {
+  NATURAL
+  ACADEMIC
+}
+
+"One sample answer read aloud."
+type SpeakingVoiceFile {
+  "Which set (0, 1 or 2) and which answer."
+  set: Int!
+  kind: SpeakingAnswerKind!
+  "Where to play it: admins get a short-lived link, learners a lasting one."
+  url: String!
+  durationMs: Int!
+  "The answer was edited after it was read: make the voice again."
+  stale: Boolean!
+}
+
+"The voice that read a question's sample answers, and its files."
+type SpeakingVoice {
+  voiceId: ID!
+  voiceName: String!
+  "Shown to learners, e.g. \"Woman · UK\"."
+  label: String!
+  files: [SpeakingVoiceFile!]!
+}
+
 "What to do once a question is approved, chosen when it was made."
 type SpeakingBankAuto {
   "Make its sample answers."
@@ -39,6 +66,9 @@ type SpeakingBankQuestion {
   samplesStatus: WritingBankStatus
   "Up to three sets of sample answers, each a different way of answering (natural and academic)."
   samples: [WritingSamples!]
+  "The sample answers read aloud, and the latest job making them."
+  voice: SpeakingVoice
+  voiceState: VocabularySuggestionsState!
   auto: SpeakingBankAuto
   createdAt: DateTime!
 }
@@ -71,6 +101,8 @@ type PublicSpeakingQuestion {
   topic: String
   "Its approved sets of sample answers (up to three), or null."
   samples: [WritingSamples!]
+  "The sample answers read aloud (only those that still match their answer), or null."
+  voice: SpeakingVoice
 }
 
 "An approved speaking question in the list a learner browses."
@@ -114,6 +146,11 @@ extend type Mutation {
   deleteSpeakingQuestion(siteId: ID!, id: ID!): Boolean!
   "Admins: draft three sets of natural and academic sample answers for an approved question (in the background)."
   generateSpeakingSamples(siteId: ID!, id: ID!): Boolean!
+  """
+  Admins: one ElevenLabs voice reads all of an approved question's sample answers (every set, natural and academic),
+  in the background. Uses ElevenLabs credits; replaces the question's earlier voice.
+  """
+  generateSpeakingVoice(siteId: ID!, id: ID!, voiceId: ID!): Boolean!
   "Admins: approve a question's sets of sample answers (one to three), with their edits."
   approveSpeakingSamples(siteId: ID!, id: ID!, samples: [WritingSamplesInput!]!): SpeakingBankQuestion!
 }

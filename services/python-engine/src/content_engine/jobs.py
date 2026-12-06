@@ -61,6 +61,7 @@ JOB_TYPES = [
     "lexicon.suggest",
     "speaking.questions",
     "speaking.samples",
+    "speaking.voice",
 ]
 
 
@@ -317,6 +318,21 @@ class SpeakingSamplesPayload(BaseModel):
     sets: int = Field(default=3, ge=1, le=3)
 
 
+class SpeakingVoiceItem(BaseModel):
+    set: int = Field(ge=0, le=2)
+    kind: Literal["natural", "academic"]
+    text: str = Field(min_length=1, max_length=3000)
+
+
+class SpeakingVoicePayload(BaseModel):
+    """A speaking question's sample answers to read aloud in one voice (ADR 0042)."""
+
+    questionId: str
+    voiceId: str = Field(min_length=1, max_length=100)
+    modelId: str | None = Field(default=None, max_length=100)
+    items: list[SpeakingVoiceItem] = Field(min_length=1, max_length=6)
+
+
 class LessonWritePayload(BaseModel):
     """A reading lesson to write (ADR 0029): what about, for whom, how long, and titles to avoid."""
 
@@ -439,6 +455,8 @@ class JobRunner:
                 self._analysis(job)
             elif job.type.startswith("writing."):
                 self._writing_bank(job)
+            elif job.type == "speaking.voice":
+                self._speaking_voice(job)
             elif job.type.startswith("speaking."):
                 self._speaking(job)
             elif job.type == "lessons.write":
@@ -700,6 +718,29 @@ class JobRunner:
             "files": files,
             "failed": failed,
         }
+        self._client.execute(COMPLETE, {"job": job.id, "token": job.claimToken, "result": result})
+
+    def _speaking_voice(self, job: Claimed) -> None:
+        """Each sample answer of a speaking question read aloud in one voice, one file each (ADR 0042)."""
+        payload = SpeakingVoicePayload.model_validate(job.payload)
+        files: list[dict[str, object]] = []
+        for n, item in enumerate(payload.items):
+            if n:
+                self._client.execute(RENEW, {"job": job.id, "token": job.claimToken})
+            speech = self._provider.synthesize(item.text, payload.voiceId, payload.modelId)
+            object_key = self._upload(job, speech.audio, speech.mime_type)
+            files.append(
+                {
+                    "set": item.set,
+                    "kind": item.kind,
+                    "objectKey": object_key,
+                    "mimeType": speech.mime_type,
+                    "bytes": len(speech.audio),
+                    "checksumSha256": hashlib.sha256(speech.audio).hexdigest(),
+                    "durationMs": max(1, min(speech.duration_ms, 600_000)),
+                }
+            )
+        result = {"provider": self._provider.name, "files": files}
         self._client.execute(COMPLETE, {"job": job.id, "token": job.claimToken, "result": result})
 
     def _upload(self, job: Claimed, audio: bytes, mime_type: str) -> str:

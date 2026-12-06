@@ -155,6 +155,7 @@ export const audioResolvers: Resolvers = {
         [bank.SAMPLES_JOB]: bank.completeSamplesJob,
         [speaking.QUESTIONS_JOB]: speaking.completeQuestionsJob,
         [speaking.SAMPLES_JOB]: speaking.completeSamplesJob,
+        [speaking.VOICE_JOB]: speaking.completeVoiceJob,
       }[type ?? ""];
       if (bankJob) {
         return ctx.db.transaction(async (tx) => bankJob(tx, await heldJob(tx, jobId, claimToken), result));

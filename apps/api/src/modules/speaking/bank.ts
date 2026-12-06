@@ -1,5 +1,6 @@
+import { createHash } from "node:crypto";
 import { schema, type Database } from "@english/database";
-import { and, count, desc, eq, like, notInArray, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, like, notInArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { conflict, invalid, notFound, translateDbErrors } from "../../errors";
 import { audit } from "../audit";
@@ -8,6 +9,9 @@ import { isLooking } from "../lexicon/suggestions";
 import { normalize } from "../writing/bank";
 import { NOT_AN_EXAM, refersToExam } from "../writing/exam";
 import { MAX_QUESTION_CHARS, questionLevel } from "../writing/service";
+import { SINGLE_MODEL } from "../audio/service";
+import type { MediaStorage } from "../media/storage";
+import { trackLabel, type VoiceCatalog } from "../tts/voices";
 
 /**
  * The speaking bank (ADR 0042), built like the writing bank (ADR 0027). An admin asks the local language model
@@ -24,6 +28,7 @@ export type SpeakingAuto = schema.SpeakingAuto;
 
 export const QUESTIONS_JOB = "speaking.questions";
 export const SAMPLES_JOB = "speaking.samples";
+export const VOICE_JOB = "speaking.voice";
 export const BANK_LEVELS = ["A2", "B1", "B2", "C1"] as const;
 type BankLevel = (typeof BANK_LEVELS)[number];
 export type SpeakingPart = "PART_1" | "PART_2" | "PART_3";
@@ -44,6 +49,10 @@ const partName = (n: number): SpeakingPart => `PART_${n}` as SpeakingPart;
 
 const questionsKey = () => `speaking-questions:${Date.now()}`;
 const samplesPrefix = (id: string) => `speaking-samples:${id}:`;
+const voicePrefix = (id: string) => `speaking-voice:${id}:`;
+const hashOf = (text: string) => createHash("sha256").update(text).digest("hex");
+/** The longest sample answer one request reads (a Part 2 answer is a few hundred words). */
+const MAX_VOICE_TEXT = 3000;
 
 function checkLevel(level: string): BankLevel {
   if (!(BANK_LEVELS as readonly string[]).includes(level))
@@ -130,7 +139,11 @@ async function pool(db: Database | Tx, siteId: string, level: BankLevel, part: n
 /** A question as admins see it. */
 async function asAdmin(db: Database | Tx, row: Row) {
   const job = await latestJob(db, row.siteId, samplesPrefix(row.id));
+  const voiceJob = await latestJob(db, row.siteId, voicePrefix(row.id));
   return {
+    voiceState: stateOf(voiceJob),
+    /** The stored voice and samples, for `withVoice` to turn into links (the resolvers have the storage). */
+    raw: { voice: row.voice, samples: row.samples, samplesApproved: row.samplesStatus === "APPROVED" },
     id: row.id,
     level: row.level,
     part: partName(row.part),
@@ -466,6 +479,7 @@ export async function approveSamples(
 // --- What learners get: approved questions only, with approved sample answers
 
 const forLearner = (row: Row) => ({
+  raw: { voice: row.voice, samples: row.samples, samplesApproved: row.samplesStatus === "APPROVED" },
   id: row.id,
   level: row.level,
   part: partName(row.part),
@@ -529,4 +543,179 @@ export async function listQuestions(db: Database, siteId: string, level: string,
     )
     .orderBy(questions.topic, questions.text)
     .limit(200);
+}
+
+// --- The sample answers read aloud (ADR 0042, update): one ElevenLabs voice reads every set's two answers
+
+type Raw = { voice: schema.SpeakingVoice | null; samples: SpeakingSamples[] | null; samplesApproved: boolean };
+const answerOf = (samples: SpeakingSamples[] | null, set: number, kind: "natural" | "academic") =>
+  samples?.[set]?.[kind]?.text ?? null;
+
+/**
+ * The voice's files as links. Admins get every file (short-lived links, `stale` when its answer was edited since);
+ * learners only files whose answer is unchanged and approved, on lasting links (served while they're in use).
+ */
+export async function voiceOf(db: Database, storage: MediaStorage, raw: Raw, learner: boolean) {
+  const voice = raw.voice;
+  if (!voice?.files.length || (learner && !raw.samplesApproved)) return null;
+  const keys = new Map(
+    (
+      await db
+        .select({ id: schema.mediaAssets.id, key: schema.mediaAssets.objectKey })
+        .from(schema.mediaAssets)
+        .where(
+          inArray(
+            schema.mediaAssets.id,
+            voice.files.map((f) => f.assetId)
+          )
+        )
+    ).map((a) => [a.id, a.key])
+  );
+  const files = voice.files.flatMap((f) => {
+    const key = keys.get(f.assetId);
+    const text = answerOf(raw.samples, f.set, f.kind);
+    const stale = text === null || hashOf(text) !== f.textHash;
+    if (!key || (learner && stale)) return [];
+    const ext = key.endsWith(".wav") ? "wav" : "mp3";
+    return [
+      {
+        set: f.set,
+        kind: f.kind === "natural" ? ("NATURAL" as const) : ("ACADEMIC" as const),
+        url: learner ? storage.wordUrl(f.assetId, ext) : storage.downloadUrl(key, 3600),
+        durationMs: f.durationMs,
+        stale,
+      },
+    ];
+  });
+  if (!files.length) return null;
+  return {
+    voiceId: voice.voiceId,
+    voiceName: voice.voiceName,
+    label: trackLabel(voice.gender, voice.accent),
+    files,
+  };
+}
+
+/** Starts reading every sample answer of an approved question in one voice (it costs ElevenLabs credits). */
+export async function generateVoice(
+  db: Database,
+  catalog: VoiceCatalog,
+  actorUserId: string,
+  siteId: string,
+  id: string,
+  voiceId: string
+) {
+  const voice = (await catalog.voices()).find((v) => v.id === voiceId);
+  if (!voice) throw invalid("That voice isn't available");
+  return db.transaction(async (tx) => {
+    const row = await approvedQuestion(tx, siteId, id);
+    const sets = row.samples ?? [];
+    if (!sets.length) throw conflict("Make the sample answers first");
+    if (await isLooking(tx, siteId, voicePrefix(row.id))) throw conflict("The voice is already being made");
+    const items = sets.flatMap((set, i) =>
+      (["natural", "academic"] as const).map((kind) => {
+        const text = set[kind].text.trim();
+        if (text.length > MAX_VOICE_TEXT)
+          throw invalid(`A sample answer can be read up to ${MAX_VOICE_TEXT} characters`);
+        return { set: i, kind, text, textHash: hashOf(set[kind].text) };
+      })
+    );
+    await enqueue(tx, {
+      siteId,
+      type: VOICE_JOB,
+      idempotencyKey: `${voicePrefix(row.id)}${Date.now()}`,
+      createdBy: actorUserId,
+      maxAttempts: 2,
+      payload: {
+        questionId: row.id,
+        voiceId: voice.id,
+        voiceName: voice.name,
+        gender: voice.gender,
+        accent: voice.accent,
+        modelId: SINGLE_MODEL,
+        items,
+      },
+    });
+    await audit(tx, {
+      siteId,
+      actorUserId,
+      action: "speaking.voice.requested",
+      entityType: "speaking_question",
+      entityId: row.id,
+      data: { voiceId: voice.id, characters: items.reduce((n, i) => n + i.text.length, 0) },
+    });
+    return true;
+  });
+}
+
+const voiceFile = z.strictObject({
+  set: z
+    .number()
+    .int()
+    .min(0)
+    .max(SETS - 1),
+  kind: z.enum(["natural", "academic"]),
+  objectKey: z.string().max(300),
+  mimeType: z.enum(["audio/mpeg", "audio/wav"]),
+  bytes: z.number().int().min(1),
+  checksumSha256: z.string().max(100),
+  durationMs: z.number().int().min(1).max(600_000),
+});
+const madeVoice = z.object({ provider: z.string().max(50), files: z.array(voiceFile).max(SETS * 2) });
+
+/** The worker read the answers: register each file and keep them as the question's voice. */
+export async function completeVoiceJob(tx: Tx, job: JobRow, raw: unknown) {
+  const parsed = madeVoice.safeParse(raw);
+  if (!parsed.success) throw invalid("The job's result isn't valid");
+  const payload = job.payloadJson as {
+    questionId: string;
+    voiceId: string;
+    voiceName: string;
+    gender: string;
+    accent: string;
+    modelId: string;
+    items: { set: number; kind: "natural" | "academic"; textHash: string }[];
+  };
+  const [row] = await tx.select().from(questions).where(eq(questions.id, payload.questionId));
+  if (!row) {
+    await markSucceeded(tx, job, { stale: true });
+    return true;
+  }
+  const files: schema.SpeakingVoiceFile[] = [];
+  for (const f of parsed.data.files) {
+    const asked = payload.items.find((i) => i.set === f.set && i.kind === f.kind);
+    if (!asked || !f.objectKey.startsWith(`${job.siteId}/speaking/`)) throw invalid("The file isn't this job's");
+    const [asset] = await tx
+      .insert(schema.mediaAssets)
+      .values({
+        siteId: job.siteId,
+        objectKey: f.objectKey,
+        mimeType: f.mimeType,
+        bytes: f.bytes,
+        checksumSha256: f.checksumSha256,
+        durationMs: f.durationMs,
+        status: "READY",
+        source: "tts",
+        createdBy: job.createdBy,
+      })
+      .returning({ id: schema.mediaAssets.id });
+    if (asset) {
+      files.push({ set: f.set, kind: f.kind, assetId: asset.id, textHash: asked.textHash, durationMs: f.durationMs });
+    }
+  }
+  await tx
+    .update(questions)
+    .set({
+      voice: {
+        voiceId: payload.voiceId,
+        voiceName: payload.voiceName,
+        gender: payload.gender,
+        accent: payload.accent,
+        modelId: payload.modelId,
+        files,
+      },
+    })
+    .where(eq(questions.id, row.id));
+  await markSucceeded(tx, job, { files: files.length, provider: parsed.data.provider });
+  return true;
 }

@@ -9,6 +9,25 @@ export type SpeakingSamples = WritingSamples;
 /** How many sample-answer sets a question gets (ADR 0042, update): learners switch between them. */
 export const SPEAKING_SAMPLE_SETS = 3;
 
+/** One sample answer read aloud: which set and which answer, its stored file, and a hash of the text it read. */
+export type SpeakingVoiceFile = {
+  set: number;
+  kind: "natural" | "academic";
+  assetId: string;
+  /** sha256 of the answer it read: when the answer is edited, this file no longer matches it. */
+  textHash: string;
+  durationMs: number;
+};
+/** The voice that read a question's sample answers (ADR 0042, update), and the files it made. */
+export type SpeakingVoice = {
+  voiceId: string;
+  voiceName: string;
+  gender: string;
+  accent: string;
+  modelId: string;
+  files: SpeakingVoiceFile[];
+};
+
 /**
  * What to do once a question is approved, chosen when it was made (ADR 0042): make its sample answers, and whether
  * they go live without an admin's check.
@@ -47,6 +66,8 @@ export const speakingQuestions = pgTable(
     /** DRAFT or APPROVED once sample answers exist (all the sets together). */
     samplesStatus: text(),
     auto: jsonb().$type<SpeakingAuto>(),
+    /** The sample answers read aloud by one ElevenLabs voice, made on an admin's request; null until then. */
+    voice: jsonb().$type<SpeakingVoice>(),
     createdBy: uuid().references(() => users.id, { onDelete: "set null" }),
     decidedBy: uuid().references(() => users.id, { onDelete: "set null" }),
     decidedAt: timestamp({ withTimezone: true }),

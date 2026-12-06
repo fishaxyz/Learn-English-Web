@@ -403,6 +403,11 @@ export async function createJobUpload(
     const objectKey = `${job.siteId}/words/${randomUUID()}.${ext}`;
     return { objectKey, uploadUrl: storage.uploadUrl(objectKey, contentTypeFor(ext), 900) };
   }
+  // A speaking question's sample answer read aloud (ADR 0042): one file per answer, named afresh.
+  if (ext && job.type === "speaking.voice") {
+    const objectKey = `${job.siteId}/speaking/${randomUUID()}.${ext}`;
+    return { objectKey, uploadUrl: storage.uploadUrl(objectKey, contentTypeFor(ext), 900) };
+  }
   if (!ext || job.type !== TTS_JOB) throw invalid("Unsupported upload");
   const trackId = (job.payloadJson as { trackId: string }).trackId;
   const objectKey = `${job.siteId}/audio/${trackId}-${randomBytes(6).toString("hex")}.${ext}`;

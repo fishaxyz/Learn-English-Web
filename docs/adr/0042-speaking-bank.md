@@ -59,3 +59,21 @@ The owner asked for three different sample answers per question, with a button t
 - CMS: "Sample 1 / 2 / 3" tabs, each with its natural and academic answer; "✓ Approve all 3 sets".
 - Learners: "Sample 1 of 3" and "🔄 Another sample", which goes through the sets and back to the first (and stops a
   sample being read aloud).
+
+## Update (2026-12-06): sample answers read aloud
+
+The owner asked for a voice-over of the sample answers, made with "Make voice…" for all three sets, choosing the
+voice with the same panel as a reading's voice-over.
+
+- **"🎙 Make voice…"** in a question's sample answers opens the reading voice picker (filter woman/man and US/UK,
+  hear a sample, see the ElevenLabs characters and what's left this month). **One voice** reads every saved answer,
+  all three sets' natural and academic (six files); choosing another voice replaces the choice. The cost is confirmed
+  before anything is made, as for a reading. Making it again replaces the question's voice.
+- **The `speaking.voice` job** (not local-AI work, so no rests) reads each answer with ElevenLabs Multilingual v2 and
+  uploads one file each to `<site>/speaking/`; the API registers them as media assets and keeps the question's
+  `voice` (migration 0038): the voice, and per answer its set, kind, asset, duration and a sha256 of the text it read.
+- **Stale files.** An answer edited after it was read no longer matches its file: admins see "Edited since it was
+  read: make the voice again", and learners don't get that file (they hear the browser voice for it instead).
+- **Admins** hear each answer in the CMS (short-lived links). **Learners'** 🔊 Listen plays the recording on a lasting
+  link (`/media/words/<asset>`, served while the question and its samples are approved), and falls back to the
+  browser's own voice when an answer has no recording.

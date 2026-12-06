@@ -267,6 +267,13 @@
       "when": 1796539140840,
       "tag": "0037_speaking_sample_sets",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796540988171,
+      "tag": "0038_speaking_voice",
+      "breakpoints": true
     }
   ]
 }
