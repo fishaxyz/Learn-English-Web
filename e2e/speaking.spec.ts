@@ -99,7 +99,7 @@ test("an admin makes and approves speaking questions, and learners practise with
   await expect(question.getByRole("heading", { level: 2 })).toHaveText(kept);
   await expect(question.getByText("You should say:")).toBeVisible();
   await expect(question.getByText("Well, honestly, I love it.", { exact: false })).toBeHidden();
-  await question.getByRole("button", { name: "Show sample answers" }).click();
+  await question.getByRole("tab", { name: "💬 Sample answers" }).click();
   await expect(question.getByText("Sample 1 of 3")).toBeVisible();
   await expect(question.getByRole("region", { name: "Natural sample answer" })).toContainText(
     "Well, honestly, I love it. (C1, sample 1)"

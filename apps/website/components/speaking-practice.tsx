@@ -144,8 +144,9 @@ function HintsView({ h }: { h: Hints }) {
 }
 
 function QuestionView({ q }: { q: SpeakingQuestion }) {
-  const [hinted, setHinted] = useState(false);
-  const [shown, setShown] = useState(false);
+  // Hints and sample answers are tabs on one line; none is open at first (try answering first).
+  const [tab, setTab] = useState<"hints" | "samples" | null>(null);
+  const shown = tab === "samples";
   // Which of the question's sets of sample answers is shown (ADR 0042: up to three ways of answering).
   const [which, setWhich] = useState(0);
   const sets = q.samples ?? [];
@@ -184,30 +185,48 @@ function QuestionView({ q }: { q: SpeakingQuestion }) {
         </div>
       ) : null}
       {part ? <p className="rounded-2xl bg-paper px-4 py-3 text-sm text-muted">💡 {part.tip}</p> : null}
-      {q.hints ? (
-        <div className="flex flex-col gap-3">
-          <button
-            type="button"
-            aria-expanded={hinted}
-            onClick={() => setHinted((v) => !v)}
-            className="self-start rounded-full border border-line bg-surface px-5 py-2 font-semibold hover:border-accent"
-          >
-            {hinted ? "Hide the hints" : "💡 Show hints"}
-          </button>
-          {hinted ? <HintsView h={q.hints} /> : null}
+      {q.hints || set ? (
+        <div role="tablist" aria-label="Help with your answer" className="flex flex-wrap gap-2 border-b border-line">
+          {(
+            [
+              ["hints", "💡 Hints", Boolean(q.hints)],
+              ["samples", "💬 Sample answers", Boolean(set)],
+            ] as const
+          )
+            .filter(([, , has]) => has)
+            .map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                id={`speaking-tab-${id}`}
+                aria-selected={tab === id}
+                aria-controls={`speaking-panel-${id}`}
+                onClick={() => setTab((t) => (t === id ? null : id))}
+                className="-mb-px rounded-t-2xl border border-transparent px-5 py-2 font-semibold text-muted hover:text-ink aria-selected:border-line aria-selected:border-b-surface aria-selected:bg-surface aria-selected:text-accent"
+              >
+                {label}
+              </button>
+            ))}
+        </div>
+      ) : null}
+      {!tab && (q.hints || set) ? (
+        <p className="text-sm text-muted">
+          Say your own answer out loud first, then open the hints or compare with the sample answers.
+        </p>
+      ) : null}
+      {tab === "hints" && q.hints ? (
+        <div role="tabpanel" id="speaking-panel-hints" aria-labelledby="speaking-tab-hints">
+          <HintsView h={q.hints} />
         </div>
       ) : null}
       {set ? (
-        <div className="flex flex-col gap-3">
-          <button
-            type="button"
-            aria-expanded={shown}
-            onClick={() => setShown((s) => !s)}
-            className="self-start rounded-full bg-accent px-5 py-2 font-semibold text-on-accent hover:bg-accent-strong"
-          >
-            {shown ? "Hide the sample answers" : "Show sample answers"}
-          </button>
-          {!shown ? <p className="text-sm text-muted">Say your own answer out loud first, then compare.</p> : null}
+        <div
+          role={shown ? "tabpanel" : undefined}
+          id="speaking-panel-samples"
+          aria-labelledby={shown ? "speaking-tab-samples" : undefined}
+          className={shown ? "flex flex-col gap-3" : "hidden"}
+        >
           {shown && (sets.length > 1 || hasTranslations) ? (
             <div className="flex flex-wrap items-center gap-3">
               {sets.length > 1 ? (

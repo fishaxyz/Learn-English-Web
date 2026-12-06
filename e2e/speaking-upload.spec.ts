@@ -68,11 +68,14 @@ Impressive sentence structures:
   await page.getByRole("button", { name: "Browse the questions" }).click();
   await page.getByRole("list", { name: "Questions" }).getByRole("button", { name: first }).click();
   const question = page.getByRole("article");
-  await question.getByRole("button", { name: "💡 Show hints" }).click();
+  await question.getByRole("tab", { name: "💡 Hints" }).click();
   await expect(question.getByRole("region", { name: "Useful words and phrases" })).toContainText("work full-time");
   await expect(question.getByRole("region", { name: "Impressive sentence structures" })).toContainText(
     "In the future, I hope to work as a programmer."
   );
-  await question.getByRole("button", { name: "Show sample answers" }).click();
+  // One tab at a time: the sample answers replace the hints.
+  await question.getByRole("tab", { name: "💬 Sample answers" }).click();
   await expect(question.getByText("Sample 1 of 2")).toBeVisible();
+  await expect(question.getByRole("region", { name: "Useful words and phrases" })).toBeHidden();
+  await expect(question.getByRole("tab", { name: "💬 Sample answers" })).toHaveAttribute("aria-selected", "true");
 });
