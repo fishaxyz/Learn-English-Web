@@ -135,3 +135,13 @@ The model first writes a `POSITION:` line (what the answers argue, and their ide
 the earlier answers' openings, and must not repeat them. The note under each answer now lists its useful expressions,
 in quotes, for learners. Checked live on Qwen3-14B: three sets with three positions and different stories, about 50
 seconds a set for part 1.
+
+## Update (2026-12-06): per-set status, and making one set again
+
+Each set of sample answers shows, on its tab and above its answers, whether its two answers have a voice-over and
+which languages they're translated into (done, out of date, or not made). "Make again…" offers all the sets or only
+the set on screen: `generateSpeakingSamples(…, set)` asks the worker for that one set (payload `sets: 1`, `set`, and
+the other sets' answers as `earlier`, so it comes out different), and only that set is replaced. Either way the
+remade sets lose their voice files and translations (they read other words), and the samples go back to draft.
+The CMS also stopped resetting the shown set and unsaved edits on every refresh while a task runs: it compares the
+samples by content, not by object.

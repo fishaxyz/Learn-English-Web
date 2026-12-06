@@ -1132,8 +1132,8 @@ mutation DeleteSpeakingQuestion($siteId: ID!, $id: ID!) {
   deleteSpeakingQuestion(siteId: $siteId, id: $id)
 }
 
-mutation GenerateSpeakingSamples($siteId: ID!, $id: ID!) {
-  generateSpeakingSamples(siteId: $siteId, id: $id)
+mutation GenerateSpeakingSamples($siteId: ID!, $id: ID!, $set: Int) {
+  generateSpeakingSamples(siteId: $siteId, id: $id, set: $set)
 }
 
 mutation ApproveSpeakingSamples($siteId: ID!, $id: ID!, $samples: [WritingSamplesInput!]!) {

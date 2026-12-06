@@ -920,7 +920,11 @@ export type Mutation = {
    * background). `auto`: make each one's sample answers when it's approved, and whether they go live without a check.
    */
   generateSpeakingQuestions: Scalars['Boolean']['output'];
-  /** Admins: draft three sets of natural and academic sample answers for an approved question (in the background). */
+  /**
+   * Admins: draft three sets of natural and academic sample answers for an approved question (in the background). With
+   * `set` (0, 1 or 2), only that set is written again, different from the others, which are kept. Either way the sample
+   * answers go back to draft for a check.
+   */
   generateSpeakingSamples: Scalars['Boolean']['output'];
   /**
    * Admins: Qwen3-14B translates every saved sample answer (all sets, natural and academic) into these languages (vi, fr,
@@ -1215,6 +1219,7 @@ export type MutationGenerateSpeakingQuestionsArgs = {
 
 export type MutationGenerateSpeakingSamplesArgs = {
   id: Scalars['ID']['input'];
+  set?: InputMaybe<Scalars['Int']['input']>;
   siteId: Scalars['ID']['input'];
 };
 

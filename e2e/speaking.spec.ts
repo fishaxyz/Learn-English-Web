@@ -47,7 +47,7 @@ test("an admin makes and approves speaking questions, and learners practise with
   const approved = list.getByRole("listitem").filter({ hasText: topic });
   await expect(approved.getByText("Approved", { exact: true })).toBeVisible({ timeout: 60_000 });
   // Three sets, each a different way of answering: switch between them.
-  await expect(approved.getByRole("tab")).toHaveText(["Sample 1", "Sample 2", "Sample 3"]);
+  await expect(approved.getByRole("tab")).toHaveText([/^Sample 1/, /^Sample 2/, /^Sample 3/]);
   await expect(approved.getByLabel("Natural")).toHaveValue("Well, honestly, I love it. (C1, sample 1)");
   await approved.getByRole("tab", { name: "Sample 3" }).click();
   await expect(approved.getByLabel("Natural")).toHaveValue("Well, honestly, I love it. (C1, sample 3)");
@@ -69,6 +69,22 @@ test("an admin makes and approves speaking questions, and learners practise with
   await expect(approved.getByLabel("Vietnamese").first()).toHaveValue(/^\[VI\] Well, honestly, I love it\./, {
     timeout: 60_000,
   });
+
+  // Each set shows its own voice-over and translations; making one set again resets just that set's.
+  const status = approved.getByLabel("Voice-over and translations of this set");
+  await expect(status).toContainText("Voice-over done");
+  await expect(status).toContainText("Vietnamese translated");
+  await approved.getByRole("button", { name: "✨ Make again…" }).click();
+  await approved.getByRole("button", { name: "✨ Only Sample 3 (shown below)" }).click();
+  await expect(status).toContainText("No voice-over", { timeout: 60_000 });
+  await expect(status).toContainText("Not translated");
+  await expect(approved.getByRole("tab", { name: "Sample 3" })).toHaveAttribute("aria-selected", "true");
+  await approved.getByRole("tab", { name: "Sample 1" }).click();
+  await expect(status).toContainText("Voice-over done");
+  await expect(status).toContainText("Vietnamese translated");
+  // The remade set goes back to draft: approve the sets again for learners.
+  await approved.getByRole("button", { name: "✓ Approve all 3 sets" }).click();
+  await expect(approved.getByText("Approved", { exact: true })).toBeVisible();
 
   // Learners: the Speaking page, C1, Part 2; pick it from the list; try first, then show the samples.
   await page.goto(`${WEBSITE}/speaking`);

@@ -87,8 +87,15 @@ export const setStatus = async (siteId: string, id: string, status: WritingQuest
 export const deleteQuestion = async (siteId: string, id: string): Promise<Result<boolean>> =>
   attempt(async () => (await editorMutation(DeleteSpeakingQuestionDocument, { siteId, id })).deleteSpeakingQuestion);
 
-export const generateSamples = async (siteId: string, id: string): Promise<Result<boolean>> =>
-  attempt(async () => (await editorMutation(GenerateSpeakingSamplesDocument, { siteId, id })).generateSpeakingSamples);
+/** All three sets again, or (`set`) only that one, different from the others; the remade sets lose their voice and translations. */
+export const generateSamples = async (
+  siteId: string,
+  id: string,
+  set: number | null = null
+): Promise<Result<boolean>> =>
+  attempt(
+    async () => (await editorMutation(GenerateSpeakingSamplesDocument, { siteId, id, set })).generateSpeakingSamples
+  );
 
 export const approveSamples = async (
   siteId: string,

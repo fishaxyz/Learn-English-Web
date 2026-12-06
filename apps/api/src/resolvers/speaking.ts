@@ -61,9 +61,9 @@ export const speakingResolvers: Resolvers = {
       const actor = authorize(await ctx.actor(), siteId, "speaking.bank");
       return bank.deleteQuestion(ctx.db, actor.user.id, siteId, id);
     },
-    generateSpeakingSamples: async (_, { siteId, id }, ctx) => {
+    generateSpeakingSamples: async (_, { siteId, id, set }, ctx) => {
       const actor = authorize(await ctx.actor(), siteId, "speaking.bank");
-      return bank.generateSamples(ctx.db, actor.user.id, siteId, id);
+      return bank.generateSamples(ctx.db, actor.user.id, siteId, id, set ?? null);
     },
     approveSpeakingSamples: async (_, { siteId, id, samples }, ctx) => {
       const actor = authorize(await ctx.actor(), siteId, "speaking.bank");

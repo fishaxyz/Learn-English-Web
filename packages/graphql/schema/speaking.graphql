@@ -198,8 +198,12 @@ extend type Mutation {
   setSpeakingQuestionStatus(siteId: ID!, id: ID!, status: WritingQuestionStatus!): SpeakingBankQuestion!
   "Admins: reject (delete) a question, with its sample answers."
   deleteSpeakingQuestion(siteId: ID!, id: ID!): Boolean!
-  "Admins: draft three sets of natural and academic sample answers for an approved question (in the background)."
-  generateSpeakingSamples(siteId: ID!, id: ID!): Boolean!
+  """
+  Admins: draft three sets of natural and academic sample answers for an approved question (in the background). With
+  `set` (0, 1 or 2), only that set is written again, different from the others, which are kept. Either way the sample
+  answers go back to draft for a check.
+  """
+  generateSpeakingSamples(siteId: ID!, id: ID!, set: Int): Boolean!
   """
   Admins: one ElevenLabs voice reads all of an approved question's sample answers (every set, natural and academic),
   in the background. Uses ElevenLabs credits; replaces the question's earlier voice.

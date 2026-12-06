@@ -320,7 +320,13 @@ export async function generateQuestions(
   });
 }
 
-async function queueSamples(tx: Tx, row: Row, actorUserId: string | null, approve = false) {
+/**
+ * Asks the worker for sample answers: all the sets, or (`only`) one set written again, shown the other sets' answers
+ * so it comes out different from them.
+ */
+async function queueSamples(tx: Tx, row: Row, actorUserId: string | null, approve = false, only: number | null = null) {
+  const others =
+    only === null ? [] : (row.samples ?? []).flatMap((s, i) => (i === only ? [] : [s.natural.text, s.academic.text]));
   await enqueue(tx, {
     siteId: row.siteId,
     type: SAMPLES_JOB,
@@ -333,7 +339,8 @@ async function queueSamples(tx: Tx, row: Row, actorUserId: string | null, approv
       prompts: row.prompts,
       level: row.level,
       part: row.part,
-      sets: SETS,
+      sets: only === null ? SETS : 1,
+      ...(only === null ? {} : { set: only, earlier: others }),
       approve,
     },
   });
@@ -345,11 +352,19 @@ async function approvedQuestion(tx: Tx, siteId: string, id: string) {
   return row;
 }
 
-export async function generateSamples(db: Database, actorUserId: string, siteId: string, id: string) {
+export async function generateSamples(
+  db: Database,
+  actorUserId: string,
+  siteId: string,
+  id: string,
+  set: number | null = null
+) {
   return db.transaction(async (tx) => {
     const row = await approvedQuestion(tx, siteId, id);
+    if (set !== null && (!Number.isInteger(set) || set < 0 || set >= (row.samples?.length ?? 0)))
+      throw invalid("That set of sample answers doesn't exist");
     if (await isLooking(tx, siteId, samplesPrefix(row.id))) throw conflict("Sample answers are already being made");
-    await queueSamples(tx, row, actorUserId);
+    await queueSamples(tx, row, actorUserId, false, set);
     return true;
   });
 }
@@ -418,7 +433,7 @@ export async function completeSamplesJob(tx: Tx, job: JobRow, raw: unknown) {
   const parsed = madeSamples.safeParse(raw);
   const sets = parsed.success ? parsed.data.sets.filter((x) => tidy(x.natural.text) && tidy(x.academic.text)) : [];
   if (!sets.length) throw invalid("The job's result isn't valid");
-  const payload = job.payloadJson as { questionId: string; question: string; approve?: boolean };
+  const payload = job.payloadJson as { questionId: string; question: string; approve?: boolean; set?: number };
   const [row] = await tx.select().from(questions).where(eq(questions.id, payload.questionId));
   // The question changed (or went) while they were being made: they don't fit it any more.
   if (!row || row.text !== payload.question) {
@@ -427,9 +442,27 @@ export async function completeSamplesJob(tx: Tx, job: JobRow, raw: unknown) {
   }
   const exam = sets.some((x) => refersToExam(x.natural.text) || refersToExam(x.academic.text));
   const approved = Boolean(payload.approve) && !exam;
+  // One set written again replaces just that set; the others stay as they are (their voice and translations too).
+  // The new answers' voice and translations start again from nothing: the old ones read other words.
+  const kept = row.samples ?? [];
+  const only = typeof payload.set === "number" ? payload.set : null;
+  const [fresh] = sets;
+  const next =
+    only !== null && fresh
+      ? only < kept.length
+        ? kept.map((s, i) => (i === only ? fresh : s))
+        : [...kept, fresh].slice(0, SETS)
+      : sets;
+  const replaced = (set: number) => only === null || set === only;
+  const files = (row.voice?.files ?? []).filter((f) => !replaced(f.set));
   await tx
     .update(questions)
-    .set({ samples: sets, samplesStatus: approved ? "APPROVED" : "DRAFT" })
+    .set({
+      samples: next,
+      samplesStatus: approved ? "APPROVED" : "DRAFT",
+      translations: (row.translations ?? []).filter((t) => !replaced(t.set)),
+      voice: row.voice && files.length ? { ...row.voice, files } : null,
+    })
     .where(eq(questions.id, row.id));
   if (approved) {
     await audit(tx, {

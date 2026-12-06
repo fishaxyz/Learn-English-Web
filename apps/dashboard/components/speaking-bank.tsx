@@ -37,6 +37,46 @@ const LANGUAGES = [
   { id: "de", name: "German" },
 ] as const;
 
+type SetState = { voice: "done" | "stale" | "none"; locales: { id: string; name: string; stale: boolean }[] };
+
+/** Whether set `i`'s two answers have been read aloud and translated, and whether those still match the answers. */
+function setState(q: SpeakingQuestion, i: number): SetState {
+  const files = q.voice?.files.filter((f) => f.set === i) ?? [];
+  const voice = files.length < 2 ? "none" : files.some((f) => f.stale) ? "stale" : "done";
+  const locales = LANGUAGES.flatMap((l) => {
+    const both = q.translations.filter((t) => t.set === i && t.locale === l.id);
+    return both.length ? [{ id: l.id, name: l.name, stale: both.length < 2 || both.some((t) => t.stale) }] : [];
+  });
+  return { voice, locales };
+}
+
+/** A set's voice-over and translations at a glance: done, out of date (the answer changed since) or not made. */
+function SetStatus({ state }: { state: SetState }) {
+  const chip = "rounded-full px-2.5 py-0.5 text-xs font-semibold";
+  const tone = { done: "bg-good/10 text-good", stale: "bg-bad/10 text-bad", none: "bg-line/60 text-muted" };
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" aria-label="Voice-over and translations of this set">
+      <span className={`${chip} ${tone[state.voice]}`}>
+        🎙{" "}
+        {state.voice === "done"
+          ? "Voice-over done"
+          : state.voice === "stale"
+            ? "Voice-over out of date"
+            : "No voice-over"}
+      </span>
+      {state.locales.length ? (
+        state.locales.map((l) => (
+          <span key={l.id} className={`${chip} ${l.stale ? tone.stale : tone.done}`}>
+            🌐 {l.name} {l.stale ? "out of date" : "translated"}
+          </span>
+        ))
+      ) : (
+        <span className={`${chip} ${tone.none}`}>🌐 Not translated</span>
+      )}
+    </div>
+  );
+}
+
 /** "Translate…" (ADR 0042): Qwen3-14B translates every saved sample answer into the chosen languages. */
 function TranslatePanel({
   q,
@@ -238,12 +278,14 @@ function Samples({
   const [pending, start] = useTransition();
   const [sets, setSets] = useState<SampleSet[]>(() => copySets(q.samples));
   const [at, setAt] = useState(0);
-  // New samples from the AI replace what's shown (the admin's unsaved edits too: they asked for new ones).
-  const [seen, setSeen] = useState(q.samples);
-  if (q.samples !== seen) {
-    setSeen(q.samples);
+  // New samples from the AI replace what's shown (the admin's unsaved edits too: they asked for new ones). Compared
+  // by content: the page refreshes every few seconds while a task runs, and that mustn't undo edits or switch tabs.
+  const [seen, setSeen] = useState(() => JSON.stringify(q.samples));
+  const latest = JSON.stringify(q.samples);
+  if (latest !== seen) {
+    setSeen(latest);
     setSets(copySets(q.samples));
-    setAt(0);
+    if ((q.samples?.length ?? 0) <= at) setAt(0);
   }
   const working = q.samplesState === "WORKING";
   const [voicing, setVoicing] = useState(false);
@@ -251,10 +293,19 @@ function Samples({
   const translateWorking = q.translateState === "WORKING";
   const voiceWorking = q.voiceState === "WORKING";
   const fileOf = (kind: "NATURAL" | "ACADEMIC") => q.voice?.files.find((f) => f.set === at && f.kind === kind);
-  const make = () =>
+  const [remaking, setRemaking] = useState(false);
+  const make = (only: number | null = null) =>
     start(async () => {
-      const r = await actions.generateSamples(siteId, q.id);
-      onDone(r.ok ? { tone: "good", text: "Making three sets of sample answers…" } : { tone: "bad", text: r.message });
+      setRemaking(false);
+      const r = await actions.generateSamples(siteId, q.id, only);
+      onDone(
+        r.ok
+          ? {
+              tone: "good",
+              text: only === null ? "Making three new sets of sample answers…" : `Making Sample ${only + 1} again…`,
+            }
+          : { tone: "bad", text: r.message }
+      );
     });
   if (!sets.length) {
     return (
@@ -268,7 +319,7 @@ function Samples({
             <span className="text-muted">
               {q.samplesState === "FAILED" ? "The sample answers couldn't be made." : "No sample answers yet."}
             </span>
-            <button type="button" className={button} disabled={pending} onClick={make}>
+            <button type="button" className={button} disabled={pending} onClick={() => make()}>
               ✨ Make sample answers
             </button>
           </>
@@ -355,11 +406,36 @@ function Samples({
           >
             {translateWorking ? "🌐 Translating…" : "🌐 Translate…"}
           </button>
-          <button type="button" className={button} disabled={pending || working} onClick={make}>
-            {working ? "Making again…" : "✨ Make again"}
+          <button
+            type="button"
+            className={button}
+            disabled={pending || working}
+            aria-expanded={remaking}
+            onClick={() => setRemaking((v) => !v)}
+          >
+            {working ? "Making again…" : "✨ Make again…"}
           </button>
         </span>
       </div>
+      {remaking ? (
+        <div className="flex flex-col gap-2 rounded-xl border border-line bg-surface p-3 text-sm">
+          <p className="text-muted">
+            The new answers replace the old ones and go back to draft. Their voice-over and translations are removed:
+            make them again afterwards.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={primary} disabled={pending} onClick={() => make()}>
+              ✨ All {sets.length > 1 ? `${sets.length} sets` : "sets"}
+            </button>
+            <button type="button" className={button} disabled={pending} onClick={() => make(at)}>
+              ✨ Only Sample {at + 1} (shown below)
+            </button>
+            <button type="button" className={button} onClick={() => setRemaking(false)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : null}
       <SpeakingTaskStatus kind="samples" task={q.samplesTask} restingUntil={restingUntil} />
       <SpeakingTaskStatus kind="voice" task={q.voiceTask} />
       <SpeakingTaskStatus kind="translate" task={q.translateTask} restingUntil={restingUntil} />
@@ -374,19 +450,31 @@ function Samples({
         <TranslatePanel q={q} siteId={siteId} onClose={() => setTranslating(false)} onDone={onDone} />
       ) : null}
       <div role="tablist" aria-label="Sample sets" className="flex gap-2">
-        {sets.map((_, i) => (
-          <button
-            key={i}
-            type="button"
-            role="tab"
-            aria-selected={i === at}
-            onClick={() => setAt(i)}
-            className="rounded-full border border-line px-3 py-1 text-sm font-semibold aria-selected:border-ink aria-selected:bg-ink aria-selected:text-paper"
-          >
-            Sample {i + 1}
-          </button>
-        ))}
+        {sets.map((_, i) => {
+          const s = setState(q, i);
+          const translated = s.locales.filter((l) => !l.stale).length;
+          return (
+            <button
+              key={i}
+              type="button"
+              role="tab"
+              aria-selected={i === at}
+              onClick={() => setAt(i)}
+              title={`Voice-over: ${s.voice === "done" ? "done" : s.voice === "stale" ? "out of date" : "not made"} · ${translated} language(s) translated`}
+              className="flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-sm font-semibold aria-selected:border-ink aria-selected:bg-ink aria-selected:text-paper"
+            >
+              Sample {i + 1}
+              <span aria-hidden="true" className={`text-xs ${s.voice === "done" ? "" : "opacity-35"}`}>
+                🎙
+              </span>
+              <span aria-hidden="true" className={`text-xs ${translated ? "" : "opacity-35"}`}>
+                🌐{translated ? translated : ""}
+              </span>
+            </button>
+          );
+        })}
       </div>
+      <SetStatus state={setState(q, at)} />
       <div role="tabpanel" aria-label={`Sample ${at + 1}`} className="grid gap-3 md:grid-cols-2">
         {box("Natural", "natural")}
         {box("Academic", "academic")}

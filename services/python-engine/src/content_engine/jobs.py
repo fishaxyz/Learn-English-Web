@@ -20,6 +20,7 @@ from .lessons.write import WritingError, fake_lesson, result_of, write_lesson
 from .lexicon.suggest import fake_items, suggest_items
 from .questions.draft import draft_questions
 from .speaking.bank import FakeSpeakingWriter, SpeakingError, SpeakingWriter
+from .speaking.bank import make_one_set as make_one_speaking_set
 from .speaking.bank import make_questions as make_speaking_questions
 from .speaking.bank import make_samples as make_speaking_samples
 from .speaking.bank import make_translations as make_speaking_translations
@@ -322,6 +323,9 @@ class SpeakingSamplesPayload(BaseModel):
     part: Literal[1, 2, 3]
     # How many different sets of sample answers to write (ADR 0042, update).
     sets: int = Field(default=3, ge=1, le=3)
+    # Only this set (0-based) written again, different from the other sets' answers (`earlier`).
+    set: int | None = Field(default=None, ge=0, le=2)
+    earlier: list[str] = Field(default_factory=list, max_length=6)
 
 
 class SpeakingTranslateItem(BaseModel):
@@ -555,7 +559,12 @@ class JobRunner:
                 result = {"ai": not self._fake_translations, "items": made_items}
             elif job.type == "speaking.samples":
                 s = SpeakingSamplesPayload.model_validate(job.payload)
-                result = make_speaking_samples(writer, s.question, s.prompts, s.level, s.part, s.sets, keep_alive=renew)
+                if s.set is not None:
+                    result = make_one_speaking_set(writer, s.question, s.prompts, s.level, s.part, s.set, s.earlier)
+                else:
+                    result = make_speaking_samples(
+                        writer, s.question, s.prompts, s.level, s.part, s.sets, keep_alive=renew
+                    )
             else:
                 raise ProviderError(f"unknown job type {job.type}", retryable=False)
         except SpeakingError as error:

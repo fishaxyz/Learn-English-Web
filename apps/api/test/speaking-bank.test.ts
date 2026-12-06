@@ -408,4 +408,55 @@ describe.skipIf(!testDatabaseUrl)("the speaking bank", () => {
     const learnerAfter = (await h.gql(PUBLIC, { id })).data?.speakingQuestion as typeof learner;
     expect(learnerAfter.translations).toHaveLength(10);
   });
+
+  it("makes one set again (or all of them), and the remade sets lose their translations", async () => {
+    const ONE = `mutation($siteId: ID!, $id: ID!, $set: Int) { generateSpeakingSamples(siteId: $siteId, id: $id, set: $set) }`;
+    const ADMIN = `query($siteId: ID!, $id: ID!) { speakingBankQuestion(siteId: $siteId, id: $id) {
+      samplesStatus samples { natural { text } academic { text } } translations { set } } }`;
+    type Admin = {
+      samplesStatus: string;
+      samples: { natural: { text: string }; academic: { text: string } }[];
+      translations: { set: number }[];
+    };
+    const admin = async () => (await h.gql(ADMIN, { siteId: site(), id }, owner())).data?.speakingBankQuestion as Admin;
+    const [q] = (await bank({ status: "APPROVED" })).questions;
+    const id = q!.id;
+    const before = await admin();
+    expect(before.samples).toHaveLength(3);
+    expect(new Set(before.translations.map((t) => t.set))).toEqual(new Set([0, 1, 2]));
+
+    expect(codeOf(await h.gql(ONE, { siteId: site(), id, set: 5 }, owner()))).toBe("VALIDATION_ERROR");
+    expect((await h.gql(ONE, { siteId: site(), id, set: 1 }, owner())).errors).toBeUndefined();
+    const job = await claim("speaking.samples");
+    const payload = job!.payload as { sets: number; set: number; earlier: string[] };
+    // Only set 1 is asked for, knowing the other two sets' four answers.
+    expect(payload).toMatchObject({ sets: 1, set: 1 });
+    expect(payload.earlier).toEqual([
+      before.samples[0]!.natural.text,
+      before.samples[0]!.academic.text,
+      before.samples[2]!.natural.text,
+      before.samples[2]!.academic.text,
+    ]);
+    const fresh = {
+      natural: { text: "Honestly, I'd pick the countryside.", note: "x" },
+      academic: { text: "I would favour rural areas.", note: "y" },
+    };
+    expect((await complete(job!, { sets: [fresh] })).errors).toBeUndefined();
+    const one = await admin();
+    expect(one.samplesStatus).toBe("DRAFT");
+    expect(one.samples.map((x) => x.natural.text)).toEqual([
+      before.samples[0]!.natural.text,
+      fresh.natural.text,
+      before.samples[2]!.natural.text,
+    ]);
+    // Set 1's translations are gone; the other sets keep theirs.
+    expect(new Set(one.translations.map((t) => t.set))).toEqual(new Set([0, 2]));
+
+    // All sets again: every translation goes.
+    expect((await h.gql(ONE, { siteId: site(), id }, owner())).errors).toBeUndefined();
+    const all = await claim("speaking.samples");
+    expect((all!.payload as { sets: number; set?: number }).set).toBeUndefined();
+    expect((await complete(all!, { sets: [fresh, fresh, fresh] })).errors).toBeUndefined();
+    expect((await admin()).translations).toEqual([]);
+  });
 });

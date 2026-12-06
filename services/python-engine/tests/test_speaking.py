@@ -3,6 +3,7 @@
 from content_engine.speaking.bank import (
     FakeSpeakingWriter,
     _translation,
+    make_one_set,
     make_questions,
     make_samples,
     make_translations,
@@ -124,3 +125,18 @@ def test_a_set_says_what_it_argues_for_the_next_one_to_differ() -> None:
     assert natural.position == "Prefers cooking at home: cheaper and relaxing."
     assert natural.text == "I cook most nights."
     assert natural.note == '"cook from scratch", "unwind"'
+
+
+def test_one_set_written_again_knows_the_others() -> None:
+    asked: list[tuple[list[str], int | None]] = []
+
+    class Recording(FakeSpeakingWriter):
+        def samples(self, question, prompts, level, part, earlier=(), positions=(), number=None):  # type: ignore[no-untyped-def]
+            asked.append((list(earlier), number))
+            return super().samples(question, prompts, level, part, earlier, positions, number)
+
+    made = make_one_set(Recording(), "Do you like music?", [], "B1", 1, 1, ["A.", "B.", "C.", "D."])
+    assert asked == [(["A.", "B.", "C.", "D."], 1)]
+    sets = made["sets"]
+    assert isinstance(sets, list) and len(sets) == 1
+    assert sets[0]["natural"]["text"] == "Well, honestly, I love it. (B1, sample 2)"

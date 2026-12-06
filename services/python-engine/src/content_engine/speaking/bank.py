@@ -243,12 +243,17 @@ class SpeakingWriter:
         part: int,
         earlier: Sequence[str] = (),
         positions: Sequence[str] = (),
+        number: int | None = None,
     ) -> tuple[Sample, Sample]:
+        """
+        Set `number` (0-based; by default the one after the `earlier` answers, two per set) of a question's sample
+        answers: a natural and an academic answer, different from the `earlier` ones.
+        """
         low, high = SAMPLE_WORDS.get(part, SAMPLE_WORDS[1]).get(level, (40, 80))
         card = "".join(f"\n- {p}" for p in prompts)
         # Each set is another way of answering, with its own angle and its own kind of language; the earlier sets
         # are shown so this one shares no ideas, examples, openings or stock phrases with them.
-        number = len(earlier) // 2
+        number = len(earlier) // 2 if number is None else number
         angle, toolkit = _plan(question, part, number)
         others = (
             "\nOther sample answers to this question were already written:\n"
@@ -337,8 +342,9 @@ class FakeSpeakingWriter:
         part: int,
         earlier: Sequence[str] = (),
         positions: Sequence[str] = (),
+        number: int | None = None,
     ) -> tuple[Sample, Sample]:
-        n = len(earlier) // 2 + 1  # each earlier set gave two answers
+        n = (len(earlier) // 2 if number is None else number) + 1  # each earlier set gave two answers
         return (
             Sample(f"Well, honestly, I love it. ({level}, sample {n})", "Everyday words and a relaxed tone."),
             Sample(
@@ -406,6 +412,27 @@ def make_samples(
             }
         )
     return {"sets": made}
+
+
+def make_one_set(
+    writer: SpeakingWriter | FakeSpeakingWriter,
+    question: str,
+    prompts: Sequence[str],
+    level: str,
+    part: int,
+    number: int,
+    others: Sequence[str],
+) -> dict[str, object]:
+    """Set `number` written again, different from the question's other sets (`others`: their answers)."""
+    natural, academic = writer.samples(question, prompts, level, part, others, number=number)
+    return {
+        "sets": [
+            {
+                "natural": {"text": natural.text, "note": natural.note},
+                "academic": {"text": academic.text, "note": academic.note},
+            }
+        ]
+    }
 
 
 def make_translations(
