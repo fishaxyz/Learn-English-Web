@@ -543,7 +543,7 @@ function QuestionCard({
 }
 
 /**
- * The Speaking Bank (ADR 0042): ask the local AI (Qwen3-4B) for questions at a level and part, check the drafts,
+ * The Speaking Bank (ADR 0042): ask the local AI (Qwen3-14B) for questions at a level and part, check the drafts,
  * and give approved questions their natural and academic sample answers. Refreshes itself while the AI works.
  */
 export function SpeakingBankAdmin({ siteId, initial }: { siteId: string; initial: SpeakingOverview }) {

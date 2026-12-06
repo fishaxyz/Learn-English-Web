@@ -1,5 +1,5 @@
 # --- The speaking bank (ADR 0042): questions to answer aloud, by level and part, drafted by the local language model
-# (Qwen3-4B) and approved by an admin, each with a natural and an academic sample answer.
+# (Qwen3-14B) and approved by an admin, each with a natural and an academic sample answer.
 
 "The bank's three kinds of question."
 enum SpeakingPart {
@@ -181,7 +181,7 @@ extend type Query {
 
 extend type Mutation {
   """
-  Admins: the local language model (Qwen3-4B) drafts up to 10 new questions for the level and part (in the
+  Admins: the local language model (Qwen3-14B) drafts up to 10 new questions for the level and part (in the
   background). `auto`: make each one's sample answers when it's approved, and whether they go live without a check.
   """
   generateSpeakingQuestions(

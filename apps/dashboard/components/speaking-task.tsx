@@ -19,7 +19,7 @@ export type SpeakingTaskInfo = {
 
 export type SpeakingTaskKind = "questions" | "samples" | "translate" | "voice";
 
-/** What each task does, who does it, and roughly how long one step takes (measured on this Mac's CPU). */
+/** What each task does, who does it, and roughly how long one step takes (a guess for this Mac's CPU). */
 const KINDS: Record<
   SpeakingTaskKind,
   { working: string; unit: string; done: string; failed: string; model: string; stepSeconds: number; ai: boolean }
@@ -29,8 +29,8 @@ const KINDS: Record<
     unit: "questions",
     done: "Questions written",
     failed: "The questions couldn't be made",
-    model: "Qwen3-4B",
-    stepSeconds: 6,
+    model: "Qwen3-14B",
+    stepSeconds: 20,
     ai: true,
   },
   samples: {
@@ -38,8 +38,8 @@ const KINDS: Record<
     unit: "sets",
     done: "Sample answers written",
     failed: "The sample answers couldn't be made",
-    model: "Qwen3-4B",
-    stepSeconds: 10,
+    model: "Qwen3-14B",
+    stepSeconds: 90,
     ai: true,
   },
   translate: {

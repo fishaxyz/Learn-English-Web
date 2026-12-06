@@ -105,7 +105,7 @@ export const generateVoice = async (siteId: string, id: string, voiceId: string)
     async () => (await editorMutation(GenerateSpeakingVoiceDocument, { siteId, id, voiceId })).generateSpeakingVoice
   );
 
-/** Qwen3-4B translates every saved sample answer into these languages (ADR 0042). */
+/** Qwen3-14B translates every saved sample answer into these languages (ADR 0042). */
 export const generateTranslations = async (siteId: string, id: string, locales: string[]): Promise<Result<boolean>> =>
   attempt(
     async () =>

@@ -528,24 +528,20 @@ class JobRunner:
 
     def _speaking(self, job: Claimed) -> None:
         """
-        The speaking bank (ADR 0042): Qwen3-4B (the chunk model's server) writes questions and sample answers; the
-        sample answers' translations use the main model (Qwen3-14B), like a reading's sentence translations.
-        Between steps it reports how far it has got, for the CMS to show.
+        The speaking bank (ADR 0042): the main model (Qwen3-14B, LLM_BASE_URL) writes the questions and sample
+        answers and translates them. Between steps it reports how far it has got, for the CMS to show.
         """
 
         def renew(done: int, total: int) -> None:
             self._client.execute(PROGRESS, {"job": job.id, "token": job.claimToken, "done": done, "total": total})
 
         writer: SpeakingWriter | FakeSpeakingWriter
-        translating = job.type == "speaking.translate"
-        model = self._model if translating else self._chunk_model
         if self._fake_translations:
             writer = FakeSpeakingWriter()
-        elif model is None:
-            needed = "Qwen3-14B (LLM_BASE_URL)" if translating else "Qwen3-4B (CHUNK_LLM_BASE_URL)"
-            raise ProviderError(f"{needed} isn't set up", retryable=False)
+        elif self._model is None:
+            raise ProviderError("Qwen3-14B (LLM_BASE_URL) isn't set up", retryable=False)
         else:
-            writer = SpeakingWriter(model)
+            writer = SpeakingWriter(self._model)
         result: dict[str, object]
         try:
             if job.type == "speaking.questions":

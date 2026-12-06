@@ -916,7 +916,7 @@ export type Mutation = {
   draftChunkTranslations: Scalars['Boolean']['output'];
   failJob: Scalars['Boolean']['output'];
   /**
-   * Admins: the local language model (Qwen3-4B) drafts up to 10 new questions for the level and part (in the
+   * Admins: the local language model (Qwen3-14B) drafts up to 10 new questions for the level and part (in the
    * background). `auto`: make each one's sample answers when it's approved, and whether they go live without a check.
    */
   generateSpeakingQuestions: Scalars['Boolean']['output'];

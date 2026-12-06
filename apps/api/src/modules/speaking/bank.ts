@@ -15,7 +15,7 @@ import { trackLabel, type VoiceCatalog } from "../tts/voices";
 
 /**
  * The speaking bank (ADR 0042), built like the writing bank (ADR 0027). An admin asks the local language model
- * (Qwen3-4B) for questions at a level and part; they arrive as drafts, which the admin edits, approves, rejects or
+ * (Qwen3-14B) for questions at a level and part; they arrive as drafts, which the admin edits, approves, rejects or
  * archives. An approved question gets natural and academic sample answers (drafted by the model, approved by an
  * admin, or approved as they come when the question was made that way). Learners get approved questions with their
  * approved samples. Only owners and admins can see or change the bank.
@@ -270,7 +270,7 @@ export async function overview(db: Database, siteId: string, filter: SpeakingFil
     task,
     error:
       state === "FAILED"
-        ? "The local AI couldn't make the questions. Check Qwen3-4B is running, then try again."
+        ? "The local AI couldn't make the questions. Check Qwen3-14B is running, then try again."
         : null,
     counts: counts.map((c) => ({ ...c, part: partName(c.part), status: c.status as QuestionStatus })),
     questions: await Promise.all(rows.map((r) => asAdmin(db, r))),
@@ -805,7 +805,7 @@ export async function completeVoiceJob(tx: Tx, job: JobRow, raw: unknown) {
   return true;
 }
 
-// --- The sample answers in other languages (ADR 0042, update): Qwen3-4B translates, learners see them at once
+// --- The sample answers in other languages (ADR 0042, update): Qwen3-14B translates, learners see them at once
 
 const KIND = { natural: "NATURAL", academic: "ACADEMIC" } as const;
 

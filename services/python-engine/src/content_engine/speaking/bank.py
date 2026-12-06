@@ -1,4 +1,4 @@
-"""The speaking bank's background work (ADR 0042): questions and sample answers drafted ahead of time by Qwen3-4B.
+"""The speaking bank's background work (ADR 0042): questions and sample answers drafted ahead of time by Qwen3-14B.
 
 Questions come in three parts: 1 short everyday questions about the learner, 2 a "talk about…" card with a few
 prompts, 3 a discussion of wider issues. Each approved question gets a natural and an academic sample answer, written
@@ -138,7 +138,7 @@ def _same(question: str) -> str:
 
 
 class SpeakingWriter:
-    """Asks the local language model (Qwen3-4B) for speaking questions and sample answers."""
+    """Asks the local language model (Qwen3-14B) for speaking questions and sample answers."""
 
     def __init__(self, model: LanguageModel, pick: random.Random | None = None) -> None:
         self._model = model

@@ -113,3 +113,11 @@ progress through `renewJobLease(…, done, total)` between steps; `jobs` gains `
 `progress_done` and `progress_total` (migration 0040). The API exposes it as `SpeakingTask` (`samplesTask`,
 `voiceTask`, `translateTask` on a question, `task` on the overview). Time estimates per step are rough figures from
 this Mac's CPU and are replaced by the measured pace once the first step is done.
+
+## Update (2026-12-06): everything on Qwen3-14B
+
+The owner moved the rest of the speaking bank to the main model too: questions and sample answers are now written by
+Qwen3-14B (`LLM_BASE_URL`, port 8400), like the translations, so the bank no longer needs Qwen3-4B. Same prompts and
+labelled-line answers; checked live (a good Part 2 card and natural/academic answers). Much slower on this Mac's CPU:
+about 20 seconds per question and 90–100 seconds per Part 2 sample set (so about 5 minutes for three sets), against
+about 25 seconds for all three sets on the 4B. The CMS's time estimates use these figures.
