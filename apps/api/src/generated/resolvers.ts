@@ -923,7 +923,7 @@ export type Mutation = {
   /** Admins: draft three sets of natural and academic sample answers for an approved question (in the background). */
   generateSpeakingSamples: Scalars['Boolean']['output'];
   /**
-   * Admins: Qwen3-4B translates every saved sample answer (all sets, natural and academic) into these languages (vi, fr,
+   * Admins: Qwen3-14B translates every saved sample answer (all sets, natural and academic) into these languages (vi, fr,
    * de), in the background. Learners see them at once; they replace earlier translations in those languages.
    */
   generateSpeakingTranslations: Scalars['Boolean']['output'];

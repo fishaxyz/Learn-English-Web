@@ -169,7 +169,7 @@ extend type Mutation {
   """
   generateSpeakingVoice(siteId: ID!, id: ID!, voiceId: ID!): Boolean!
   """
-  Admins: Qwen3-4B translates every saved sample answer (all sets, natural and academic) into these languages (vi, fr,
+  Admins: Qwen3-14B translates every saved sample answer (all sets, natural and academic) into these languages (vi, fr,
   de), in the background. Learners see them at once; they replace earlier translations in those languages.
   """
   generateSpeakingTranslations(siteId: ID!, id: ID!, locales: [String!]!): Boolean!

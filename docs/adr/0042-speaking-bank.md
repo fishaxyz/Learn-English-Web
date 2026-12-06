@@ -96,3 +96,10 @@ once (no approval step), still editable by admins.
 - **Learners**: "🌐 Show translation (Vietnamese)" beside "Sample 1 of 3" shows each answer's translation under it, in
   the language and translation colour from Reading settings; it stays on while they switch samples. The button only
   shows when the question has translations in that language.
+
+## Update (2026-12-06): translations on Qwen3-14B
+
+The owner wanted to test the sample answers' translations on the same model as a reading's sentence translations, so
+`speaking.translate` now uses the main model (Qwen3-14B, `LLM_BASE_URL`, port 8400). Questions and sample answers
+stay on Qwen3-4B. Same prompt; checked live (natural Vietnamese), but slower: about 27 seconds for one Part 1 answer
+against about 3 on the 4B, so six answers in three languages can take several minutes.

@@ -36,7 +36,7 @@ const LANGUAGES = [
   { id: "de", name: "German" },
 ] as const;
 
-/** "Translate…" (ADR 0042): Qwen3-4B translates every saved sample answer into the chosen languages. */
+/** "Translate…" (ADR 0042): Qwen3-14B translates every saved sample answer into the chosen languages. */
 function TranslatePanel({
   q,
   siteId,
@@ -58,7 +58,7 @@ function TranslatePanel({
       className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-3"
     >
       <p className="text-sm text-muted">
-        The local AI (Qwen3-4B) translates all {count} saved answers into each language you choose. Learners see them at
+        The local AI (Qwen3-14B) translates all {count} saved answers into each language you choose. Learners see them at
         once; you can correct any of them below each answer.
       </p>
       <div className="flex flex-wrap gap-4 text-sm">
