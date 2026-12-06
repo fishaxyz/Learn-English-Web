@@ -869,7 +869,7 @@ export type Mutation = {
   approveLexicalItems: Scalars['Int']['output'];
   /** Editors: add the chosen drafted questions to the draft's exercises (one set per question type). */
   approveQuestionSuggestions: EditorialResource;
-  /** Admins: approve a question's sample answers, with their edits. */
+  /** Admins: approve a question's sets of sample answers (one to three), with their edits. */
   approveSpeakingSamples: SpeakingBankQuestion;
   /** Editors: approve translations, with their edits. Returns how many were approved. */
   approveTranslations: Scalars['Int']['output'];
@@ -920,7 +920,7 @@ export type Mutation = {
    * background). `auto`: make each one's sample answers when it's approved, and whether they go live without a check.
    */
   generateSpeakingQuestions: Scalars['Boolean']['output'];
-  /** Admins: draft natural and academic sample answers for an approved question (in the background). */
+  /** Admins: draft three sets of natural and academic sample answers for an approved question (in the background). */
   generateSpeakingSamples: Scalars['Boolean']['output'];
   /** Admins: draft hints for an approved question in vi, fr or de (in the background). */
   generateWritingHints: Scalars['Boolean']['output'];
@@ -1053,7 +1053,7 @@ export type MutationApproveQuestionSuggestionsArgs = {
 
 export type MutationApproveSpeakingSamplesArgs = {
   id: Scalars['ID']['input'];
-  samples: WritingSamplesInput;
+  samples: Array<WritingSamplesInput>;
   siteId: Scalars['ID']['input'];
 };
 
@@ -1580,7 +1580,8 @@ export type PublicSpeakingQuestion = {
   level: CefrLevel;
   part: SpeakingPart;
   prompts: Array<Scalars['String']['output']>;
-  samples?: Maybe<WritingSamples>;
+  /** Its approved sets of sample answers (up to three), or null. */
+  samples?: Maybe<Array<WritingSamples>>;
   text: Scalars['String']['output'];
   topic?: Maybe<Scalars['String']['output']>;
 };
@@ -2232,7 +2233,8 @@ export type SpeakingBankQuestion = {
   part: SpeakingPart;
   /** A part 2 card's prompts, in order (empty for parts 1 and 3). */
   prompts: Array<Scalars['String']['output']>;
-  samples?: Maybe<WritingSamples>;
+  /** Up to three sets of sample answers, each a different way of answering (natural and academic). */
+  samples?: Maybe<Array<WritingSamples>>;
   /** The latest job making its sample answers. */
   samplesState: VocabularySuggestionsState;
   samplesStatus?: Maybe<WritingBankStatus>;
@@ -3862,7 +3864,7 @@ export type PublicSpeakingQuestionResolvers<ContextType = GraphQLContext, Parent
   level?: Resolver<ResolversTypes['CefrLevel'], ParentType, ContextType>;
   part?: Resolver<ResolversTypes['SpeakingPart'], ParentType, ContextType>;
   prompts?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
-  samples?: Resolver<Maybe<ResolversTypes['WritingSamples']>, ParentType, ContextType>;
+  samples?: Resolver<Maybe<Array<ResolversTypes['WritingSamples']>>, ParentType, ContextType>;
   text?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   topic?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
 };
@@ -4143,7 +4145,7 @@ export type SpeakingBankQuestionResolvers<ContextType = GraphQLContext, ParentTy
   level?: Resolver<ResolversTypes['CefrLevel'], ParentType, ContextType>;
   part?: Resolver<ResolversTypes['SpeakingPart'], ParentType, ContextType>;
   prompts?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
-  samples?: Resolver<Maybe<ResolversTypes['WritingSamples']>, ParentType, ContextType>;
+  samples?: Resolver<Maybe<Array<ResolversTypes['WritingSamples']>>, ParentType, ContextType>;
   samplesState?: Resolver<ResolversTypes['VocabularySuggestionsState'], ParentType, ContextType>;
   samplesStatus?: Resolver<Maybe<ResolversTypes['WritingBankStatus']>, ParentType, ContextType>;
   status?: Resolver<ResolversTypes['WritingQuestionStatus'], ParentType, ContextType>;

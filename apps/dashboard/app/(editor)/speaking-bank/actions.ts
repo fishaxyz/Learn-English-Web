@@ -89,7 +89,7 @@ export const generateSamples = async (siteId: string, id: string): Promise<Resul
 export const approveSamples = async (
   siteId: string,
   id: string,
-  samples: WritingSamplesInput
+  samples: WritingSamplesInput[]
 ): Promise<Result<unknown>> =>
   attempt(
     async () => (await editorMutation(ApproveSpeakingSamplesDocument, { siteId, id, samples })).approveSpeakingSamples

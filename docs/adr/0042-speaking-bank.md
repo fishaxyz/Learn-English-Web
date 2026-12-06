@@ -44,3 +44,18 @@ question and its sample answers** for learners: no recording, no hints, no feedb
   hints, near-duplicate flags and batch actions (the writing bank has both).
 - Qwen3-4B must be running (port 8401) to make questions or samples; otherwise the job fails and the page says so.
 - The academic sample can come out a little shorter than asked; the admin checks every one before approving.
+
+## Update (2026-12-06): three sets of sample answers
+
+The owner asked for three different sample answers per question, with a button to switch between them.
+
+- `speaking_questions.samples` is now a list of up to three sets (`SPEAKING_SAMPLE_SETS`), each a natural and an
+  academic answer with their notes; migration 0037 turned any single set into a list of one. The sets are approved
+  together (`approveSpeakingSamples` takes one to three).
+- The `speaking.samples` job (`sets: 3`) writes the sets one after another; from the second on, Qwen3-4B is shown the
+  answers already written and asked for clearly different ones (other ideas, examples and wording), a little warmer
+  (temperature 0.8). Checked live: three clearly different B1 sets ("hiking by a lake", "a lazy day at home", "frisbee
+  in the park") in about 25 seconds.
+- CMS: "Sample 1 / 2 / 3" tabs, each with its natural and academic answer; "✓ Approve all 3 sets".
+- Learners: "Sample 1 of 3" and "🔄 Another sample", which goes through the sets and back to the first (and stops a
+  sample being read aloud).

@@ -60,4 +60,25 @@ def test_making_questions_skips_repeats_of_the_bank() -> None:
         "and explain why you like it",
     ]
     samples = make_samples(writer, "What do you do?", [], "A2", 1)
-    assert set(samples) == {"natural", "academic"}
+    sets = samples["sets"]
+    assert isinstance(sets, list) and len(sets) == 3
+
+
+def test_three_different_sets_each_shown_the_earlier_answers() -> None:
+    asked: list[list[str]] = []
+
+    class Recording(FakeSpeakingWriter):
+        def samples(self, question, prompts, level, part, earlier=()):  # type: ignore[no-untyped-def]
+            asked.append(list(earlier))
+            return super().samples(question, prompts, level, part, earlier)
+
+    made = make_samples(Recording(), "Describe a park.", ["where it is"], "B1", 2, sets=3)
+    sets = made["sets"]
+    assert isinstance(sets, list)
+    assert [s["natural"]["text"] for s in sets] == [
+        "Well, honestly, I love it. (B1, sample 1)",
+        "Well, honestly, I love it. (B1, sample 2)",
+        "Well, honestly, I love it. (B1, sample 3)",
+    ]
+    # The second set is asked knowing the first's two answers, the third knowing four.
+    assert [len(e) for e in asked] == [0, 2, 4]

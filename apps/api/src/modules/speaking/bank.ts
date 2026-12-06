@@ -33,6 +33,7 @@ const MAX_TOPIC = 60;
 const MAX_SAMPLE = 3000;
 const MAX_PROMPTS = 5;
 const MAX_PROMPT = 150;
+const SETS = schema.SPEAKING_SAMPLE_SETS;
 /** Every question in a level and part is checked for repeats; a bound far above any bank this site will have. */
 const POOL = 2000;
 
@@ -235,6 +236,7 @@ async function queueSamples(tx: Tx, row: Row, actorUserId: string | null, approv
       prompts: row.prompts,
       level: row.level,
       part: row.part,
+      sets: SETS,
       approve,
     },
   });
@@ -264,7 +266,8 @@ const madeQuestions = z.strictObject({
     .max(50),
 });
 const sample = z.object({ text: z.string().max(MAX_SAMPLE), note: z.string().max(500) });
-const madeSamples = z.object({ natural: sample, academic: sample });
+const sampleSet = z.object({ natural: sample, academic: sample });
+const madeSamples = z.object({ sets: z.array(sampleSet).min(1).max(SETS) });
 
 /** New questions are saved as drafts; exact repeats and anything naming a real exam are skipped. */
 export async function completeQuestionsJob(tx: Tx, job: JobRow, raw: unknown) {
@@ -316,9 +319,8 @@ export async function completeQuestionsJob(tx: Tx, job: JobRow, raw: unknown) {
 /** Drafted sample answers replace the question's (approved ones too: the admin asked for new ones). */
 export async function completeSamplesJob(tx: Tx, job: JobRow, raw: unknown) {
   const parsed = madeSamples.safeParse(raw);
-  if (!parsed.success || !tidy(parsed.data.natural.text) || !tidy(parsed.data.academic.text)) {
-    throw invalid("The job's result isn't valid");
-  }
+  const sets = parsed.success ? parsed.data.sets.filter((x) => tidy(x.natural.text) && tidy(x.academic.text)) : [];
+  if (!sets.length) throw invalid("The job's result isn't valid");
   const payload = job.payloadJson as { questionId: string; question: string; approve?: boolean };
   const [row] = await tx.select().from(questions).where(eq(questions.id, payload.questionId));
   // The question changed (or went) while they were being made: they don't fit it any more.
@@ -326,11 +328,11 @@ export async function completeSamplesJob(tx: Tx, job: JobRow, raw: unknown) {
     await markSucceeded(tx, job, { stale: true });
     return true;
   }
-  const exam = refersToExam(parsed.data.natural.text) || refersToExam(parsed.data.academic.text);
+  const exam = sets.some((x) => refersToExam(x.natural.text) || refersToExam(x.academic.text));
   const approved = Boolean(payload.approve) && !exam;
   await tx
     .update(questions)
-    .set({ samples: parsed.data, samplesStatus: approved ? "APPROVED" : "DRAFT" })
+    .set({ samples: sets, samplesStatus: approved ? "APPROVED" : "DRAFT" })
     .where(eq(questions.id, row.id));
   if (approved) {
     await audit(tx, {
@@ -341,7 +343,7 @@ export async function completeSamplesJob(tx: Tx, job: JobRow, raw: unknown) {
       entityId: row.id,
     });
   }
-  await markSucceeded(tx, job, { saved: true, approved });
+  await markSucceeded(tx, job, { saved: true, sets: sets.length, approved });
   return true;
 }
 
@@ -399,7 +401,7 @@ export async function setStatus(db: Database, actorUserId: string, siteId: strin
       entityId: row.id,
     });
     // Approving makes the sample answers it was made with (only now, so rejected questions cost no AI time).
-    if (status === "APPROVED" && row.status !== "APPROVED" && row.auto?.samples && !row.samples) {
+    if (status === "APPROVED" && row.status !== "APPROVED" && row.auto?.samples && !row.samples?.length) {
       if (!(await isLooking(tx, siteId, samplesPrefix(row.id)))) {
         await queueSamples(tx, row, actorUserId, row.auto.approve);
       }
@@ -424,7 +426,7 @@ export async function deleteQuestion(db: Database, actorUserId: string, siteId: 
   });
 }
 
-function cleanSamples(input: SpeakingSamples): SpeakingSamples {
+function cleanSet(input: SpeakingSamples): SpeakingSamples {
   const one = (s: { text: string; note: string }, what: string) => {
     const text = s.text.trim().replace(/[ \t]+/g, " ");
     if (!text) throw invalid(`Write the ${what} sample answer`);
@@ -442,9 +444,10 @@ export async function approveSamples(
   actorUserId: string,
   siteId: string,
   id: string,
-  input: SpeakingSamples
+  input: readonly SpeakingSamples[]
 ) {
-  const samples = cleanSamples(input);
+  if (!input.length || input.length > SETS) throw invalid(`A question has one to ${SETS} sets of sample answers`);
+  const samples = input.map(cleanSet);
   return db.transaction(async (tx) => {
     const row = await approvedQuestion(tx, siteId, id);
     await tx.update(questions).set({ samples, samplesStatus: "APPROVED" }).where(eq(questions.id, row.id));
@@ -454,6 +457,7 @@ export async function approveSamples(
       action: "speaking.samples.approved",
       entityType: "speaking_question",
       entityId: row.id,
+      data: { sets: samples.length },
     });
     return question(tx, siteId, row.id);
   });

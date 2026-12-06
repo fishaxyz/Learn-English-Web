@@ -27,29 +27,37 @@ const primary =
 
 type Notice = { tone: "good" | "bad"; text: string } | null;
 
-/** A question's sample answers: make them, edit them, approve them (ADR 0042). */
+type Answer = { text: string; note: string };
+type SampleSet = { natural: Answer; academic: Answer };
+const copySets = (sets: readonly SampleSet[] | null | undefined): SampleSet[] =>
+  (sets ?? []).map((x) => ({ natural: { ...x.natural }, academic: { ...x.academic } }));
+
+/**
+ * A question's sample answers (ADR 0042): three sets, each a different way of answering (natural and academic).
+ * Make them, switch between them, edit them, approve them all together.
+ */
 function Samples({ q, siteId, onDone }: { q: SpeakingQuestion; siteId: string; onDone: (notice: Notice) => void }) {
   const [pending, start] = useTransition();
-  const [natural, setNatural] = useState(q.samples?.natural ?? { text: "", note: "" });
-  const [academic, setAcademic] = useState(q.samples?.academic ?? { text: "", note: "" });
+  const [sets, setSets] = useState<SampleSet[]>(() => copySets(q.samples));
+  const [at, setAt] = useState(0);
   // New samples from the AI replace what's shown (the admin's unsaved edits too: they asked for new ones).
   const [seen, setSeen] = useState(q.samples);
   if (q.samples !== seen) {
     setSeen(q.samples);
-    setNatural(q.samples?.natural ?? { text: "", note: "" });
-    setAcademic(q.samples?.academic ?? { text: "", note: "" });
+    setSets(copySets(q.samples));
+    setAt(0);
   }
   const working = q.samplesState === "WORKING";
   const make = () =>
     start(async () => {
       const r = await actions.generateSamples(siteId, q.id);
-      onDone(r.ok ? { tone: "good", text: "Making the sample answers…" } : { tone: "bad", text: r.message });
+      onDone(r.ok ? { tone: "good", text: "Making three sets of sample answers…" } : { tone: "bad", text: r.message });
     });
-  if (!q.samples) {
+  if (!sets.length) {
     return (
       <div className="flex flex-wrap items-center gap-3 rounded-xl bg-paper px-3 py-2 text-sm">
         {working ? (
-          <span className="text-muted">✨ The local AI is writing the sample answers…</span>
+          <span className="text-muted">✨ The local AI is writing three sets of sample answers…</span>
         ) : (
           <>
             <span className="text-muted">
@@ -63,27 +71,33 @@ function Samples({ q, siteId, onDone }: { q: SpeakingQuestion; siteId: string; o
       </div>
     );
   }
-  const box = (
-    label: string,
-    value: { text: string; note: string },
-    set: (v: { text: string; note: string }) => void
-  ) => (
-    <div className="flex flex-col gap-1.5">
-      <label className="flex flex-col gap-1 text-sm font-medium">
-        {label}
-        <textarea
-          rows={5}
-          className={field}
-          value={value.text}
-          onChange={(e) => set({ ...value, text: e.target.value })}
-        />
-      </label>
-      <label className="flex flex-col gap-1 text-xs text-muted">
-        What makes it so
-        <input className={field} value={value.note} onChange={(e) => set({ ...value, note: e.target.value })} />
-      </label>
-    </div>
-  );
+  const current = sets[Math.min(at, sets.length - 1)] ?? sets[0];
+  const change = (kind: "natural" | "academic", value: Answer) =>
+    setSets((all) => all.map((x, i) => (i === at ? { ...x, [kind]: value } : x)));
+  const box = (label: string, kind: "natural" | "academic") => {
+    const value = current?.[kind] ?? { text: "", note: "" };
+    return (
+      <div className="flex flex-col gap-1.5">
+        <label className="flex flex-col gap-1 text-sm font-medium">
+          {label}
+          <textarea
+            rows={5}
+            className={field}
+            value={value.text}
+            onChange={(e) => change(kind, { ...value, text: e.target.value })}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-xs text-muted">
+          What makes it so
+          <input
+            className={field}
+            value={value.note}
+            onChange={(e) => change(kind, { ...value, note: e.target.value })}
+          />
+        </label>
+      </div>
+    );
+  };
   return (
     <div className="flex flex-col gap-3 rounded-xl bg-paper p-3">
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -99,9 +113,23 @@ function Samples({ q, siteId, onDone }: { q: SpeakingQuestion; siteId: string; o
           {working ? "Making again…" : "✨ Make again"}
         </button>
       </div>
-      <div className="grid gap-3 md:grid-cols-2">
-        {box("Natural", natural, setNatural)}
-        {box("Academic", academic, setAcademic)}
+      <div role="tablist" aria-label="Sample sets" className="flex gap-2">
+        {sets.map((_, i) => (
+          <button
+            key={i}
+            type="button"
+            role="tab"
+            aria-selected={i === at}
+            onClick={() => setAt(i)}
+            className="rounded-full border border-line px-3 py-1 text-sm font-semibold aria-selected:border-ink aria-selected:bg-ink aria-selected:text-paper"
+          >
+            Sample {i + 1}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" aria-label={`Sample ${at + 1}`} className="grid gap-3 md:grid-cols-2">
+        {box("Natural", "natural")}
+        {box("Academic", "academic")}
       </div>
       <button
         type="button"
@@ -109,12 +137,16 @@ function Samples({ q, siteId, onDone }: { q: SpeakingQuestion; siteId: string; o
         disabled={pending}
         onClick={() =>
           start(async () => {
-            const r = await actions.approveSamples(siteId, q.id, { natural, academic });
-            onDone(r.ok ? { tone: "good", text: "Sample answers approved." } : { tone: "bad", text: r.message });
+            const r = await actions.approveSamples(siteId, q.id, sets);
+            onDone(
+              r.ok
+                ? { tone: "good", text: `Sample answers approved (${sets.length} sets).` }
+                : { tone: "bad", text: r.message }
+            );
           })
         }
       >
-        {q.samplesStatus === "APPROVED" ? "Save changes" : "✓ Approve sample answers"}
+        {q.samplesStatus === "APPROVED" ? "Save changes" : `✓ Approve all ${sets.length} sets`}
       </button>
     </div>
   );

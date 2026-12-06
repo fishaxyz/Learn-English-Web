@@ -37,7 +37,8 @@ type SpeakingBankQuestion {
   "The latest job making its sample answers."
   samplesState: VocabularySuggestionsState!
   samplesStatus: WritingBankStatus
-  samples: WritingSamples
+  "Up to three sets of sample answers, each a different way of answering (natural and academic)."
+  samples: [WritingSamples!]
   auto: SpeakingBankAuto
   createdAt: DateTime!
 }
@@ -68,7 +69,8 @@ type PublicSpeakingQuestion {
   text: String!
   prompts: [String!]!
   topic: String
-  samples: WritingSamples
+  "Its approved sets of sample answers (up to three), or null."
+  samples: [WritingSamples!]
 }
 
 "An approved speaking question in the list a learner browses."
@@ -110,8 +112,8 @@ extend type Mutation {
   setSpeakingQuestionStatus(siteId: ID!, id: ID!, status: WritingQuestionStatus!): SpeakingBankQuestion!
   "Admins: reject (delete) a question, with its sample answers."
   deleteSpeakingQuestion(siteId: ID!, id: ID!): Boolean!
-  "Admins: draft natural and academic sample answers for an approved question (in the background)."
+  "Admins: draft three sets of natural and academic sample answers for an approved question (in the background)."
   generateSpeakingSamples(siteId: ID!, id: ID!): Boolean!
-  "Admins: approve a question's sample answers, with their edits."
-  approveSpeakingSamples(siteId: ID!, id: ID!, samples: WritingSamplesInput!): SpeakingBankQuestion!
+  "Admins: approve a question's sets of sample answers (one to three), with their edits."
+  approveSpeakingSamples(siteId: ID!, id: ID!, samples: [WritingSamplesInput!]!): SpeakingBankQuestion!
 }

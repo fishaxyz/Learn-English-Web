@@ -19,7 +19,7 @@ const STATUS = `mutation($siteId: ID!, $id: ID!, $status: WritingQuestionStatus!
   setSpeakingQuestionStatus(siteId: $siteId, id: $id, status: $status) { status samplesState } }`;
 const DELETE = `mutation($siteId: ID!, $id: ID!) { deleteSpeakingQuestion(siteId: $siteId, id: $id) }`;
 const SAMPLES = `mutation($siteId: ID!, $id: ID!) { generateSpeakingSamples(siteId: $siteId, id: $id) }`;
-const APPROVE_SAMPLES = `mutation($siteId: ID!, $id: ID!, $samples: WritingSamplesInput!) {
+const APPROVE_SAMPLES = `mutation($siteId: ID!, $id: ID!, $samples: [WritingSamplesInput!]!) {
   approveSpeakingSamples(siteId: $siteId, id: $id, samples: $samples) { samplesStatus samples { natural { text } } } }`;
 const CLAIM = `mutation($types: [String!]!) { claimJob(types: $types) { id payload claimToken } }`;
 const COMPLETE = `mutation($job: ID!, $token: String!, $result: JobPayload!) {
@@ -161,8 +161,13 @@ describe.skipIf(!testDatabaseUrl)("the speaking bank", () => {
     expect(learner.data?.randomSpeakingQuestion).toMatchObject({ id: trip!.id, prompts: trip!.prompts, samples: null });
 
     const job = await claim("speaking.samples");
-    expect(job?.payload).toMatchObject({ question: trip!.text, prompts: trip!.prompts, level: "B1", part: 2 });
-    expect((await complete(job!, SAMPLE_RESULT)).errors).toBeUndefined();
+    // Three sets: three different ways of answering, each natural and academic.
+    expect(job?.payload).toMatchObject({ question: trip!.text, prompts: trip!.prompts, level: "B1", part: 2, sets: 3 });
+    const three = [1, 2, 3].map((n) => ({
+      natural: { ...SAMPLE_RESULT.natural, text: `${SAMPLE_RESULT.natural.text} ${n}` },
+      academic: { ...SAMPLE_RESULT.academic, text: `${SAMPLE_RESULT.academic.text} ${n}` },
+    }));
+    expect((await complete(job!, { sets: three })).errors).toBeUndefined();
     const drafted = (await bank({ status: "APPROVED" })).questions[0];
     expect(drafted).toMatchObject({ samplesState: "DONE", samplesStatus: "DRAFT" });
     // Drafted samples aren't for learners yet.
@@ -175,19 +180,34 @@ describe.skipIf(!testDatabaseUrl)("the speaking bank", () => {
       {
         siteId: site(),
         id: trip!.id,
-        samples: { ...SAMPLE_RESULT, natural: { text: " Well, the beach! ", note: "Friendly." } },
+        samples: [{ ...three[0]!, natural: { text: " Well, the beach! ", note: "Friendly." } }, three[1], three[2]],
       },
       owner()
     );
     expect(ok.data?.approveSpeakingSamples).toEqual({
       samplesStatus: "APPROVED",
-      samples: { natural: { text: "Well, the beach!" } },
+      samples: [
+        { natural: { text: "Well, the beach!" } },
+        { natural: { text: three[1]!.natural.text } },
+        { natural: { text: three[2]!.natural.text } },
+      ],
     });
     const got = (await h.gql(RANDOM, { level: "B1", part: "PART_2" })).data?.randomSpeakingQuestion as {
-      samples: { natural: { text: string }; academic: { text: string } };
+      samples: { natural: { text: string }; academic: { text: string } }[];
     };
-    expect(got.samples.natural.text).toBe("Well, the beach!");
-    expect(got.samples.academic.text).toBe(SAMPLE_RESULT.academic.text);
+    expect(got.samples.map((x) => x.natural.text)).toEqual([
+      "Well, the beach!",
+      three[1]!.natural.text,
+      three[2]!.natural.text,
+    ]);
+    expect(got.samples[0]!.academic.text).toBe(three[0]!.academic.text);
+    // One to three sets only.
+    const tooMany = await h.gql(
+      APPROVE_SAMPLES,
+      { siteId: site(), id: trip!.id, samples: [...three, three[0]] },
+      owner()
+    );
+    expect(codeOf(tooMany)).toBe("VALIDATION_ERROR");
     // The list for browsing: approved only, by level and part. A1 is asked as A2: none there.
     expect((await h.gql(LIST, { level: "B1", part: "PART_2" })).data?.speakingQuestions).toEqual([
       { id: trip!.id, text: trip!.text },

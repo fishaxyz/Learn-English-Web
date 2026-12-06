@@ -70,6 +70,10 @@ function Listen({ text }: { text: string }) {
 /** The question, then its two sample answers, folded away until the learner has tried their own. */
 function QuestionView({ q }: { q: SpeakingQuestion }) {
   const [shown, setShown] = useState(false);
+  // Which of the question's sets of sample answers is shown (ADR 0042: up to three ways of answering).
+  const [which, setWhich] = useState(0);
+  const sets = q.samples ?? [];
+  const set = sets[which % Math.max(sets.length, 1)];
   const part = PARTS.find((p) => p.id === q.part);
   return (
     <article
@@ -94,7 +98,7 @@ function QuestionView({ q }: { q: SpeakingQuestion }) {
         </div>
       ) : null}
       {part ? <p className="rounded-2xl bg-paper px-4 py-3 text-sm text-muted">💡 {part.tip}</p> : null}
-      {q.samples ? (
+      {set ? (
         <div className="flex flex-col gap-3">
           <button
             type="button"
@@ -105,12 +109,29 @@ function QuestionView({ q }: { q: SpeakingQuestion }) {
             {shown ? "Hide the sample answers" : "Show sample answers"}
           </button>
           {!shown ? <p className="text-sm text-muted">Say your own answer out loud first, then compare.</p> : null}
+          {shown && sets.length > 1 ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <p aria-live="polite" className="text-sm font-semibold text-ink">
+                Sample {(which % sets.length) + 1} of {sets.length}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
+                  setWhich((w) => (w + 1) % sets.length);
+                }}
+                className="rounded-full border border-line bg-surface px-4 py-1.5 text-sm font-semibold hover:border-accent"
+              >
+                🔄 Another sample
+              </button>
+            </div>
+          ) : null}
           {shown ? (
-            <div className="grid gap-4 md:grid-cols-2">
+            <div key={which} className="grid gap-4 md:grid-cols-2">
               {(
                 [
-                  ["Natural", "Relaxed, everyday English", q.samples.natural],
-                  ["Academic", "More formal and precise", q.samples.academic],
+                  ["Natural", "Relaxed, everyday English", set.natural],
+                  ["Academic", "More formal and precise", set.academic],
                 ] as const
               ).map(([name, kind, sample]) => (
                 <section

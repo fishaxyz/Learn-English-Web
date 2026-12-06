@@ -260,6 +260,13 @@
       "when": 1796533814893,
       "tag": "0036_speaking_bank",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796539140840,
+      "tag": "0037_speaking_sample_sets",
+      "breakpoints": true
     }
   ]
 }

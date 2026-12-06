@@ -46,7 +46,11 @@ test("an admin makes and approves speaking questions, and learners practise with
   await page.getByRole("button", { name: /^Approved/ }).click();
   const approved = list.getByRole("listitem").filter({ hasText: topic });
   await expect(approved.getByText("Approved", { exact: true })).toBeVisible({ timeout: 60_000 });
-  await expect(approved.getByLabel("Natural")).toHaveValue("Well, honestly, I love it. (C1)");
+  // Three sets, each a different way of answering: switch between them.
+  await expect(approved.getByRole("tab")).toHaveText(["Sample 1", "Sample 2", "Sample 3"]);
+  await expect(approved.getByLabel("Natural")).toHaveValue("Well, honestly, I love it. (C1, sample 1)");
+  await approved.getByRole("tab", { name: "Sample 3" }).click();
+  await expect(approved.getByLabel("Natural")).toHaveValue("Well, honestly, I love it. (C1, sample 3)");
 
   // Learners: the Speaking page, C1, Part 2; pick it from the list; try first, then show the samples.
   await page.goto(`${WEBSITE}/speaking`);
@@ -60,13 +64,23 @@ test("an admin makes and approves speaking questions, and learners practise with
   const question = page.getByRole("article");
   await expect(question.getByRole("heading", { level: 2 })).toHaveText(kept);
   await expect(question.getByText("You should say:")).toBeVisible();
-  await expect(question.getByText("Well, honestly, I love it. (C1)")).toBeHidden();
+  await expect(question.getByText("Well, honestly, I love it.", { exact: false })).toBeHidden();
   await question.getByRole("button", { name: "Show sample answers" }).click();
+  await expect(question.getByText("Sample 1 of 3")).toBeVisible();
   await expect(question.getByRole("region", { name: "Natural sample answer" })).toContainText(
-    "Well, honestly, I love it. (C1)"
+    "Well, honestly, I love it. (C1, sample 1)"
   );
   await expect(question.getByRole("region", { name: "Academic sample answer" })).toContainText(
-    "I would say it is particularly rewarding. (C1)"
+    "I would say it is particularly rewarding. (C1, sample 1)"
   );
+  // "Another sample" goes through the three sets, then back to the first.
+  const another = question.getByRole("button", { name: "🔄 Another sample" });
+  await another.click();
+  await expect(question.getByText("Sample 2 of 3")).toBeVisible();
+  await expect(question.getByRole("region", { name: "Natural sample answer" })).toContainText("(C1, sample 2)");
+  await another.click();
+  await another.click();
+  await expect(question.getByText("Sample 1 of 3")).toBeVisible();
+  await expect(question.getByRole("region", { name: "Academic sample answer" })).toContainText("(C1, sample 1)");
   await expect(question.getByRole("button", { name: "🔊 Listen" })).toHaveCount(2);
 });

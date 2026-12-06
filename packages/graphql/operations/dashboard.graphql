@@ -1067,7 +1067,7 @@ mutation GenerateSpeakingSamples($siteId: ID!, $id: ID!) {
   generateSpeakingSamples(siteId: $siteId, id: $id)
 }
 
-mutation ApproveSpeakingSamples($siteId: ID!, $id: ID!, $samples: WritingSamplesInput!) {
+mutation ApproveSpeakingSamples($siteId: ID!, $id: ID!, $samples: [WritingSamplesInput!]!) {
   approveSpeakingSamples(siteId: $siteId, id: $id, samples: $samples) {
     ...SpeakingBankQuestionFields
   }

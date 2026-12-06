@@ -4,8 +4,10 @@ import { cefrLevel, createdAt, id, updatedAt } from "./common";
 import { sites, users } from "./identity";
 import type { WritingSamples } from "./writing";
 
-/** A speaking question's sample answers: a natural and an academic one, each with what makes it so. */
+/** One way of answering a speaking question: a natural and an academic answer, each with what makes it so. */
 export type SpeakingSamples = WritingSamples;
+/** How many sample-answer sets a question gets (ADR 0042, update): learners switch between them. */
+export const SPEAKING_SAMPLE_SETS = 3;
 
 /**
  * What to do once a question is approved, chosen when it was made (ADR 0042): make its sample answers, and whether
@@ -40,8 +42,9 @@ export const speakingQuestions = pgTable(
     topic: text(),
     /** DRAFT (made by the model, waiting for an admin), APPROVED (learners get it) or ARCHIVED. */
     status: text().notNull().default("DRAFT"),
-    samples: jsonb().$type<SpeakingSamples>(),
-    /** DRAFT or APPROVED once sample answers exist. */
+    /** Up to SPEAKING_SAMPLE_SETS sets of sample answers, each a different way of answering. */
+    samples: jsonb().$type<SpeakingSamples[]>(),
+    /** DRAFT or APPROVED once sample answers exist (all the sets together). */
     samplesStatus: text(),
     auto: jsonb().$type<SpeakingAuto>(),
     createdBy: uuid().references(() => users.id, { onDelete: "set null" }),

@@ -313,6 +313,8 @@ class SpeakingSamplesPayload(BaseModel):
     prompts: list[str] = Field(default_factory=list, max_length=5)
     level: BankLevel
     part: Literal[1, 2, 3]
+    # How many different sets of sample answers to write (ADR 0042, update).
+    sets: int = Field(default=3, ge=1, le=3)
 
 
 class LessonWritePayload(BaseModel):
@@ -507,7 +509,7 @@ class JobRunner:
                 result = {"ai": not self._fake_translations, "questions": made}
             elif job.type == "speaking.samples":
                 s = SpeakingSamplesPayload.model_validate(job.payload)
-                result = make_speaking_samples(writer, s.question, s.prompts, s.level, s.part)
+                result = make_speaking_samples(writer, s.question, s.prompts, s.level, s.part, s.sets, keep_alive=renew)
             else:
                 raise ProviderError(f"unknown job type {job.type}", retryable=False)
         except SpeakingError as error:

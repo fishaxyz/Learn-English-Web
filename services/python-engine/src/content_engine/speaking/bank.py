@@ -163,11 +163,20 @@ class SpeakingWriter:
                 return made
         raise SpeakingError("no usable question")
 
-    def samples(self, question: str, prompts: Sequence[str], level: str, part: int) -> tuple[Sample, Sample]:
+    def samples(
+        self, question: str, prompts: Sequence[str], level: str, part: int, earlier: Sequence[str] = ()
+    ) -> tuple[Sample, Sample]:
         low, high = SAMPLE_WORDS.get(part, SAMPLE_WORDS[1]).get(level, (40, 80))
         card = "".join(f"\n- {p}" for p in prompts)
+        # Each set is another way of answering: the earlier ones are shown so this one takes a different angle.
+        others = (
+            "\nThese answers were already written; yours must be clearly different (other ideas, examples and "
+            "wording, maybe another opinion):\n" + "\n".join(f"- {e[:400]}" for e in earlier) + "\n"
+            if earlier
+            else ""
+        )
         prompt = (
-            f"Question ({level} level): {question}{card}\n\n"
+            f"Question ({level} level): {question}{card}\n{others}\n"
             f"Write two spoken answers to it, each {low} to {high} words:\n"
             "1. NATURAL: relaxed, everyday spoken English, with contractions and a friendly tone.\n"
             "2. ACADEMIC: polished, formal spoken English, with precise vocabulary, linking words and no slang.\n"
@@ -177,7 +186,7 @@ class SpeakingWriter:
             "ACADEMIC: <the academic answer>\nACADEMIC NOTE: <one sentence>"
         )
         for _ in range(3):
-            made = parse_samples(self._ask(SAMPLES_SYSTEM, prompt, 300 + high * 4, 0.6))
+            made = parse_samples(self._ask(SAMPLES_SYSTEM, prompt, 300 + high * 4, 0.8 if earlier else 0.6))
             if made:
                 return made
         raise SpeakingError("no usable sample answers")
@@ -198,10 +207,15 @@ class FakeSpeakingWriter:
             return Question(f"Why do people today care about {subject}? ({level} {n})", [])
         return Question(f"What do you usually do in your {subject}? ({level} {n})", [])
 
-    def samples(self, question: str, prompts: Sequence[str], level: str, part: int) -> tuple[Sample, Sample]:
+    def samples(
+        self, question: str, prompts: Sequence[str], level: str, part: int, earlier: Sequence[str] = ()
+    ) -> tuple[Sample, Sample]:
+        n = len(earlier) // 2 + 1  # each earlier set gave two answers
         return (
-            Sample(f"Well, honestly, I love it. ({level})", "Everyday words and a relaxed tone."),
-            Sample(f"I would say it is particularly rewarding. ({level})", "Formal words and linking phrases."),
+            Sample(f"Well, honestly, I love it. ({level}, sample {n})", "Everyday words and a relaxed tone."),
+            Sample(
+                f"I would say it is particularly rewarding. ({level}, sample {n})", "Formal words and linking phrases."
+            ),
         )
 
 
@@ -233,10 +247,26 @@ def make_questions(
 
 
 def make_samples(
-    writer: SpeakingWriter | FakeSpeakingWriter, question: str, prompts: Sequence[str], level: str, part: int
+    writer: SpeakingWriter | FakeSpeakingWriter,
+    question: str,
+    prompts: Sequence[str],
+    level: str,
+    part: int,
+    sets: int = 3,
+    keep_alive: Callable[[], None] = lambda: None,
 ) -> dict[str, object]:
-    natural, academic = writer.samples(question, prompts, level, part)
-    return {
-        "natural": {"text": natural.text, "note": natural.note},
-        "academic": {"text": academic.text, "note": academic.note},
-    }
+    """`sets` different ways of answering, each a natural and an academic answer (ADR 0042, update)."""
+    made: list[dict[str, object]] = []
+    earlier: list[str] = []
+    for n in range(sets):
+        if n:
+            keep_alive()
+        natural, academic = writer.samples(question, prompts, level, part, earlier)
+        earlier += [natural.text, academic.text]
+        made.append(
+            {
+                "natural": {"text": natural.text, "note": natural.note},
+                "academic": {"text": academic.text, "note": academic.note},
+            }
+        )
+    return {"sets": made}
