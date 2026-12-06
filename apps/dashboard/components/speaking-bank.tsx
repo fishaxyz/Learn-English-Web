@@ -30,6 +30,119 @@ const primary =
 type Notice = { tone: "good" | "bad"; text: string } | null;
 
 type Answer = { text: string; note: string };
+const LANGUAGES = [
+  { id: "vi", name: "Vietnamese" },
+  { id: "fr", name: "French" },
+  { id: "de", name: "German" },
+] as const;
+
+/** "Translate…" (ADR 0042): Qwen3-4B translates every saved sample answer into the chosen languages. */
+function TranslatePanel({
+  q,
+  siteId,
+  onClose,
+  onDone,
+}: {
+  q: SpeakingQuestion;
+  siteId: string;
+  onClose: () => void;
+  onDone: (notice: Notice) => void;
+}) {
+  const [chosen, setChosen] = useState<string[]>(["vi"]);
+  const [pending, start] = useTransition();
+  const count = (q.samples ?? []).length * 2;
+  return (
+    <div
+      role="group"
+      aria-label="Translate"
+      className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-3"
+    >
+      <p className="text-sm text-muted">
+        The local AI (Qwen3-4B) translates all {count} saved answers into each language you choose. Learners see them at
+        once; you can correct any of them below each answer.
+      </p>
+      <div className="flex flex-wrap gap-4 text-sm">
+        {LANGUAGES.map((l) => (
+          <label key={l.id} className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={chosen.includes(l.id)}
+              onChange={(e) => setChosen((now) => (e.target.checked ? [...now, l.id] : now.filter((x) => x !== l.id)))}
+            />
+            {l.name}
+          </label>
+        ))}
+      </div>
+      <div className="flex gap-2">
+        <button
+          type="button"
+          className={primary}
+          disabled={pending || !chosen.length}
+          onClick={() =>
+            start(async () => {
+              const r = await actions.generateTranslations(siteId, q.id, chosen);
+              if (r.ok) onClose();
+              onDone(r.ok ? { tone: "good", text: "Translating the answers…" } : { tone: "bad", text: r.message });
+            })
+          }
+        >
+          🌐 Translate
+        </button>
+        <button type="button" className={button} onClick={onClose}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** One answer's translation, correctable: saved when the admin presses Save. */
+function TranslationField({
+  q,
+  siteId,
+  t,
+  onDone,
+}: {
+  q: SpeakingQuestion;
+  siteId: string;
+  t: SpeakingQuestion["translations"][number];
+  onDone: (notice: Notice) => void;
+}) {
+  const [text, setText] = useState(t.text);
+  const [seen, setSeen] = useState(t.text);
+  if (t.text !== seen) {
+    setSeen(t.text);
+    setText(t.text);
+  }
+  const [pending, start] = useTransition();
+  const name = LANGUAGES.find((l) => l.id === t.locale)?.name ?? t.locale;
+  return (
+    <div className="flex flex-col gap-1">
+      <label className="flex flex-col gap-1 text-xs font-medium text-muted">
+        {name}
+        <textarea rows={3} className={field} value={text} onChange={(e) => setText(e.target.value)} />
+      </label>
+      <div className="flex items-center gap-2 text-xs">
+        {text !== t.text ? (
+          <button
+            type="button"
+            className={button}
+            disabled={pending}
+            onClick={() =>
+              start(async () => {
+                const r = await actions.updateTranslation(siteId, q.id, t.locale, t.set, t.kind, text);
+                onDone(r.ok ? { tone: "good", text: `${name} translation saved.` } : { tone: "bad", text: r.message });
+              })
+            }
+          >
+            Save
+          </button>
+        ) : null}
+        {t.stale ? <span className="text-bad">The answer changed since: translate it again.</span> : null}
+      </div>
+    </div>
+  );
+}
 
 /**
  * "Make voice…" (ADR 0042): one ElevenLabs voice reads every saved sample answer of the question (all three sets,
@@ -123,6 +236,8 @@ function Samples({ q, siteId, onDone }: { q: SpeakingQuestion; siteId: string; o
   }
   const working = q.samplesState === "WORKING";
   const [voicing, setVoicing] = useState(false);
+  const [translating, setTranslating] = useState(false);
+  const translateWorking = q.translateState === "WORKING";
   const voiceWorking = q.voiceState === "WORKING";
   const fileOf = (kind: "NATURAL" | "ACADEMIC") => q.voice?.files.find((f) => f.set === at && f.kind === kind);
   const make = () =>
@@ -189,6 +304,11 @@ function Samples({ q, siteId, onDone }: { q: SpeakingQuestion; siteId: string; o
             onChange={(e) => change(kind, { ...value, note: e.target.value })}
           />
         </label>
+        {q.translations
+          .filter((t) => t.set === at && t.kind === (kind === "natural" ? "NATURAL" : "ACADEMIC"))
+          .map((t) => (
+            <TranslationField key={`${t.locale}-${t.set}-${t.kind}`} q={q} siteId={siteId} t={t} onDone={onDone} />
+          ))}
       </div>
     );
   };
@@ -213,6 +333,15 @@ function Samples({ q, siteId, onDone }: { q: SpeakingQuestion; siteId: string; o
           >
             {voiceWorking ? "🎙 Making the voice…" : q.voice ? "🎙 Make voice again…" : "🎙 Make voice…"}
           </button>
+          <button
+            type="button"
+            className={button}
+            disabled={translateWorking}
+            aria-expanded={translating}
+            onClick={() => setTranslating((v) => !v)}
+          >
+            {translateWorking ? "🌐 Translating…" : "🌐 Translate…"}
+          </button>
           <button type="button" className={button} disabled={pending || working} onClick={make}>
             {working ? "Making again…" : "✨ Make again"}
           </button>
@@ -225,6 +354,9 @@ function Samples({ q, siteId, onDone }: { q: SpeakingQuestion; siteId: string; o
         </p>
       ) : null}
       {voicing ? <VoicePanel q={q} siteId={siteId} onClose={() => setVoicing(false)} onDone={onDone} /> : null}
+      {translating ? (
+        <TranslatePanel q={q} siteId={siteId} onClose={() => setTranslating(false)} onDone={onDone} />
+      ) : null}
       <div role="tablist" aria-label="Sample sets" className="flex gap-2">
         {sets.map((_, i) => (
           <button
@@ -419,7 +551,10 @@ export function SpeakingBankAdmin({ siteId, initial }: { siteId: string; initial
     [siteId, filter]
   );
   const working =
-    bank.state === "WORKING" || bank.questions.some((q) => q.samplesState === "WORKING" || q.voiceState === "WORKING");
+    bank.state === "WORKING" ||
+    bank.questions.some(
+      (q) => q.samplesState === "WORKING" || q.voiceState === "WORKING" || q.translateState === "WORKING"
+    );
   useEffect(() => {
     if (!working) return;
     const timer = setInterval(() => void reload(), 4000);

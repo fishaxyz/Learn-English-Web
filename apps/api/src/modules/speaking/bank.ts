@@ -29,6 +29,9 @@ export type SpeakingAuto = schema.SpeakingAuto;
 export const QUESTIONS_JOB = "speaking.questions";
 export const SAMPLES_JOB = "speaking.samples";
 export const VOICE_JOB = "speaking.voice";
+export const TRANSLATE_JOB = "speaking.translate";
+const TRANSLATION_LOCALES = ["vi", "fr", "de"] as const;
+type Locale = (typeof TRANSLATION_LOCALES)[number];
 export const BANK_LEVELS = ["A2", "B1", "B2", "C1"] as const;
 type BankLevel = (typeof BANK_LEVELS)[number];
 export type SpeakingPart = "PART_1" | "PART_2" | "PART_3";
@@ -50,6 +53,7 @@ const partName = (n: number): SpeakingPart => `PART_${n}` as SpeakingPart;
 const questionsKey = () => `speaking-questions:${Date.now()}`;
 const samplesPrefix = (id: string) => `speaking-samples:${id}:`;
 const voicePrefix = (id: string) => `speaking-voice:${id}:`;
+const translatePrefix = (id: string) => `speaking-translate:${id}:`;
 const hashOf = (text: string) => createHash("sha256").update(text).digest("hex");
 /** The longest sample answer one request reads (a Part 2 answer is a few hundred words). */
 const MAX_VOICE_TEXT = 3000;
@@ -140,8 +144,11 @@ async function pool(db: Database | Tx, siteId: string, level: BankLevel, part: n
 async function asAdmin(db: Database | Tx, row: Row) {
   const job = await latestJob(db, row.siteId, samplesPrefix(row.id));
   const voiceJob = await latestJob(db, row.siteId, voicePrefix(row.id));
+  const translateJob = await latestJob(db, row.siteId, translatePrefix(row.id));
   return {
     voiceState: stateOf(voiceJob),
+    translateState: stateOf(translateJob),
+    translations: translationsOf(row, false),
     /** The stored voice and samples, for `withVoice` to turn into links (the resolvers have the storage). */
     raw: { voice: row.voice, samples: row.samples, samplesApproved: row.samplesStatus === "APPROVED" },
     id: row.id,
@@ -479,6 +486,7 @@ export async function approveSamples(
 // --- What learners get: approved questions only, with approved sample answers
 
 const forLearner = (row: Row) => ({
+  translations: row.samplesStatus === "APPROVED" ? translationsOf(row, true) : [],
   raw: { voice: row.voice, samples: row.samples, samplesApproved: row.samplesStatus === "APPROVED" },
   id: row.id,
   level: row.level,
@@ -718,4 +726,144 @@ export async function completeVoiceJob(tx: Tx, job: JobRow, raw: unknown) {
     .where(eq(questions.id, row.id));
   await markSucceeded(tx, job, { files: files.length, provider: parsed.data.provider });
   return true;
+}
+
+// --- The sample answers in other languages (ADR 0042, update): Qwen3-4B translates, learners see them at once
+
+const KIND = { natural: "NATURAL", academic: "ACADEMIC" } as const;
+
+/** The translations, in set, answer and language order; learners only get those whose answer is unchanged. */
+function translationsOf(row: Row, learner: boolean) {
+  const order = (t: schema.SpeakingTranslation) =>
+    t.set * 100 + (t.kind === "natural" ? 0 : 10) + TRANSLATION_LOCALES.indexOf(t.locale);
+  return [...(row.translations ?? [])]
+    .sort((a, b) => order(a) - order(b))
+    .flatMap((t) => {
+      const source = answerOf(row.samples, t.set, t.kind);
+      const stale = source === null || hashOf(source) !== t.sourceHash;
+      return learner && stale ? [] : [{ locale: t.locale, set: t.set, kind: KIND[t.kind], text: t.text, stale }];
+    });
+}
+
+function checkLocales(locales: readonly string[]): Locale[] {
+  const chosen = [...new Set(locales)];
+  if (!chosen.length) throw invalid("Choose at least one language");
+  for (const l of chosen) {
+    if (!(TRANSLATION_LOCALES as readonly string[]).includes(l)) throw invalid("Translations are in vi, fr or de");
+  }
+  return chosen as Locale[];
+}
+
+/** Starts translating every saved sample answer of an approved question into the chosen languages. */
+export async function generateTranslations(
+  db: Database,
+  actorUserId: string,
+  siteId: string,
+  id: string,
+  locales: readonly string[]
+) {
+  const chosen = checkLocales(locales);
+  return db.transaction(async (tx) => {
+    const row = await approvedQuestion(tx, siteId, id);
+    const sets = row.samples ?? [];
+    if (!sets.length) throw conflict("Make the sample answers first");
+    if (await isLooking(tx, siteId, translatePrefix(row.id)))
+      throw conflict("The answers are already being translated");
+    const items = sets.flatMap((set, i) =>
+      (["natural", "academic"] as const).map((kind) => ({
+        set: i,
+        kind,
+        text: set[kind].text,
+        sourceHash: hashOf(set[kind].text),
+      }))
+    );
+    await enqueue(tx, {
+      siteId,
+      type: TRANSLATE_JOB,
+      idempotencyKey: `${translatePrefix(row.id)}${Date.now()}`,
+      createdBy: actorUserId,
+      maxAttempts: 2,
+      payload: { questionId: row.id, level: row.level, locales: chosen, items },
+    });
+    return true;
+  });
+}
+
+const madeTranslation = z.strictObject({
+  locale: z.enum(TRANSLATION_LOCALES),
+  set: z
+    .number()
+    .int()
+    .min(0)
+    .max(SETS - 1),
+  kind: z.enum(["natural", "academic"]),
+  text: z.string().max(MAX_SAMPLE * 2),
+});
+const madeTranslations = z.object({ ai: z.boolean(), items: z.array(madeTranslation).max(SETS * 2 * 3) });
+
+/** The worker's translations replace the question's in those languages (for answers that still read the same). */
+export async function completeTranslateJob(tx: Tx, job: JobRow, raw: unknown) {
+  const parsed = madeTranslations.safeParse(raw);
+  if (!parsed.success) throw invalid("The job's result isn't valid");
+  const payload = job.payloadJson as {
+    questionId: string;
+    locales: Locale[];
+    items: { set: number; kind: "natural" | "academic"; sourceHash: string }[];
+  };
+  const [row] = await tx.select().from(questions).where(eq(questions.id, payload.questionId));
+  if (!row) {
+    await markSucceeded(tx, job, { stale: true });
+    return true;
+  }
+  const made: schema.SpeakingTranslation[] = parsed.data.items.flatMap((t) => {
+    const asked = payload.items.find((i) => i.set === t.set && i.kind === t.kind);
+    const text = t.text.trim();
+    if (!asked || !text || !payload.locales.includes(t.locale)) return [];
+    return [{ locale: t.locale, set: t.set, kind: t.kind, text, sourceHash: asked.sourceHash }];
+  });
+  // Every asked language is replaced, so an answer that couldn't be translated doesn't keep an old translation.
+  const kept = (row.translations ?? []).filter((t) => !payload.locales.includes(t.locale));
+  await tx
+    .update(questions)
+    .set({ translations: [...kept, ...made] })
+    .where(eq(questions.id, row.id));
+  await markSucceeded(tx, job, { saved: made.length, ai: parsed.data.ai });
+  return true;
+}
+
+/** An admin's correction of one translation; it now belongs to the answer as it reads today. */
+export async function updateTranslation(
+  db: Database,
+  actorUserId: string,
+  siteId: string,
+  id: string,
+  locale: string,
+  set: number,
+  kind: "NATURAL" | "ACADEMIC",
+  text: string
+) {
+  const lang = checkLocales([locale])[0] ?? "vi";
+  const k: "natural" | "academic" = kind === "NATURAL" ? "natural" : "academic";
+  const value = text.trim().replace(/[ \t]+/g, " ");
+  if (!value) throw invalid("Write the translation first");
+  if (value.length > MAX_SAMPLE * 2) throw invalid(`A translation can be up to ${MAX_SAMPLE * 2} characters`);
+  return db.transaction(async (tx) => {
+    const row = await approvedQuestion(tx, siteId, id);
+    const source = answerOf(row.samples, set, k);
+    if (source === null) throw notFound("Sample answer");
+    const next = [
+      ...(row.translations ?? []).filter((t) => !(t.locale === lang && t.set === set && t.kind === k)),
+      { locale: lang, set, kind: k, text: value, sourceHash: hashOf(source) },
+    ];
+    await tx.update(questions).set({ translations: next }).where(eq(questions.id, row.id));
+    await audit(tx, {
+      siteId,
+      actorUserId,
+      action: "speaking.translation.edited",
+      entityType: "speaking_question",
+      entityId: row.id,
+      data: { locale: lang, set, kind: k },
+    });
+    return question(tx, siteId, row.id);
+  });
 }

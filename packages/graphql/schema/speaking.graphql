@@ -38,6 +38,18 @@ type SpeakingVoice {
   files: [SpeakingVoiceFile!]!
 }
 
+"A sample answer in another language."
+type SpeakingTranslation {
+  "vi, fr or de."
+  locale: String!
+  "Which set (0, 1 or 2) and which answer."
+  set: Int!
+  kind: SpeakingAnswerKind!
+  text: String!
+  "The answer was edited after it was translated: translate it again."
+  stale: Boolean!
+}
+
 "What to do once a question is approved, chosen when it was made."
 type SpeakingBankAuto {
   "Make its sample answers."
@@ -69,6 +81,9 @@ type SpeakingBankQuestion {
   "The sample answers read aloud, and the latest job making them."
   voice: SpeakingVoice
   voiceState: VocabularySuggestionsState!
+  "The sample answers in other languages, and the latest job translating them."
+  translations: [SpeakingTranslation!]!
+  translateState: VocabularySuggestionsState!
   auto: SpeakingBankAuto
   createdAt: DateTime!
 }
@@ -103,6 +118,8 @@ type PublicSpeakingQuestion {
   samples: [WritingSamples!]
   "The sample answers read aloud (only those that still match their answer), or null."
   voice: SpeakingVoice
+  "The sample answers in other languages (only those that still match their answer)."
+  translations: [SpeakingTranslation!]!
 }
 
 "An approved speaking question in the list a learner browses."
@@ -151,6 +168,20 @@ extend type Mutation {
   in the background. Uses ElevenLabs credits; replaces the question's earlier voice.
   """
   generateSpeakingVoice(siteId: ID!, id: ID!, voiceId: ID!): Boolean!
+  """
+  Admins: Qwen3-4B translates every saved sample answer (all sets, natural and academic) into these languages (vi, fr,
+  de), in the background. Learners see them at once; they replace earlier translations in those languages.
+  """
+  generateSpeakingTranslations(siteId: ID!, id: ID!, locales: [String!]!): Boolean!
+  "Admins: correct one translation of one sample answer."
+  updateSpeakingTranslation(
+    siteId: ID!
+    id: ID!
+    locale: String!
+    set: Int!
+    kind: SpeakingAnswerKind!
+    text: String!
+  ): SpeakingBankQuestion!
   "Admins: approve a question's sets of sample answers (one to three), with their edits."
   approveSpeakingSamples(siteId: ID!, id: ID!, samples: [WritingSamplesInput!]!): SpeakingBankQuestion!
 }

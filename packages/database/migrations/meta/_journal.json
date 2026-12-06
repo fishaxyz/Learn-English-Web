@@ -274,6 +274,13 @@
       "when": 1796540988171,
       "tag": "0038_speaking_voice",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796542563808,
+      "tag": "0039_speaking_translations",
+      "breakpoints": true
     }
   ]
 }

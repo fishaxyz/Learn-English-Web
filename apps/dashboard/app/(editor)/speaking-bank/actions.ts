@@ -6,6 +6,9 @@ import {
   GenerateSpeakingQuestionsDocument,
   GenerateSpeakingSamplesDocument,
   GenerateSpeakingVoiceDocument,
+  GenerateSpeakingTranslationsDocument,
+  UpdateSpeakingTranslationDocument,
+  type SpeakingAnswerKind,
   SetSpeakingQuestionStatusDocument,
   SpeakingBankDocument,
   UpdateSpeakingQuestionDocument,
@@ -100,4 +103,26 @@ export const approveSamples = async (
 export const generateVoice = async (siteId: string, id: string, voiceId: string): Promise<Result<boolean>> =>
   attempt(
     async () => (await editorMutation(GenerateSpeakingVoiceDocument, { siteId, id, voiceId })).generateSpeakingVoice
+  );
+
+/** Qwen3-4B translates every saved sample answer into these languages (ADR 0042). */
+export const generateTranslations = async (siteId: string, id: string, locales: string[]): Promise<Result<boolean>> =>
+  attempt(
+    async () =>
+      (await editorMutation(GenerateSpeakingTranslationsDocument, { siteId, id, locales })).generateSpeakingTranslations
+  );
+
+/** An admin's correction of one translation. */
+export const updateTranslation = async (
+  siteId: string,
+  id: string,
+  locale: string,
+  set: number,
+  kind: SpeakingAnswerKind,
+  text: string
+): Promise<Result<unknown>> =>
+  attempt(
+    async () =>
+      (await editorMutation(UpdateSpeakingTranslationDocument, { siteId, id, locale, set, kind, text }))
+        .updateSpeakingTranslation
   );

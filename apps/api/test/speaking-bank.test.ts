@@ -306,4 +306,84 @@ describe.skipIf(!testDatabaseUrl)("the speaking bank", () => {
     const learnerAfter = (await h.gql(PUBLIC, { id })).data?.speakingQuestion as { voice: { files: unknown[] } };
     expect(learnerAfter.voice.files).toHaveLength(5);
   });
+
+  it("translates every sample answer into the chosen languages; learners see them at once, admins can correct them", async () => {
+    const TRANSLATE = `mutation($siteId: ID!, $id: ID!, $locales: [String!]!) {
+      generateSpeakingTranslations(siteId: $siteId, id: $id, locales: $locales) }`;
+    const FIX = `mutation($siteId: ID!, $id: ID!, $locale: String!, $set: Int!, $kind: SpeakingAnswerKind!, $text: String!) {
+      updateSpeakingTranslation(siteId: $siteId, id: $id, locale: $locale, set: $set, kind: $kind, text: $text) {
+        translations { locale set kind text stale } } }`;
+    const ADMIN = `query($siteId: ID!, $id: ID!) { speakingBankQuestion(siteId: $siteId, id: $id) {
+      translateState translations { locale set kind text stale } } }`;
+    const PUBLIC = `query($id: ID!) { speakingQuestion(id: $id) {
+      samples { natural { text note } academic { text note } } translations { locale set kind text } } }`;
+    const [q] = (await bank({ status: "APPROVED" })).questions;
+    const id = q!.id;
+
+    expect(codeOf(await h.gql(TRANSLATE, { siteId: site(), id, locales: ["es"] }, owner()))).toBe("VALIDATION_ERROR");
+    expect(codeOf(await h.gql(TRANSLATE, { siteId: site(), id, locales: [] }, owner()))).toBe("VALIDATION_ERROR");
+    expect((await h.gql(TRANSLATE, { siteId: site(), id, locales: ["vi", "fr"] }, owner())).data).toEqual({
+      generateSpeakingTranslations: true,
+    });
+    expect(codeOf(await h.gql(TRANSLATE, { siteId: site(), id, locales: ["de"] }, owner()))).toBe("CONFLICT");
+
+    const job = await claim("speaking.translate");
+    const payload = job!.payload as { locales: string[]; items: { set: number; kind: string; text: string }[] };
+    expect(payload.locales).toEqual(["vi", "fr"]);
+    expect(payload.items).toHaveLength(6);
+    const items = payload.locales.flatMap((locale) =>
+      payload.items.map((i) => ({ locale, set: i.set, kind: i.kind, text: `[${locale}] ${i.text}` }))
+    );
+    expect((await complete(job!, { ai: true, items })).errors).toBeUndefined();
+
+    const admin = (await h.gql(ADMIN, { siteId: site(), id }, owner())).data?.speakingBankQuestion as {
+      translateState: string;
+      translations: { locale: string; set: number; kind: string; text: string; stale: boolean }[];
+    };
+    expect(admin.translateState).toBe("DONE");
+    expect(admin.translations).toHaveLength(12);
+    expect(admin.translations.slice(0, 2).map((t) => [t.locale, t.set, t.kind])).toEqual([
+      ["vi", 0, "NATURAL"],
+      ["fr", 0, "NATURAL"],
+    ]);
+    const learner = (await h.gql(PUBLIC, { id })).data?.speakingQuestion as {
+      samples: { natural: { text: string; note: string }; academic: { text: string; note: string } }[];
+      translations: { locale: string; set: number; kind: string; text: string }[];
+    };
+    expect(learner.translations).toHaveLength(12);
+    expect(learner.translations[0]).toEqual({
+      locale: "vi",
+      set: 0,
+      kind: "NATURAL",
+      text: `[vi] ${learner.samples[0]!.natural.text}`,
+    });
+
+    // An admin's correction.
+    const fixed = await h.gql(
+      FIX,
+      { siteId: site(), id, locale: "vi", set: 1, kind: "ACADEMIC", text: " Tôi cho rằng… " },
+      owner()
+    );
+    const after = (
+      fixed.data?.updateSpeakingTranslation as {
+        translations: { locale: string; set: number; kind: string; text: string }[];
+      }
+    ).translations;
+    expect(after.find((t) => t.locale === "vi" && t.set === 1 && t.kind === "ACADEMIC")?.text).toBe("Tôi cho rằng…");
+
+    // An answer edited after it was translated: stale for admins, gone for learners (in every language).
+    const edited = learner.samples.map((x, i) => ({
+      natural: { text: i === 2 ? "Well, the mountains!" : x.natural.text, note: x.natural.note },
+      academic: x.academic,
+    }));
+    expect((await h.gql(APPROVE_SAMPLES, { siteId: site(), id, samples: edited }, owner())).errors).toBeUndefined();
+    const stale = (
+      (await h.gql(ADMIN, { siteId: site(), id }, owner())).data?.speakingBankQuestion as typeof admin
+    ).translations
+      .filter((t) => t.stale)
+      .map((t) => `${t.locale}:${t.set}:${t.kind}`);
+    expect(stale).toEqual(["vi:2:NATURAL", "fr:2:NATURAL"]);
+    const learnerAfter = (await h.gql(PUBLIC, { id })).data?.speakingQuestion as typeof learner;
+    expect(learnerAfter.translations).toHaveLength(10);
+  });
 });

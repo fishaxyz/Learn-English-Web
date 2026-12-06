@@ -63,6 +63,13 @@ test("an admin makes and approves speaking questions, and learners practise with
   await expect(approved.getByLabel("Natural answer, read aloud")).toBeVisible();
   await expect(approved.getByLabel("Academic answer, read aloud")).toBeVisible();
 
+  // Translations: Vietnamese (ticked by default), made by the stand-in model ("[VI] …"), shown under each answer.
+  await approved.getByRole("button", { name: "🌐 Translate…" }).click();
+  await approved.getByRole("group", { name: "Translate" }).getByRole("button", { name: "🌐 Translate" }).click();
+  await expect(approved.getByLabel("Vietnamese").first()).toHaveValue(/^\[VI\] Well, honestly, I love it\./, {
+    timeout: 60_000,
+  });
+
   // Learners: the Speaking page, C1, Part 2; pick it from the list; try first, then show the samples.
   await page.goto(`${WEBSITE}/speaking`);
   await page.getByRole("group", { name: "Level" }).getByRole("button", { name: "C1" }).click();
@@ -84,11 +91,19 @@ test("an admin makes and approves speaking questions, and learners practise with
   await expect(question.getByRole("region", { name: "Academic sample answer" })).toContainText(
     "I would say it is particularly rewarding. (C1, sample 1)"
   );
+  // The translation in the learner's language (Vietnamese by default), under each answer, following the samples.
+  await question.getByRole("button", { name: "🌐 Show translation (Vietnamese)" }).click();
+  await expect(question.getByRole("region", { name: "Natural sample answer" })).toContainText(
+    "[VI] Well, honestly, I love it. (C1, sample 1)"
+  );
   // "Another sample" goes through the three sets, then back to the first.
   const another = question.getByRole("button", { name: "🔄 Another sample" });
   await another.click();
   await expect(question.getByText("Sample 2 of 3")).toBeVisible();
   await expect(question.getByRole("region", { name: "Natural sample answer" })).toContainText("(C1, sample 2)");
+  await expect(question.getByRole("region", { name: "Natural sample answer" })).toContainText(
+    "[VI] Well, honestly, I love it. (C1, sample 2)"
+  );
   await another.click();
   await another.click();
   await expect(question.getByText("Sample 1 of 3")).toBeVisible();

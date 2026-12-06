@@ -923,6 +923,11 @@ export type Mutation = {
   /** Admins: draft three sets of natural and academic sample answers for an approved question (in the background). */
   generateSpeakingSamples: Scalars['Boolean']['output'];
   /**
+   * Admins: Qwen3-4B translates every saved sample answer (all sets, natural and academic) into these languages (vi, fr,
+   * de), in the background. Learners see them at once; they replace earlier translations in those languages.
+   */
+  generateSpeakingTranslations: Scalars['Boolean']['output'];
+  /**
    * Admins: one ElevenLabs voice reads all of an approved question's sample answers (every set, natural and academic),
    * in the background. Uses ElevenLabs credits; replaces the question's earlier voice.
    */
@@ -1000,6 +1005,8 @@ export type Mutation = {
   updateDraft: EditorialResource;
   /** Admins: edit a question's text, a part 2 card's prompts, or its topic. */
   updateSpeakingQuestion: SpeakingBankQuestion;
+  /** Admins: correct one translation of one sample answer. */
+  updateSpeakingTranslation: SpeakingBankQuestion;
   /** Admins: edit a question's text or topic. */
   updateWritingQuestion: WritingBankQuestion;
   /** Ideas, useful words, sentence structures and a starter for a question, translated into vi, fr or de. */
@@ -1205,6 +1212,13 @@ export type MutationGenerateSpeakingQuestionsArgs = {
 
 export type MutationGenerateSpeakingSamplesArgs = {
   id: Scalars['ID']['input'];
+  siteId: Scalars['ID']['input'];
+};
+
+
+export type MutationGenerateSpeakingTranslationsArgs = {
+  id: Scalars['ID']['input'];
+  locales: Array<Scalars['String']['input']>;
   siteId: Scalars['ID']['input'];
 };
 
@@ -1431,6 +1445,16 @@ export type MutationUpdateSpeakingQuestionArgs = {
 };
 
 
+export type MutationUpdateSpeakingTranslationArgs = {
+  id: Scalars['ID']['input'];
+  kind: SpeakingAnswerKind;
+  locale: Scalars['String']['input'];
+  set: Scalars['Int']['input'];
+  siteId: Scalars['ID']['input'];
+  text: Scalars['String']['input'];
+};
+
+
 export type MutationUpdateWritingQuestionArgs = {
   id: Scalars['ID']['input'];
   siteId: Scalars['ID']['input'];
@@ -1596,6 +1620,8 @@ export type PublicSpeakingQuestion = {
   samples?: Maybe<Array<WritingSamples>>;
   text: Scalars['String']['output'];
   topic?: Maybe<Scalars['String']['output']>;
+  /** The sample answers in other languages (only those that still match their answer). */
+  translations: Array<SpeakingTranslation>;
   /** The sample answers read aloud (only those that still match their answer), or null. */
   voice?: Maybe<SpeakingVoice>;
 };
@@ -2260,6 +2286,9 @@ export type SpeakingBankQuestion = {
   status: WritingQuestionStatus;
   text: Scalars['String']['output'];
   topic?: Maybe<Scalars['String']['output']>;
+  translateState: VocabularySuggestionsState;
+  /** The sample answers in other languages, and the latest job translating them. */
+  translations: Array<SpeakingTranslation>;
   /** The sample answers read aloud, and the latest job making them. */
   voice?: Maybe<SpeakingVoice>;
   voiceState: VocabularySuggestionsState;
@@ -2273,6 +2302,19 @@ export type SpeakingPart =
   | 'PART_2'
   /** A discussion: wider, more abstract questions. */
   | 'PART_3';
+
+/** A sample answer in another language. */
+export type SpeakingTranslation = {
+  __typename?: 'SpeakingTranslation';
+  kind: SpeakingAnswerKind;
+  /** vi, fr or de. */
+  locale: Scalars['String']['output'];
+  /** Which set (0, 1 or 2) and which answer. */
+  set: Scalars['Int']['output'];
+  /** The answer was edited after it was translated: translate it again. */
+  stale: Scalars['Boolean']['output'];
+  text: Scalars['String']['output'];
+};
 
 /** The voice that read a question's sample answers, and its files. */
 export type SpeakingVoice = {
@@ -3046,6 +3088,7 @@ export type ResolversTypes = {
   SpeakingBankOverview: ResolverTypeWrapper<SpeakingBankOverview>;
   SpeakingBankQuestion: ResolverTypeWrapper<SpeakingBankQuestion>;
   SpeakingPart: SpeakingPart;
+  SpeakingTranslation: ResolverTypeWrapper<SpeakingTranslation>;
   SpeakingVoice: ResolverTypeWrapper<SpeakingVoice>;
   SpeakingVoiceFile: ResolverTypeWrapper<SpeakingVoiceFile>;
   String: ResolverTypeWrapper<Scalars['String']['output']>;
@@ -3231,6 +3274,7 @@ export type ResolversParentTypes = {
   SpeakingBankCount: SpeakingBankCount;
   SpeakingBankOverview: SpeakingBankOverview;
   SpeakingBankQuestion: SpeakingBankQuestion;
+  SpeakingTranslation: SpeakingTranslation;
   SpeakingVoice: SpeakingVoice;
   SpeakingVoiceFile: SpeakingVoiceFile;
   String: Scalars['String']['output'];
@@ -3790,6 +3834,7 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   failJob?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationFailJobArgs, 'claimToken' | 'error' | 'jobId' | 'retryable'>>;
   generateSpeakingQuestions?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationGenerateSpeakingQuestionsArgs, 'count' | 'level' | 'part' | 'siteId'>>;
   generateSpeakingSamples?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationGenerateSpeakingSamplesArgs, 'id' | 'siteId'>>;
+  generateSpeakingTranslations?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationGenerateSpeakingTranslationsArgs, 'id' | 'locales' | 'siteId'>>;
   generateSpeakingVoice?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationGenerateSpeakingVoiceArgs, 'id' | 'siteId' | 'voiceId'>>;
   generateWritingHints?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationGenerateWritingHintsArgs, 'id' | 'locale' | 'siteId'>>;
   generateWritingQuestions?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationGenerateWritingQuestionsArgs, 'count' | 'level' | 'siteId'>>;
@@ -3826,6 +3871,7 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   updateDictionaryEntry?: Resolver<ResolversTypes['DictionaryEntry'], ParentType, ContextType, RequireFields<MutationUpdateDictionaryEntryArgs, 'id' | 'input' | 'siteId'>>;
   updateDraft?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationUpdateDraftArgs, 'input'>>;
   updateSpeakingQuestion?: Resolver<ResolversTypes['SpeakingBankQuestion'], ParentType, ContextType, RequireFields<MutationUpdateSpeakingQuestionArgs, 'id' | 'siteId' | 'text'>>;
+  updateSpeakingTranslation?: Resolver<ResolversTypes['SpeakingBankQuestion'], ParentType, ContextType, RequireFields<MutationUpdateSpeakingTranslationArgs, 'id' | 'kind' | 'locale' | 'set' | 'siteId' | 'text'>>;
   updateWritingQuestion?: Resolver<ResolversTypes['WritingBankQuestion'], ParentType, ContextType, RequireFields<MutationUpdateWritingQuestionArgs, 'id' | 'siteId' | 'text'>>;
   writingHints?: Resolver<ResolversTypes['WritingHints'], ParentType, ContextType, RequireFields<MutationWritingHintsArgs, 'language' | 'level' | 'question'>>;
 };
@@ -3918,6 +3964,7 @@ export type PublicSpeakingQuestionResolvers<ContextType = GraphQLContext, Parent
   samples?: Resolver<Maybe<Array<ResolversTypes['WritingSamples']>>, ParentType, ContextType>;
   text?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   topic?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  translations?: Resolver<Array<ResolversTypes['SpeakingTranslation']>, ParentType, ContextType>;
   voice?: Resolver<Maybe<ResolversTypes['SpeakingVoice']>, ParentType, ContextType>;
 };
 
@@ -4203,8 +4250,18 @@ export type SpeakingBankQuestionResolvers<ContextType = GraphQLContext, ParentTy
   status?: Resolver<ResolversTypes['WritingQuestionStatus'], ParentType, ContextType>;
   text?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   topic?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  translateState?: Resolver<ResolversTypes['VocabularySuggestionsState'], ParentType, ContextType>;
+  translations?: Resolver<Array<ResolversTypes['SpeakingTranslation']>, ParentType, ContextType>;
   voice?: Resolver<Maybe<ResolversTypes['SpeakingVoice']>, ParentType, ContextType>;
   voiceState?: Resolver<ResolversTypes['VocabularySuggestionsState'], ParentType, ContextType>;
+};
+
+export type SpeakingTranslationResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['SpeakingTranslation'] = ResolversParentTypes['SpeakingTranslation']> = {
+  kind?: Resolver<ResolversTypes['SpeakingAnswerKind'], ParentType, ContextType>;
+  locale?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  set?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  stale?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  text?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 };
 
 export type SpeakingVoiceResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['SpeakingVoice'] = ResolversParentTypes['SpeakingVoice']> = {
@@ -4585,6 +4642,7 @@ export type Resolvers<ContextType = GraphQLContext> = {
   SpeakingBankCount?: SpeakingBankCountResolvers<ContextType>;
   SpeakingBankOverview?: SpeakingBankOverviewResolvers<ContextType>;
   SpeakingBankQuestion?: SpeakingBankQuestionResolvers<ContextType>;
+  SpeakingTranslation?: SpeakingTranslationResolvers<ContextType>;
   SpeakingVoice?: SpeakingVoiceResolvers<ContextType>;
   SpeakingVoiceFile?: SpeakingVoiceFileResolvers<ContextType>;
   TextAnswer?: TextAnswerResolvers<ContextType>;

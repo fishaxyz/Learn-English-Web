@@ -22,6 +22,7 @@ from .questions.draft import draft_questions
 from .speaking.bank import FakeSpeakingWriter, SpeakingError, SpeakingWriter
 from .speaking.bank import make_questions as make_speaking_questions
 from .speaking.bank import make_samples as make_speaking_samples
+from .speaking.bank import make_translations as make_speaking_translations
 from .translations.chunk_links import fake_chunk_links, link_chunks
 from .translations.chunks import fake_chunks, translate_chunks
 from .translations.translate import fake_translate, translate
@@ -62,6 +63,7 @@ JOB_TYPES = [
     "speaking.questions",
     "speaking.samples",
     "speaking.voice",
+    "speaking.translate",
 ]
 
 
@@ -81,6 +83,7 @@ AI_TYPES = frozenset(
         "lexicon.suggest",
         "speaking.questions",
         "speaking.samples",
+        "speaking.translate",
     }
 )
 # While resting, it says so again this often, in case the API restarted and forgot.
@@ -318,6 +321,20 @@ class SpeakingSamplesPayload(BaseModel):
     sets: int = Field(default=3, ge=1, le=3)
 
 
+class SpeakingTranslateItem(BaseModel):
+    set: int = Field(ge=0, le=2)
+    kind: Literal["natural", "academic"]
+    text: str = Field(min_length=1, max_length=3000)
+
+
+class SpeakingTranslatePayload(BaseModel):
+    """A speaking question's sample answers to translate (ADR 0042), into vi, fr or de."""
+
+    questionId: str
+    locales: list[Literal["vi", "fr", "de"]] = Field(min_length=1, max_length=3)
+    items: list[SpeakingTranslateItem] = Field(min_length=1, max_length=6)
+
+
 class SpeakingVoiceItem(BaseModel):
     set: int = Field(ge=0, le=2)
     kind: Literal["natural", "academic"]
@@ -525,6 +542,11 @@ class JobRunner:
                 q = SpeakingQuestionsPayload.model_validate(job.payload)
                 made = make_speaking_questions(writer, q.level, q.part, q.count, q.topic, q.avoid, keep_alive=renew)
                 result = {"ai": not self._fake_translations, "questions": made}
+            elif job.type == "speaking.translate":
+                t = SpeakingTranslatePayload.model_validate(job.payload)
+                items = [(i.set, i.kind, i.text) for i in t.items]
+                made_items = make_speaking_translations(writer, items, t.locales, keep_alive=renew)
+                result = {"ai": not self._fake_translations, "items": made_items}
             elif job.type == "speaking.samples":
                 s = SpeakingSamplesPayload.model_validate(job.payload)
                 result = make_speaking_samples(writer, s.question, s.prompts, s.level, s.part, s.sets, keep_alive=renew)

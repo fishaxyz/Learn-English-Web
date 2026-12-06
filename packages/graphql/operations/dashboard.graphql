@@ -1023,6 +1023,14 @@ fragment SpeakingBankQuestionFields on SpeakingBankQuestion {
     }
   }
   voiceState
+  translations {
+    locale
+    set
+    kind
+    text
+    stale
+  }
+  translateState
   createdAt
 }
 
@@ -1088,4 +1096,21 @@ mutation ApproveSpeakingSamples($siteId: ID!, $id: ID!, $samples: [WritingSample
 
 mutation GenerateSpeakingVoice($siteId: ID!, $id: ID!, $voiceId: ID!) {
   generateSpeakingVoice(siteId: $siteId, id: $id, voiceId: $voiceId)
+}
+
+mutation GenerateSpeakingTranslations($siteId: ID!, $id: ID!, $locales: [String!]!) {
+  generateSpeakingTranslations(siteId: $siteId, id: $id, locales: $locales)
+}
+
+mutation UpdateSpeakingTranslation(
+  $siteId: ID!
+  $id: ID!
+  $locale: String!
+  $set: Int!
+  $kind: SpeakingAnswerKind!
+  $text: String!
+) {
+  updateSpeakingTranslation(siteId: $siteId, id: $id, locale: $locale, set: $set, kind: $kind, text: $text) {
+    ...SpeakingBankQuestionFields
+  }
 }

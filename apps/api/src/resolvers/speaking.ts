@@ -69,6 +69,14 @@ export const speakingResolvers: Resolvers = {
       const actor = authorize(await ctx.actor(), siteId, "speaking.bank");
       return withVoice(ctx, await bank.approveSamples(ctx.db, actor.user.id, siteId, id, samples));
     },
+    generateSpeakingTranslations: async (_, { siteId, id, locales }, ctx) => {
+      const actor = authorize(await ctx.actor(), siteId, "speaking.bank");
+      return bank.generateTranslations(ctx.db, actor.user.id, siteId, id, locales);
+    },
+    updateSpeakingTranslation: async (_, { siteId, id, locale, set, kind, text }, ctx) => {
+      const actor = authorize(await ctx.actor(), siteId, "speaking.bank");
+      return withVoice(ctx, await bank.updateTranslation(ctx.db, actor.user.id, siteId, id, locale, set, kind, text));
+    },
     generateSpeakingVoice: async (_, { siteId, id, voiceId }, ctx) => {
       const actor = authorize(await ctx.actor(), siteId, "speaking.bank");
       return bank.generateVoice(ctx.db, ctx.voices, actor.user.id, siteId, id, voiceId);

@@ -18,6 +18,15 @@ export type SpeakingVoiceFile = {
   textHash: string;
   durationMs: number;
 };
+/** A sample answer in another language (ADR 0042, update): which answer, the language, the text, and its source's hash. */
+export type SpeakingTranslation = {
+  locale: "vi" | "fr" | "de";
+  set: number;
+  kind: "natural" | "academic";
+  text: string;
+  /** sha256 of the English answer it translates: when the answer is edited, it no longer matches. */
+  sourceHash: string;
+};
 /** The voice that read a question's sample answers (ADR 0042, update), and the files it made. */
 export type SpeakingVoice = {
   voiceId: string;
@@ -68,6 +77,11 @@ export const speakingQuestions = pgTable(
     auto: jsonb().$type<SpeakingAuto>(),
     /** The sample answers read aloud by one ElevenLabs voice, made on an admin's request; null until then. */
     voice: jsonb().$type<SpeakingVoice>(),
+    /** The sample answers in other languages (vi, fr, de), made on an admin's request by Qwen3-4B. */
+    translations: jsonb()
+      .$type<SpeakingTranslation[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
     createdBy: uuid().references(() => users.id, { onDelete: "set null" }),
     decidedBy: uuid().references(() => users.id, { onDelete: "set null" }),
     decidedAt: timestamp({ withTimezone: true }),

@@ -2,8 +2,10 @@
 
 from content_engine.speaking.bank import (
     FakeSpeakingWriter,
+    _translation,
     make_questions,
     make_samples,
+    make_translations,
     parse_question,
     parse_samples,
 )
@@ -82,3 +84,18 @@ def test_three_different_sets_each_shown_the_earlier_answers() -> None:
     ]
     # The second set is asked knowing the first's two answers, the third knowing four.
     assert [len(e) for e in asked] == [0, 2, 4]
+
+
+def test_translations_for_each_answer_and_language() -> None:
+    made = make_translations(FakeSpeakingWriter(), [(0, "natural", "Hi."), (0, "academic", "Greetings.")], ["vi", "fr"])
+    assert [(m["locale"], m["set"], m["kind"], m["text"]) for m in made] == [
+        ("vi", 0, "natural", "[VI] Hi."),
+        ("vi", 0, "academic", "[VI] Greetings."),
+        ("fr", 0, "natural", "[FR] Hi."),
+        ("fr", 0, "academic", "[FR] Greetings."),
+    ]
+
+
+def test_a_translation_loses_the_label_or_quotes_the_model_added() -> None:
+    assert _translation("**Translation:** Xin chào.") == "Xin chào."
+    assert _translation('"Bonjour, je vais bien."') == "Bonjour, je vais bien."

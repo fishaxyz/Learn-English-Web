@@ -77,3 +77,22 @@ voice with the same panel as a reading's voice-over.
 - **Admins** hear each answer in the CMS (short-lived links). **Learners'** 🔊 Listen plays the recording on a lasting
   link (`/media/words/<asset>`, served while the question and its samples are approved), and falls back to the
   browser's own voice when an answer has no recording.
+
+## Update (2026-12-06): translations of the sample answers
+
+The owner asked for each sample-answer set to be translatable, with Qwen3-4B, from a button, shown to learners at
+once (no approval step), still editable by admins.
+
+- **"🌐 Translate…"** in a question's sample answers: tick Vietnamese, French and/or German (Vietnamese by default).
+  The `speaking.translate` job (local-AI work, so it takes the rests) has Qwen3-4B translate every saved answer (all
+  sets, natural and academic) into each language, one request each, answering with the translation only (a label or
+  quotes it adds are taken off). Checked live: natural Vietnamese and French that keep each answer's tone, about three
+  seconds an answer.
+- Stored in `speaking_questions.translations` (migration 0039): per answer and language, the text and a sha256 of
+  the English it translates. Translating again replaces those languages' translations. An admin can correct any
+  translation under its answer (Save); it then belongs to the answer as it reads now.
+- **Stale translations.** An answer edited after it was translated: admins see "The answer changed since: translate it
+  again", and learners don't get that translation.
+- **Learners**: "🌐 Show translation (Vietnamese)" beside "Sample 1 of 3" shows each answer's translation under it, in
+  the language and translation colour from Reading settings; it stays on while they switch samples. The button only
+  shows when the question has translations in that language.

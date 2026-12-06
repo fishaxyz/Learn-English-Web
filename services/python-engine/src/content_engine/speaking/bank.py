@@ -58,6 +58,13 @@ LEVELS = {
     "C1": "abstract ideas and precise vocabulary; at most 24 words in the question",
 }
 
+LANGUAGES = {"vi": "Vietnamese", "fr": "French", "de": "German"}
+TRANSLATE_SYSTEM = (
+    "You are a professional translator preparing material for English learners. Translate spoken English answers "
+    "accurately and naturally, the way a native speaker of the target language would say them out loud. Keep the "
+    "meaning, tone and register (relaxed stays relaxed, formal stays formal); keep names as they are."
+)
+
 SAMPLES_SYSTEM = (
     "You write model spoken answers for English learners to learn from: what a confident speaker would actually say "
     "out loud, with ideas a real person would give. No headings, lists or stage directions." + NOT_AN_EXAM
@@ -191,6 +198,26 @@ class SpeakingWriter:
                 return made
         raise SpeakingError("no usable sample answers")
 
+    def translate(self, text: str, locale: str) -> str:
+        """One sample answer in vi, fr or de."""
+        language = LANGUAGES[locale]
+        prompt = (
+            f"Translate this spoken English answer into {language}.\n\n{text}\n\n"
+            f"Answer with the {language} translation only, nothing else."
+        )
+        for _ in range(2):
+            made = _translation(self._ask(TRANSLATE_SYSTEM, prompt, min(4000, 200 + len(text)), 0.2))
+            if made and made != " ".join(text.split()):
+                return made
+        raise SpeakingError("no usable translation")
+
+
+def _translation(answer: str) -> str:
+    """The translation alone: a label ("Translation:") or quotes the model added are taken off."""
+    text = answer.strip()
+    text = re.sub(r"^\s*\**\s*(translation|bản dịch|traduction|übersetzung)\s*\**\s*:\s*\**\s*", "", text, flags=re.I)
+    return " ".join(text.split()).strip().strip('"“”').strip()
+
 
 class FakeSpeakingWriter:
     """Fixed answers for browser tests: no model is called."""
@@ -217,6 +244,9 @@ class FakeSpeakingWriter:
                 f"I would say it is particularly rewarding. ({level}, sample {n})", "Formal words and linking phrases."
             ),
         )
+
+    def translate(self, text: str, locale: str) -> str:
+        return f"[{locale.upper()}] {text}"
 
 
 def make_questions(
@@ -270,3 +300,22 @@ def make_samples(
             }
         )
     return {"sets": made}
+
+
+def make_translations(
+    writer: SpeakingWriter | FakeSpeakingWriter,
+    items: Sequence[tuple[int, str, str]],
+    locales: Sequence[str],
+    keep_alive: Callable[[], None] = lambda: None,
+) -> list[dict[str, object]]:
+    """Each (set, kind, text) answer in each language; an answer that can't be translated is left out."""
+    made: list[dict[str, object]] = []
+    for n, (locale, (set_no, kind, text)) in enumerate((lo, it) for lo in locales for it in items):
+        if n:
+            keep_alive()
+        try:
+            made.append({"locale": locale, "set": set_no, "kind": kind, "text": writer.translate(text, locale)})
+        except SpeakingError:
+            if not made:
+                raise  # nothing at all: the model is down, the job is retried
+    return made

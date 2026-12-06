@@ -2,6 +2,8 @@
 
 import type { CefrLevel, SpeakingPart } from "@english/graphql";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { languageName } from "../lib/languages";
+import { useReadingPrefs } from "../lib/reading-prefs";
 import {
   questionById,
   questionList,
@@ -95,6 +97,14 @@ function QuestionView({ q }: { q: SpeakingQuestion }) {
   const set = sets[which % Math.max(sets.length, 1)];
   const recording = (kind: "NATURAL" | "ACADEMIC") =>
     q.voice?.files.find((f) => f.set === which % Math.max(sets.length, 1) && f.kind === kind)?.url ?? null;
+  // Translations (ADR 0042) in the learner's language from Reading settings, under each answer when asked for.
+  const [prefs] = useReadingPrefs();
+  const [translated, setTranslated] = useState(false);
+  const translationOf = (kind: "NATURAL" | "ACADEMIC") =>
+    q.translations.find(
+      (t) => t.locale === prefs.language && t.set === which % Math.max(sets.length, 1) && t.kind === kind
+    )?.text ?? null;
+  const hasTranslations = q.translations.some((t) => t.locale === prefs.language);
   const part = PARTS.find((p) => p.id === q.part);
   return (
     <article
@@ -130,31 +140,51 @@ function QuestionView({ q }: { q: SpeakingQuestion }) {
             {shown ? "Hide the sample answers" : "Show sample answers"}
           </button>
           {!shown ? <p className="text-sm text-muted">Say your own answer out loud first, then compare.</p> : null}
-          {shown && sets.length > 1 ? (
+          {shown && (sets.length > 1 || hasTranslations) ? (
             <div className="flex flex-wrap items-center gap-3">
-              <p aria-live="polite" className="text-sm font-semibold text-ink">
-                Sample {(which % sets.length) + 1} of {sets.length}
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
-                  setWhich((w) => (w + 1) % sets.length);
-                }}
-                className="rounded-full border border-line bg-surface px-4 py-1.5 text-sm font-semibold hover:border-accent"
-              >
-                🔄 Another sample
-              </button>
+              {sets.length > 1 ? (
+                <>
+                  <p aria-live="polite" className="text-sm font-semibold text-ink">
+                    Sample {(which % sets.length) + 1} of {sets.length}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
+                      setWhich((w) => (w + 1) % sets.length);
+                    }}
+                    className="rounded-full border border-line bg-surface px-4 py-1.5 text-sm font-semibold hover:border-accent"
+                  >
+                    🔄 Another sample
+                  </button>
+                </>
+              ) : null}
+              {hasTranslations ? (
+                <button
+                  type="button"
+                  aria-pressed={translated}
+                  onClick={() => setTranslated((t) => !t)}
+                  className="rounded-full border border-line bg-surface px-4 py-1.5 text-sm font-semibold hover:border-accent aria-pressed:border-accent aria-pressed:bg-accent-soft"
+                >
+                  🌐 {translated ? "Hide translation" : `Show translation (${languageName(prefs.language)})`}
+                </button>
+              ) : null}
             </div>
           ) : null}
           {shown ? (
             <div key={which} className="grid gap-4 md:grid-cols-2">
               {(
                 [
-                  ["Natural", "Relaxed, everyday English", set.natural, recording("NATURAL")],
-                  ["Academic", "More formal and precise", set.academic, recording("ACADEMIC")],
+                  ["Natural", "Relaxed, everyday English", set.natural, recording("NATURAL"), translationOf("NATURAL")],
+                  [
+                    "Academic",
+                    "More formal and precise",
+                    set.academic,
+                    recording("ACADEMIC"),
+                    translationOf("ACADEMIC"),
+                  ],
                 ] as const
-              ).map(([name, kind, sample, url]) => (
+              ).map(([name, kind, sample, url, translation]) => (
                 <section
                   key={name}
                   aria-label={`${name} sample answer`}
@@ -167,6 +197,15 @@ function QuestionView({ q }: { q: SpeakingQuestion }) {
                     <Listen text={sample.text} url={url} />
                   </div>
                   <p className="leading-relaxed whitespace-pre-line text-ink">{sample.text}</p>
+                  {translated && translation ? (
+                    <p
+                      lang={prefs.language}
+                      style={prefs.translationColor ? { color: prefs.translationColor } : undefined}
+                      className="border-l-2 border-accent/40 pl-3 leading-relaxed text-[var(--color-tag-blue)]"
+                    >
+                      {translation}
+                    </p>
+                  ) : null}
                   {sample.note ? <p className="text-sm text-muted">✨ {sample.note}</p> : null}
                 </section>
               ))}
