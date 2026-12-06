@@ -295,43 +295,63 @@ export function SpeakingPractice() {
   const [level, setLevel] = useState<CefrLevel>("B1");
   const [part, setPart] = useState<SpeakingPart>("PART_1");
   const [question, setQuestion] = useState<SpeakingQuestion | null>(null);
+  // The questions for the level and part: shown by default, whenever no question is open.
   const [list, setList] = useState<SpeakingItem[] | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [seen, setSeen] = useState<string[]>([]);
   const [pending, start] = useTransition();
+  const none = "There are no questions for this level and part yet. Try another one.";
 
-  const reset = () => {
+  const load = (l: CefrLevel, p: SpeakingPart) =>
+    start(async () => {
+      const r = await questionList(l, p);
+      if (!r.ok) return setMessage(r.message);
+      setMessage(r.value.length ? null : none);
+      setList(r.value);
+    });
+  // The first level and part's list, as soon as the page opens.
+  useEffect(() => {
+    let live = true;
+    void questionList("B1", "PART_1").then((r) => {
+      if (!live) return;
+      if (!r.ok) return setMessage(r.message);
+      setMessage(r.value.length ? null : none);
+      setList(r.value);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  const choose = (l: CefrLevel, p: SpeakingPart) => {
+    setLevel(l);
+    setPart(p);
     setQuestion(null);
     setList(null);
     setMessage(null);
+    load(l, p);
   };
   const get = () =>
     start(async () => {
       const r = await randomQuestion(level, part, seen);
       if (!r.ok) return setMessage(r.message);
-      setList(null);
       if (!r.value) {
         setQuestion(null);
-        return setMessage("There are no questions for this level and part yet. Try another one.");
+        return setMessage(none);
       }
       const found = r.value;
       setMessage(null);
       setQuestion(found);
       setSeen((s) => [...s, found.id]);
     });
-  const browse = () =>
-    start(async () => {
-      if (list) return setList(null);
-      const r = await questionList(level, part);
-      if (!r.ok) return setMessage(r.message);
-      setMessage(r.value.length ? null : "There are no questions for this level and part yet. Try another one.");
-      setList(r.value);
-    });
+  const browse = () => {
+    setQuestion(null);
+    if (!list) load(level, part);
+    else setMessage(list.length ? null : none);
+  };
   const pick = (id: string) =>
     start(async () => {
       const r = await questionById(id);
       if (!r.ok || !r.value) return setMessage(r.ok ? "That question isn't available any more." : r.message);
-      setList(null);
       setMessage(null);
       setQuestion(r.value);
       setSeen((s) => [...s, id]);
@@ -345,16 +365,7 @@ export function SpeakingPractice() {
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Level">
           <span className="mr-1 text-sm font-semibold text-muted">Level</span>
           {LEVELS.map((l) => (
-            <button
-              key={l}
-              type="button"
-              aria-pressed={level === l}
-              onClick={() => {
-                setLevel(l);
-                reset();
-              }}
-              className={chip}
-            >
+            <button key={l} type="button" aria-pressed={level === l} onClick={() => choose(l, part)} className={chip}>
               {l}
             </button>
           ))}
@@ -365,10 +376,7 @@ export function SpeakingPractice() {
               key={p.id}
               type="button"
               aria-pressed={part === p.id}
-              onClick={() => {
-                setPart(p.id);
-                reset();
-              }}
+              onClick={() => choose(level, p.id)}
               className="flex flex-col gap-0.5 rounded-2xl border border-line bg-paper p-3 text-left hover:border-accent aria-pressed:border-accent aria-pressed:bg-accent-soft"
             >
               <span className="font-semibold text-ink">{p.name}</span>
@@ -379,27 +387,29 @@ export function SpeakingPractice() {
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
+            aria-pressed={!question}
             disabled={pending}
-            onClick={get}
-            className="rounded-full bg-accent px-5 py-2 font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-60"
+            onClick={browse}
+            className="rounded-full border border-line bg-surface px-5 py-2 font-semibold hover:border-accent aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-on-accent disabled:opacity-60"
           >
-            {question ? "🎲 Another question" : "🎲 Get a question"}
+            {question ? "← Browse the questions" : "📋 Browse the questions"}
           </button>
           <button
             type="button"
-            aria-pressed={Boolean(list)}
             disabled={pending}
-            onClick={browse}
-            className="rounded-full border border-line bg-surface px-5 py-2 font-semibold hover:border-accent aria-pressed:border-accent aria-pressed:bg-accent-soft disabled:opacity-60"
+            onClick={get}
+            className="rounded-full border border-line bg-surface px-5 py-2 font-semibold hover:border-accent disabled:opacity-60"
           >
-            Browse the questions
+            {question ? "🎲 Another random question" : "🎲 Random question"}
           </button>
         </div>
       </div>
 
       <div aria-live="polite">{message ? <p className="text-muted">{message}</p> : null}</div>
 
-      {list?.length ? (
+      {!question && list === null && !message ? <p className="text-muted">Loading the questions…</p> : null}
+
+      {!question && list?.length ? (
         <ul aria-label="Questions" className="flex flex-col gap-2">
           {list.map((item) => (
             <li key={item.id}>
