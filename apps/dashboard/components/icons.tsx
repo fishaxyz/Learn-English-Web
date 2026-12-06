@@ -53,6 +53,12 @@ export const QuestionIcon = (p: P) => (
     <path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.4M12 17h.01" />
   </Icon>
 );
+export const MicIcon = (p: P) => (
+  <Icon {...p}>
+    <rect x="9" y="3" width="6" height="11" rx="3" />
+    <path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8" />
+  </Icon>
+);
 export const ArticleIcon = (p: P) => (
   <Icon {...p}>
     <rect x="5" y="3" width="14" height="18" rx="2" />

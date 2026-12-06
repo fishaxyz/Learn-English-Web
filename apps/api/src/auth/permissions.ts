@@ -21,6 +21,8 @@ const RULES = {
   "vocabulary.approve": ["OWNER", "ADMIN"],
   /** The writing bank (ADR 0027): making, approving and seeing its questions. */
   "writing.bank": ["OWNER", "ADMIN"],
+  /** The speaking bank (ADR 0042): making, approving and seeing its questions and sample answers. */
+  "speaking.bank": ["OWNER", "ADMIN"],
   /** Auto Create Lesson (ADR 0029): the local AI writes a lesson. */
   "lessons.auto": ["OWNER", "ADMIN"],
 } as const satisfies Record<string, readonly SiteRoleValue[]>;

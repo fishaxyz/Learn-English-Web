@@ -1,0 +1,46 @@
+# ADR 0042: Speaking: a question bank with natural and academic sample answers
+
+- Status: accepted
+- Date: 2026-12-06
+
+## Context
+
+The owner wanted a Speaking part, built like Writing to start with: a question bank in the CMS that the local AI
+fills and an admin approves, each question with two sample answers (natural and academic), and a learner page. The
+owner chose Qwen3-4B for it (the lighter model, ADR 0038), questions by **level and part**, and, for now, **only the
+question and its sample answers** for learners: no recording, no hints, no feedback on what they say.
+
+## Decision
+
+- **A bank by level (A2–C1) and part**, in `speaking_questions`:
+  - Part 1: short everyday questions about the learner;
+  - Part 2: a "Describe…" card with three or four prompts ("You should say: …"), stored in `prompts`;
+  - Part 3: a discussion question about a wider issue.
+  The same question can't be saved twice for a level and part. Nothing names a real exam (the writing bank's rule and
+  pattern, ADR 0027).
+- **Owners and admins only** (`speaking.bank`): the CMS's "Speaking Bank" page (under Writing Bank) and the API.
+- **The AI drafts, an admin approves.** The admin picks a level, a part, how many (1–10) and optionally a topic; the
+  worker's `speaking.questions` job asks the model one question at a time, told the level and part's latest 30 to avoid,
+  skipping exact repeats. Drafts are edited (text, a card's prompts, topic), approved, rejected (deleted) or archived.
+  An approved question gets natural and academic sample answers from `speaking.samples` (spoken English: Part 1 a few
+  sentences, Part 2 a one- to two-minute talk, Part 3 a reasoned answer; shorter at A2, longer at C1), which the admin
+  edits and approves. "Make the sample answers when a question is approved" (and optionally "approve them
+  automatically") is chosen with the questions, so rejected questions cost no AI time.
+- **Qwen3-4B, plain labelled answers.** The jobs use the second llama-server (port 8401, the chunk model's,
+  `CHUNK_LLM_BASE_URL`). The model answers in labelled lines (`QUESTION:`, `PROMPTS:` with one per line, `NATURAL:`,
+  `NATURAL NOTE:`, `ACADEMIC:`, `ACADEMIC NOTE:`), read by `content_engine/speaking/bank.py`; a reply that can't be read
+  or names an exam is asked for again (three tries). Both jobs are AI work and take the worker's rests (ADR 0028).
+  Checked live: four questions and a pair of sample answers in about 25 seconds on the Mac's CPU.
+- **Learners** (`/speaking`, in the site's menu): choose a level and a part, get a random approved question (not one
+  seen on this visit while there are others) or browse the list, read the question (and a Part 2 card's prompts, with a
+  tip on how long to talk), then "Show sample answers": natural and academic side by side, each with its note and
+  🔊 Listen (the browser's own English voice; no audio is made or stored). Only approved questions and approved samples
+  are shown.
+- Browser tests use a fixed fake through `TRANSLATION_PROVIDER=fake`, so no model is called.
+
+## Consequences
+
+- Not built yet (left for later, as the owner chose): recording an answer, feedback on it (needs speech-to-text),
+  hints, near-duplicate flags and batch actions (the writing bank has both).
+- Qwen3-4B must be running (port 8401) to make questions or samples; otherwise the job fails and the page says so.
+- The academic sample can come out a little shorter than asked; the admin checks every one before approving.

@@ -1,0 +1,67 @@
+import { sql } from "drizzle-orm";
+import { check, index, integer, jsonb, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { cefrLevel, createdAt, id, updatedAt } from "./common";
+import { sites, users } from "./identity";
+import type { WritingSamples } from "./writing";
+
+/** A speaking question's sample answers: a natural and an academic one, each with what makes it so. */
+export type SpeakingSamples = WritingSamples;
+
+/**
+ * What to do once a question is approved, chosen when it was made (ADR 0042): make its sample answers, and whether
+ * they go live without an admin's check.
+ */
+export type SpeakingAuto = { samples: boolean; approve: boolean };
+
+/**
+ * The speaking bank (ADR 0042): questions to answer aloud, by level (A2–C1) and part: 1 short everyday questions,
+ * 2 a "talk about…" card with a few prompts, 3 a discussion. The local language model (Qwen3-4B) drafts them; an
+ * admin edits and approves them (or archives them). An approved question then gets natural and academic sample
+ * answers, drafted by the model and approved by an admin. Learners only ever get approved questions and samples.
+ * `normalized` stops the same question being saved twice for a level and part.
+ */
+export const speakingQuestions = pgTable(
+  "speaking_questions",
+  {
+    id: id(),
+    siteId: uuid()
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    level: cefrLevel().notNull(),
+    /** 1 short questions, 2 a long turn ("talk about…" card), 3 discussion. */
+    part: integer().notNull(),
+    text: text().notNull(),
+    normalized: text().notNull(),
+    /** A part 2 card's prompts ("You should say: …"): what to talk about, in order. Empty for parts 1 and 3. */
+    prompts: text()
+      .array()
+      .notNull()
+      .default(sql`ARRAY[]::text[]`),
+    topic: text(),
+    /** DRAFT (made by the model, waiting for an admin), APPROVED (learners get it) or ARCHIVED. */
+    status: text().notNull().default("DRAFT"),
+    samples: jsonb().$type<SpeakingSamples>(),
+    /** DRAFT or APPROVED once sample answers exist. */
+    samplesStatus: text(),
+    auto: jsonb().$type<SpeakingAuto>(),
+    createdBy: uuid().references(() => users.id, { onDelete: "set null" }),
+    decidedBy: uuid().references(() => users.id, { onDelete: "set null" }),
+    decidedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("speaking_questions_id_site").on(t.id, t.siteId),
+    unique("speaking_questions_text").on(t.siteId, t.level, t.part, t.normalized),
+    index("speaking_questions_pick").on(t.siteId, t.level, t.part, t.status),
+    check("speaking_questions_status", sql`${t.status} in ('DRAFT', 'APPROVED', 'ARCHIVED')`),
+    check("speaking_questions_level", sql`${t.level} in ('A2', 'B1', 'B2', 'C1')`),
+    check("speaking_questions_part", sql`${t.part} in (1, 2, 3)`),
+    check("speaking_questions_text_length", sql`length(${t.text}) between 1 and 300`),
+    check("speaking_questions_prompts", sql`cardinality(${t.prompts}) <= 5`),
+    check(
+      "speaking_questions_samples_status",
+      sql`${t.samplesStatus} is null or ${t.samplesStatus} in ('DRAFT', 'APPROVED')`
+    ),
+  ]
+);

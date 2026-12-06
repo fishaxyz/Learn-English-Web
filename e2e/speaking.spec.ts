@@ -1,0 +1,72 @@
+import { expect, test } from "@playwright/test";
+import { DASHBOARD, EDITOR, signIn, WEBSITE } from "./helpers";
+
+// Speaking (ADR 0042): an admin makes Part 2 questions (the e2e worker drafts with the fixed fake, no language model),
+// approves one (its sample answers are made and approved automatically) and rejects the other; a learner then finds
+// it on the Speaking page and compares the natural and academic sample answers.
+
+const uniqueTopic = () => {
+  const word = () => Math.random().toString(36).slice(2, 8);
+  return `${word()} ${word()}`;
+};
+
+test("an admin makes and approves speaking questions, and learners practise with their sample answers", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const topic = uniqueTopic();
+
+  await signIn(page, EDITOR);
+  await page.goto(DASHBOARD);
+  await page.getByRole("navigation", { name: "Dashboard" }).getByRole("link", { name: "Speaking Bank" }).click();
+  await expect(page.getByRole("heading", { name: "Speaking Bank", level: 1 })).toBeVisible();
+
+  const make = page.getByRole("region", { name: "Make questions" });
+  await make.getByLabel("Level").selectOption("C1");
+  await make.getByLabel("Part").selectOption("PART_2");
+  await make.getByLabel("How many").selectOption("2");
+  await make.getByLabel("Topic (optional)").fill(topic);
+  await make.getByLabel("Approve them automatically").check();
+  await make.getByRole("button", { name: "✨ Make questions" }).click();
+
+  // Two drafts arrive (the page refreshes itself while the AI works), each a card with its prompts.
+  const list = page.getByRole("list", { name: "Questions" });
+  const cards = list.getByRole("listitem").filter({ hasText: topic });
+  await expect(cards).toHaveCount(2, { timeout: 60_000 });
+  await expect(cards.first()).toContainText("You should say:");
+  await expect(cards.first()).toContainText("and explain why you like it");
+  const kept = (await cards.first().getByRole("paragraph").first().textContent()) ?? "";
+
+  // Reject one, approve the other: its sample answers are made and approved on their own.
+  page.once("dialog", (d) => void d.accept());
+  await cards.nth(1).getByRole("button", { name: "Reject" }).click();
+  await expect(cards).toHaveCount(1);
+  await cards.first().getByRole("button", { name: "✓ Approve" }).click();
+  await expect(cards).toHaveCount(0); // moved to Approved
+  await page.getByRole("button", { name: /^Approved/ }).click();
+  const approved = list.getByRole("listitem").filter({ hasText: topic });
+  await expect(approved.getByText("Approved", { exact: true })).toBeVisible({ timeout: 60_000 });
+  await expect(approved.getByLabel("Natural")).toHaveValue("Well, honestly, I love it. (C1)");
+
+  // Learners: the Speaking page, C1, Part 2; pick it from the list; try first, then show the samples.
+  await page.goto(`${WEBSITE}/speaking`);
+  await page.getByRole("group", { name: "Level" }).getByRole("button", { name: "C1" }).click();
+  await page
+    .getByRole("group", { name: "Part" })
+    .getByRole("button", { name: /^Part 2/ })
+    .click();
+  await page.getByRole("button", { name: "Browse the questions" }).click();
+  await page.getByRole("list", { name: "Questions" }).getByRole("button", { name: kept }).click();
+  const question = page.getByRole("article");
+  await expect(question.getByRole("heading", { level: 2 })).toHaveText(kept);
+  await expect(question.getByText("You should say:")).toBeVisible();
+  await expect(question.getByText("Well, honestly, I love it. (C1)")).toBeHidden();
+  await question.getByRole("button", { name: "Show sample answers" }).click();
+  await expect(question.getByRole("region", { name: "Natural sample answer" })).toContainText(
+    "Well, honestly, I love it. (C1)"
+  );
+  await expect(question.getByRole("region", { name: "Academic sample answer" })).toContainText(
+    "I would say it is particularly rewarding. (C1)"
+  );
+  await expect(question.getByRole("button", { name: "🔊 Listen" })).toHaveCount(2);
+});

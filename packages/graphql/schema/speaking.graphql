@@ -1,0 +1,117 @@
+# --- The speaking bank (ADR 0042): questions to answer aloud, by level and part, drafted by the local language model
+# (Qwen3-4B) and approved by an admin, each with a natural and an academic sample answer.
+
+"The bank's three kinds of question."
+enum SpeakingPart {
+  "Short everyday questions about the learner."
+  PART_1
+  "A 'talk about…' card with a few prompts, for a longer answer."
+  PART_2
+  "A discussion: wider, more abstract questions."
+  PART_3
+}
+
+"What to do once a question is approved, chosen when it was made."
+type SpeakingBankAuto {
+  "Make its sample answers."
+  samples: Boolean!
+  "True: the sample answers go live without an admin's check."
+  approve: Boolean!
+}
+
+input SpeakingBankAutoInput {
+  samples: Boolean!
+  approve: Boolean!
+}
+
+"A speaking question, as admins see it."
+type SpeakingBankQuestion {
+  id: ID!
+  level: CefrLevel!
+  part: SpeakingPart!
+  text: String!
+  "A part 2 card's prompts, in order (empty for parts 1 and 3)."
+  prompts: [String!]!
+  topic: String
+  status: WritingQuestionStatus!
+  "The latest job making its sample answers."
+  samplesState: VocabularySuggestionsState!
+  samplesStatus: WritingBankStatus
+  samples: WritingSamples
+  auto: SpeakingBankAuto
+  createdAt: DateTime!
+}
+
+type SpeakingBankCount {
+  level: CefrLevel!
+  part: SpeakingPart!
+  status: WritingQuestionStatus!
+  count: Int!
+}
+
+type SpeakingBankOverview {
+  "The latest question-making job on this site."
+  state: VocabularySuggestionsState!
+  "Why the latest job failed, in words an admin can act on."
+  error: String
+  counts: [SpeakingBankCount!]!
+  questions: [SpeakingBankQuestion!]!
+  "When the local AI carries on, while the worker rests it to let the computer cool down (ADR 0028)."
+  restingUntil: DateTime
+}
+
+"An approved speaking question for a learner, with its approved sample answers."
+type PublicSpeakingQuestion {
+  id: ID!
+  level: CefrLevel!
+  part: SpeakingPart!
+  text: String!
+  prompts: [String!]!
+  topic: String
+  samples: WritingSamples
+}
+
+"An approved speaking question in the list a learner browses."
+type PublicSpeakingQuestionItem {
+  id: ID!
+  text: String!
+  topic: String
+}
+
+extend type Query {
+  "Admins: the speaking bank's questions, newest first (filtered by level, part and status), and the job's state."
+  speakingBank(siteId: ID!, level: CefrLevel, part: SpeakingPart, status: WritingQuestionStatus): SpeakingBankOverview!
+  "Admins: one speaking question with its sample answers."
+  speakingBankQuestion(siteId: ID!, id: ID!): SpeakingBankQuestion
+  "A random approved question for the level (A1 is asked as A2, C2 as C1) and part, avoiding `exclude`; null if none."
+  randomSpeakingQuestion(level: CefrLevel!, part: SpeakingPart!, exclude: [ID!]): PublicSpeakingQuestion
+  "An approved speaking question a learner picked from the list."
+  speakingQuestion(id: ID!): PublicSpeakingQuestion
+  "The approved questions for a level and part, for learners to browse."
+  speakingQuestions(level: CefrLevel!, part: SpeakingPart!): [PublicSpeakingQuestionItem!]!
+}
+
+extend type Mutation {
+  """
+  Admins: the local language model (Qwen3-4B) drafts up to 10 new questions for the level and part (in the
+  background). `auto`: make each one's sample answers when it's approved, and whether they go live without a check.
+  """
+  generateSpeakingQuestions(
+    siteId: ID!
+    level: CefrLevel!
+    part: SpeakingPart!
+    count: Int!
+    topic: String
+    auto: SpeakingBankAutoInput
+  ): Boolean!
+  "Admins: edit a question's text, a part 2 card's prompts, or its topic."
+  updateSpeakingQuestion(siteId: ID!, id: ID!, text: String!, prompts: [String!], topic: String): SpeakingBankQuestion!
+  "Admins: approve, archive or return a question to drafts. Approving starts the sample answers it was made with."
+  setSpeakingQuestionStatus(siteId: ID!, id: ID!, status: WritingQuestionStatus!): SpeakingBankQuestion!
+  "Admins: reject (delete) a question, with its sample answers."
+  deleteSpeakingQuestion(siteId: ID!, id: ID!): Boolean!
+  "Admins: draft natural and academic sample answers for an approved question (in the background)."
+  generateSpeakingSamples(siteId: ID!, id: ID!): Boolean!
+  "Admins: approve a question's sample answers, with their edits."
+  approveSpeakingSamples(siteId: ID!, id: ID!, samples: WritingSamplesInput!): SpeakingBankQuestion!
+}

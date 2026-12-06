@@ -13,3 +13,4 @@ export * from "./dictionary";
 export * from "./analysis";
 export * from "./architecture";
 export * from "./writing";
+export * from "./speaking";

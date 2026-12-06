@@ -11,6 +11,7 @@ const ICONS = {
   layers: I.LayersIcon,
   question: I.QuestionIcon,
   article: I.ArticleIcon,
+  mic: I.MicIcon,
   image: I.ImageIcon,
   sparkles: I.SparklesIcon,
   tag: I.TagIcon,

@@ -1,0 +1,96 @@
+"use server";
+
+import {
+  ApproveSpeakingSamplesDocument,
+  DeleteSpeakingQuestionDocument,
+  GenerateSpeakingQuestionsDocument,
+  GenerateSpeakingSamplesDocument,
+  SetSpeakingQuestionStatusDocument,
+  SpeakingBankDocument,
+  UpdateSpeakingQuestionDocument,
+  type CefrLevel,
+  type SpeakingBankAutoInput,
+  type SpeakingBankQuery,
+  type SpeakingBankQuestionFieldsFragment,
+  type SpeakingPart,
+  type WritingQuestionStatus,
+  type WritingSamplesInput,
+} from "@english/graphql";
+import { editorMutation, editorQuery, explain } from "../../../lib/api";
+
+/** The Speaking Bank's actions (ADR 0042). The API checks that the caller is an owner or admin each time. */
+type Result<T> = { ok: true; value: T } | { ok: false; message: string };
+const attempt = async <T>(run: () => Promise<T>): Promise<Result<T>> => {
+  try {
+    return { ok: true, value: await run() };
+  } catch (error) {
+    return { ok: false, message: explain(error) };
+  }
+};
+
+export type SpeakingOverview = SpeakingBankQuery["speakingBank"];
+export type SpeakingQuestion = SpeakingBankQuestionFieldsFragment;
+export type SpeakingFilter = {
+  level: CefrLevel | null;
+  part: SpeakingPart | null;
+  status: WritingQuestionStatus | null;
+};
+
+export const speakingBank = async (siteId: string, filter: SpeakingFilter): Promise<Result<SpeakingOverview>> =>
+  attempt(async () => (await editorQuery(SpeakingBankDocument, { siteId, ...filter })).speakingBank);
+
+export const generateQuestions = async (
+  siteId: string,
+  level: CefrLevel,
+  part: SpeakingPart,
+  count: number,
+  topic: string,
+  auto: SpeakingBankAutoInput
+): Promise<Result<boolean>> =>
+  attempt(
+    async () =>
+      (
+        await editorMutation(GenerateSpeakingQuestionsDocument, {
+          siteId,
+          level,
+          part,
+          count,
+          topic: topic.trim() || null,
+          auto,
+        })
+      ).generateSpeakingQuestions
+  );
+
+export const updateQuestion = async (
+  siteId: string,
+  id: string,
+  text: string,
+  prompts: string[] | null,
+  topic: string
+): Promise<Result<unknown>> =>
+  attempt(
+    async () =>
+      (await editorMutation(UpdateSpeakingQuestionDocument, { siteId, id, text, prompts, topic: topic.trim() || null }))
+        .updateSpeakingQuestion
+  );
+
+export const setStatus = async (siteId: string, id: string, status: WritingQuestionStatus): Promise<Result<unknown>> =>
+  attempt(
+    async () =>
+      (await editorMutation(SetSpeakingQuestionStatusDocument, { siteId, id, status })).setSpeakingQuestionStatus
+  );
+
+export const deleteQuestion = async (siteId: string, id: string): Promise<Result<boolean>> =>
+  attempt(async () => (await editorMutation(DeleteSpeakingQuestionDocument, { siteId, id })).deleteSpeakingQuestion);
+
+export const generateSamples = async (siteId: string, id: string): Promise<Result<boolean>> =>
+  attempt(async () => (await editorMutation(GenerateSpeakingSamplesDocument, { siteId, id })).generateSpeakingSamples);
+
+export const approveSamples = async (
+  siteId: string,
+  id: string,
+  samples: WritingSamplesInput
+): Promise<Result<unknown>> =>
+  attempt(
+    async () => (await editorMutation(ApproveSpeakingSamplesDocument, { siteId, id, samples })).approveSpeakingSamples
+  );

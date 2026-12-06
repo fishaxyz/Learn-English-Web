@@ -1,0 +1,273 @@
+"use client";
+
+import type { CefrLevel, SpeakingPart } from "@english/graphql";
+import { useEffect, useState, useTransition } from "react";
+import {
+  questionById,
+  questionList,
+  randomQuestion,
+  type SpeakingItem,
+  type SpeakingQuestion,
+} from "../app/speaking/actions";
+
+const LEVELS: CefrLevel[] = ["A2", "B1", "B2", "C1"];
+const PARTS: { id: SpeakingPart; name: string; what: string; tip: string }[] = [
+  {
+    id: "PART_1",
+    name: "Part 1 · Everyday questions",
+    what: "Short questions about you and your life.",
+    tip: "Answer in two to four sentences, with a reason or an example.",
+  },
+  {
+    id: "PART_2",
+    name: "Part 2 · Talk about…",
+    what: "A card with a topic and a few points to cover.",
+    tip: "Take a minute to plan, then talk for one to two minutes. Cover each point.",
+  },
+  {
+    id: "PART_3",
+    name: "Part 3 · Discussion",
+    what: "Wider questions to discuss and give opinions on.",
+    tip: "Give your opinion, explain why, and add an example or a comparison.",
+  },
+];
+
+/** Reads a sample answer aloud in the browser's English voice; the button stops it again. */
+function Listen({ text }: { text: string }) {
+  const [speaking, setSpeaking] = useState(false);
+  // Shown only after a learner picks a question (never on the server), so the browser can be asked directly.
+  const supported = typeof window !== "undefined" && "speechSynthesis" in window;
+  useEffect(
+    () => () => {
+      if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
+    },
+    []
+  );
+  if (!supported) return null;
+  return (
+    <button
+      type="button"
+      aria-pressed={speaking}
+      onClick={() => {
+        const synth = window.speechSynthesis;
+        synth.cancel();
+        if (speaking) return setSpeaking(false);
+        const say = new SpeechSynthesisUtterance(text);
+        say.lang = "en-GB";
+        say.rate = 0.95;
+        say.onend = () => setSpeaking(false);
+        say.onerror = () => setSpeaking(false);
+        setSpeaking(true);
+        synth.speak(say);
+      }}
+      className="rounded-full border border-line bg-surface px-3 py-1 text-sm font-semibold hover:border-accent aria-pressed:border-accent aria-pressed:bg-accent-soft"
+    >
+      {speaking ? "■ Stop" : "🔊 Listen"}
+    </button>
+  );
+}
+
+/** The question, then its two sample answers, folded away until the learner has tried their own. */
+function QuestionView({ q }: { q: SpeakingQuestion }) {
+  const [shown, setShown] = useState(false);
+  const part = PARTS.find((p) => p.id === q.part);
+  return (
+    <article
+      aria-labelledby="speaking-question"
+      className="flex flex-col gap-4 rounded-3xl border border-line/70 bg-surface p-6 shadow-soft"
+    >
+      <p className="text-sm font-semibold text-accent">
+        {part?.name} · {q.level}
+        {q.topic ? <span className="text-muted"> · {q.topic}</span> : null}
+      </p>
+      <h2 id="speaking-question" className="text-2xl font-bold tracking-tight text-ink">
+        {q.text}
+      </h2>
+      {q.prompts.length ? (
+        <div>
+          <p className="font-semibold text-ink">You should say:</p>
+          <ul className="mt-1 ml-5 list-disc text-ink">
+            {q.prompts.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {part ? <p className="rounded-2xl bg-paper px-4 py-3 text-sm text-muted">💡 {part.tip}</p> : null}
+      {q.samples ? (
+        <div className="flex flex-col gap-3">
+          <button
+            type="button"
+            aria-expanded={shown}
+            onClick={() => setShown((s) => !s)}
+            className="self-start rounded-full bg-accent px-5 py-2 font-semibold text-on-accent hover:bg-accent-strong"
+          >
+            {shown ? "Hide the sample answers" : "Show sample answers"}
+          </button>
+          {!shown ? <p className="text-sm text-muted">Say your own answer out loud first, then compare.</p> : null}
+          {shown ? (
+            <div className="grid gap-4 md:grid-cols-2">
+              {(
+                [
+                  ["Natural", "Relaxed, everyday English", q.samples.natural],
+                  ["Academic", "More formal and precise", q.samples.academic],
+                ] as const
+              ).map(([name, kind, sample]) => (
+                <section
+                  key={name}
+                  aria-label={`${name} sample answer`}
+                  className="flex flex-col gap-2 rounded-2xl border border-line bg-paper p-4"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-bold text-ink">
+                      {name} <span className="text-sm font-normal text-muted">· {kind}</span>
+                    </h3>
+                    <Listen text={sample.text} />
+                  </div>
+                  <p className="leading-relaxed whitespace-pre-line text-ink">{sample.text}</p>
+                  {sample.note ? <p className="text-sm text-muted">✨ {sample.note}</p> : null}
+                </section>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      ) : (
+        <p className="text-sm text-muted">Sample answers for this question are coming soon.</p>
+      )}
+    </article>
+  );
+}
+
+/**
+ * Speaking practice (ADR 0042): choose a level and a part, get a random approved question (or pick one from the
+ * list), say an answer out loud, then compare it with the natural and academic sample answers.
+ */
+export function SpeakingPractice() {
+  const [level, setLevel] = useState<CefrLevel>("B1");
+  const [part, setPart] = useState<SpeakingPart>("PART_1");
+  const [question, setQuestion] = useState<SpeakingQuestion | null>(null);
+  const [list, setList] = useState<SpeakingItem[] | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [seen, setSeen] = useState<string[]>([]);
+  const [pending, start] = useTransition();
+
+  const reset = () => {
+    setQuestion(null);
+    setList(null);
+    setMessage(null);
+  };
+  const get = () =>
+    start(async () => {
+      const r = await randomQuestion(level, part, seen);
+      if (!r.ok) return setMessage(r.message);
+      setList(null);
+      if (!r.value) {
+        setQuestion(null);
+        return setMessage("There are no questions for this level and part yet. Try another one.");
+      }
+      const found = r.value;
+      setMessage(null);
+      setQuestion(found);
+      setSeen((s) => [...s, found.id]);
+    });
+  const browse = () =>
+    start(async () => {
+      if (list) return setList(null);
+      const r = await questionList(level, part);
+      if (!r.ok) return setMessage(r.message);
+      setMessage(r.value.length ? null : "There are no questions for this level and part yet. Try another one.");
+      setList(r.value);
+    });
+  const pick = (id: string) =>
+    start(async () => {
+      const r = await questionById(id);
+      if (!r.ok || !r.value) return setMessage(r.ok ? "That question isn't available any more." : r.message);
+      setList(null);
+      setMessage(null);
+      setQuestion(r.value);
+      setSeen((s) => [...s, id]);
+    });
+
+  const chip =
+    "rounded-full border border-line bg-surface px-4 py-1.5 text-sm font-semibold hover:border-accent aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-on-accent";
+  return (
+    <div className="flex flex-col gap-6 font-sans">
+      <div className="flex flex-col gap-4 rounded-3xl border border-line/70 bg-surface p-5 shadow-soft">
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Level">
+          <span className="mr-1 text-sm font-semibold text-muted">Level</span>
+          {LEVELS.map((l) => (
+            <button
+              key={l}
+              type="button"
+              aria-pressed={level === l}
+              onClick={() => {
+                setLevel(l);
+                reset();
+              }}
+              className={chip}
+            >
+              {l}
+            </button>
+          ))}
+        </div>
+        <div className="grid gap-2 sm:grid-cols-3" role="group" aria-label="Part">
+          {PARTS.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              aria-pressed={part === p.id}
+              onClick={() => {
+                setPart(p.id);
+                reset();
+              }}
+              className="flex flex-col gap-0.5 rounded-2xl border border-line bg-paper p-3 text-left hover:border-accent aria-pressed:border-accent aria-pressed:bg-accent-soft"
+            >
+              <span className="font-semibold text-ink">{p.name}</span>
+              <span className="text-sm text-muted">{p.what}</span>
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={pending}
+            onClick={get}
+            className="rounded-full bg-accent px-5 py-2 font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-60"
+          >
+            {question ? "🎲 Another question" : "🎲 Get a question"}
+          </button>
+          <button
+            type="button"
+            aria-pressed={Boolean(list)}
+            disabled={pending}
+            onClick={browse}
+            className="rounded-full border border-line bg-surface px-5 py-2 font-semibold hover:border-accent aria-pressed:border-accent aria-pressed:bg-accent-soft disabled:opacity-60"
+          >
+            Browse the questions
+          </button>
+        </div>
+      </div>
+
+      <div aria-live="polite">{message ? <p className="text-muted">{message}</p> : null}</div>
+
+      {list?.length ? (
+        <ul aria-label="Questions" className="flex flex-col gap-2">
+          {list.map((item) => (
+            <li key={item.id}>
+              <button
+                type="button"
+                onClick={() => pick(item.id)}
+                className="w-full rounded-2xl border border-line bg-surface px-4 py-3 text-left hover:border-accent"
+              >
+                {item.text}
+                {item.topic ? <span className="ml-2 text-sm text-muted">· {item.topic}</span> : null}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      {question ? <QuestionView key={question.id} q={question} /> : null}
+    </div>
+  );
+}

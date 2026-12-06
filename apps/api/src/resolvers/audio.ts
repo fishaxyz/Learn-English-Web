@@ -12,6 +12,7 @@ import { completeTranslateJob, TRANSLATE_JOB } from "../modules/translations/ser
 import { CHUNK_JOB, completeChunkJob } from "../modules/translations/chunks";
 import { CHUNK_LINK_JOB, completeChunkLinkJob } from "../modules/translations/chunk-links";
 import * as bank from "../modules/writing/bank";
+import * as speaking from "../modules/speaking/bank";
 import { completeWriteJob, WRITE_JOB } from "../modules/lessons/auto";
 
 const MAX_CLAIM_TYPES = 30;
@@ -152,6 +153,8 @@ export const audioResolvers: Resolvers = {
         [bank.QUESTIONS_JOB]: bank.completeQuestionsJob,
         [bank.HINTS_JOB]: bank.completeHintsJob,
         [bank.SAMPLES_JOB]: bank.completeSamplesJob,
+        [speaking.QUESTIONS_JOB]: speaking.completeQuestionsJob,
+        [speaking.SAMPLES_JOB]: speaking.completeSamplesJob,
       }[type ?? ""];
       if (bankJob) {
         return ctx.db.transaction(async (tx) => bankJob(tx, await heldJob(tx, jobId, claimToken), result));

@@ -983,3 +983,92 @@ mutation ApplyTranslation($localizationId: ID!, $locales: [String!]!) {
 mutation PrepareAgain($localizationId: ID!) {
   prepareAgain(localizationId: $localizationId)
 }
+
+# --- The speaking bank (ADR 0042)
+
+fragment SpeakingBankQuestionFields on SpeakingBankQuestion {
+  id
+  level
+  part
+  text
+  prompts
+  topic
+  status
+  samplesState
+  samplesStatus
+  samples {
+    natural {
+      text
+      note
+    }
+    academic {
+      text
+      note
+    }
+  }
+  auto {
+    samples
+    approve
+  }
+  createdAt
+}
+
+query SpeakingBank($siteId: ID!, $level: CefrLevel, $part: SpeakingPart, $status: WritingQuestionStatus) {
+  speakingBank(siteId: $siteId, level: $level, part: $part, status: $status) {
+    state
+    error
+    restingUntil
+    counts {
+      level
+      part
+      status
+      count
+    }
+    questions {
+      ...SpeakingBankQuestionFields
+    }
+  }
+}
+
+query SpeakingBankQuestion($siteId: ID!, $id: ID!) {
+  speakingBankQuestion(siteId: $siteId, id: $id) {
+    ...SpeakingBankQuestionFields
+  }
+}
+
+mutation GenerateSpeakingQuestions(
+  $siteId: ID!
+  $level: CefrLevel!
+  $part: SpeakingPart!
+  $count: Int!
+  $topic: String
+  $auto: SpeakingBankAutoInput
+) {
+  generateSpeakingQuestions(siteId: $siteId, level: $level, part: $part, count: $count, topic: $topic, auto: $auto)
+}
+
+mutation UpdateSpeakingQuestion($siteId: ID!, $id: ID!, $text: String!, $prompts: [String!], $topic: String) {
+  updateSpeakingQuestion(siteId: $siteId, id: $id, text: $text, prompts: $prompts, topic: $topic) {
+    ...SpeakingBankQuestionFields
+  }
+}
+
+mutation SetSpeakingQuestionStatus($siteId: ID!, $id: ID!, $status: WritingQuestionStatus!) {
+  setSpeakingQuestionStatus(siteId: $siteId, id: $id, status: $status) {
+    ...SpeakingBankQuestionFields
+  }
+}
+
+mutation DeleteSpeakingQuestion($siteId: ID!, $id: ID!) {
+  deleteSpeakingQuestion(siteId: $siteId, id: $id)
+}
+
+mutation GenerateSpeakingSamples($siteId: ID!, $id: ID!) {
+  generateSpeakingSamples(siteId: $siteId, id: $id)
+}
+
+mutation ApproveSpeakingSamples($siteId: ID!, $id: ID!, $samples: WritingSamplesInput!) {
+  approveSpeakingSamples(siteId: $siteId, id: $id, samples: $samples) {
+    ...SpeakingBankQuestionFields
+  }
+}

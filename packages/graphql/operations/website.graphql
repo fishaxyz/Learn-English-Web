@@ -332,3 +332,44 @@ query WritingQuestions($level: CefrLevel!) {
     topic
   }
 }
+
+# --- Speaking (ADR 0042): approved bank questions with their approved sample answers
+
+fragment PublicSpeakingQuestionFields on PublicSpeakingQuestion {
+  id
+  level
+  part
+  text
+  prompts
+  topic
+  samples {
+    natural {
+      text
+      note
+    }
+    academic {
+      text
+      note
+    }
+  }
+}
+
+query RandomSpeakingQuestion($level: CefrLevel!, $part: SpeakingPart!, $exclude: [ID!]) {
+  randomSpeakingQuestion(level: $level, part: $part, exclude: $exclude) {
+    ...PublicSpeakingQuestionFields
+  }
+}
+
+query SpeakingQuestion($id: ID!) {
+  speakingQuestion(id: $id) {
+    ...PublicSpeakingQuestionFields
+  }
+}
+
+query SpeakingQuestions($level: CefrLevel!, $part: SpeakingPart!) {
+  speakingQuestions(level: $level, part: $part) {
+    id
+    text
+    topic
+  }
+}

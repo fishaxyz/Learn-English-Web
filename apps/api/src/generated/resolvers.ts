@@ -869,6 +869,8 @@ export type Mutation = {
   approveLexicalItems: Scalars['Int']['output'];
   /** Editors: add the chosen drafted questions to the draft's exercises (one set per question type). */
   approveQuestionSuggestions: EditorialResource;
+  /** Admins: approve a question's sample answers, with their edits. */
+  approveSpeakingSamples: SpeakingBankQuestion;
   /** Editors: approve translations, with their edits. Returns how many were approved. */
   approveTranslations: Scalars['Int']['output'];
   /** Editors: link the chosen suggestions in the text as key words (new items are added to the word bank as drafts). */
@@ -904,6 +906,8 @@ export type Mutation = {
    * Returns the deleted id.
    */
   deleteResource: Scalars['ID']['output'];
+  /** Admins: reject (delete) a question, with its sample answers. */
+  deleteSpeakingQuestion: Scalars['Boolean']['output'];
   /** Admins: reject (delete) a question, with its hints and sample answers. */
   deleteWritingQuestion: Scalars['Boolean']['output'];
   /** Editors: draft the analysis of the sentences that have none (redoDrafts: unapproved ones too). In the background. */
@@ -911,6 +915,13 @@ export type Mutation = {
   /** Editors: translate the chunks of analysed sentences without fitting translations (redoDrafts: unapproved too). */
   draftChunkTranslations: Scalars['Boolean']['output'];
   failJob: Scalars['Boolean']['output'];
+  /**
+   * Admins: the local language model (Qwen3-4B) drafts up to 10 new questions for the level and part (in the
+   * background). `auto`: make each one's sample answers when it's approved, and whether they go live without a check.
+   */
+  generateSpeakingQuestions: Scalars['Boolean']['output'];
+  /** Admins: draft natural and academic sample answers for an approved question (in the background). */
+  generateSpeakingSamples: Scalars['Boolean']['output'];
   /** Admins: draft hints for an approved question in vi, fr or de (in the background). */
   generateWritingHints: Scalars['Boolean']['output'];
   /**
@@ -960,6 +971,8 @@ export type Mutation = {
   saveExerciseSets: EditorialResource;
   /** Editors: the UK and US voices words are said in. */
   setDictionaryVoices: Scalars['Boolean']['output'];
+  /** Admins: approve, archive or return a question to drafts. Approving starts the sample answers it was made with. */
+  setSpeakingQuestionStatus: SpeakingBankQuestion;
   /** Admins: approve, archive or return a question to drafts. Approving starts the hints and samples it was made with. */
   setWritingQuestionStatus: WritingBankQuestion;
   /** Editors: a new draft copied from the published revision (exercises included). */
@@ -980,6 +993,8 @@ export type Mutation = {
   /** Editors: correct an entry (every lesson using the word shows the change). */
   updateDictionaryEntry: DictionaryEntry;
   updateDraft: EditorialResource;
+  /** Admins: edit a question's text, a part 2 card's prompts, or its topic. */
+  updateSpeakingQuestion: SpeakingBankQuestion;
   /** Admins: edit a question's text or topic. */
   updateWritingQuestion: WritingBankQuestion;
   /** Ideas, useful words, sentence structures and a starter for a question, translated into vi, fr or de. */
@@ -1033,6 +1048,13 @@ export type MutationApproveQuestionSuggestionsArgs = {
   ids: Array<Scalars['ID']['input']>;
   localizationId: Scalars['ID']['input'];
   lockVersion: Scalars['Int']['input'];
+};
+
+
+export type MutationApproveSpeakingSamplesArgs = {
+  id: Scalars['ID']['input'];
+  samples: WritingSamplesInput;
+  siteId: Scalars['ID']['input'];
 };
 
 
@@ -1133,6 +1155,12 @@ export type MutationDeleteResourceArgs = {
 };
 
 
+export type MutationDeleteSpeakingQuestionArgs = {
+  id: Scalars['ID']['input'];
+  siteId: Scalars['ID']['input'];
+};
+
+
 export type MutationDeleteWritingQuestionArgs = {
   id: Scalars['ID']['input'];
   siteId: Scalars['ID']['input'];
@@ -1157,6 +1185,22 @@ export type MutationFailJobArgs = {
   error: Scalars['String']['input'];
   jobId: Scalars['ID']['input'];
   retryable: Scalars['Boolean']['input'];
+};
+
+
+export type MutationGenerateSpeakingQuestionsArgs = {
+  auto?: InputMaybe<SpeakingBankAutoInput>;
+  count: Scalars['Int']['input'];
+  level: CefrLevel;
+  part: SpeakingPart;
+  siteId: Scalars['ID']['input'];
+  topic?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type MutationGenerateSpeakingSamplesArgs = {
+  id: Scalars['ID']['input'];
+  siteId: Scalars['ID']['input'];
 };
 
 
@@ -1306,6 +1350,13 @@ export type MutationSetDictionaryVoicesArgs = {
 };
 
 
+export type MutationSetSpeakingQuestionStatusArgs = {
+  id: Scalars['ID']['input'];
+  siteId: Scalars['ID']['input'];
+  status: WritingQuestionStatus;
+};
+
+
 export type MutationSetWritingQuestionStatusArgs = {
   id: Scalars['ID']['input'];
   siteId: Scalars['ID']['input'];
@@ -1356,6 +1407,15 @@ export type MutationUpdateDictionaryEntryArgs = {
 
 export type MutationUpdateDraftArgs = {
   input: UpdateDraftInput;
+};
+
+
+export type MutationUpdateSpeakingQuestionArgs = {
+  id: Scalars['ID']['input'];
+  prompts?: InputMaybe<Array<Scalars['String']['input']>>;
+  siteId: Scalars['ID']['input'];
+  text: Scalars['String']['input'];
+  topic?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -1513,6 +1573,26 @@ export type PublicSentenceAnalysis = {
   start: Scalars['Int']['output'];
 };
 
+/** An approved speaking question for a learner, with its approved sample answers. */
+export type PublicSpeakingQuestion = {
+  __typename?: 'PublicSpeakingQuestion';
+  id: Scalars['ID']['output'];
+  level: CefrLevel;
+  part: SpeakingPart;
+  prompts: Array<Scalars['String']['output']>;
+  samples?: Maybe<WritingSamples>;
+  text: Scalars['String']['output'];
+  topic?: Maybe<Scalars['String']['output']>;
+};
+
+/** An approved speaking question in the list a learner browses. */
+export type PublicSpeakingQuestionItem = {
+  __typename?: 'PublicSpeakingQuestionItem';
+  id: Scalars['ID']['output'];
+  text: Scalars['String']['output'];
+  topic?: Maybe<Scalars['String']['output']>;
+};
+
 /** An approved translation of one sentence of a published lesson. */
 export type PublicTranslation = {
   __typename?: 'PublicTranslation';
@@ -1576,6 +1656,8 @@ export type Query = {
   lexicalSearch: Array<LexicalEntry>;
   /** Published resources on this site, newest first. `first` is at most 50. */
   publishedResources: ResourceConnection;
+  /** A random approved question for the level (A1 is asked as A2, C2 as C1) and part, avoiding `exclude`; null if none. */
+  randomSpeakingQuestion?: Maybe<PublicSpeakingQuestion>;
   /**
    * A random approved question for the level (A1 is asked as A2, C2 as C1), avoiding `exclude` when there are others.
    * Null when the bank has none: the website then makes one live.
@@ -1584,6 +1666,14 @@ export type Query = {
   resourceBySlug?: Maybe<Resource>;
   /** Editorial: whether a web address is free on the site, and the first free one like it (sasas, sasas-2...). */
   slugAvailability: SlugAvailability;
+  /** Admins: the speaking bank's questions, newest first (filtered by level, part and status), and the job's state. */
+  speakingBank: SpeakingBankOverview;
+  /** Admins: one speaking question with its sample answers. */
+  speakingBankQuestion?: Maybe<SpeakingBankQuestion>;
+  /** An approved speaking question a learner picked from the list. */
+  speakingQuestion?: Maybe<PublicSpeakingQuestion>;
+  /** The approved questions for a level and part, for learners to browse. */
+  speakingQuestions: Array<PublicSpeakingQuestionItem>;
   topics: Array<Topic>;
   /** Who is signed in (from the request's session token), or null. */
   viewer?: Maybe<Viewer>;
@@ -1680,6 +1770,13 @@ export type QueryPublishedResourcesArgs = {
 };
 
 
+export type QueryRandomSpeakingQuestionArgs = {
+  exclude?: InputMaybe<Array<Scalars['ID']['input']>>;
+  level: CefrLevel;
+  part: SpeakingPart;
+};
+
+
 export type QueryRandomWritingQuestionArgs = {
   exclude?: InputMaybe<Array<Scalars['ID']['input']>>;
   language?: InputMaybe<Scalars['String']['input']>;
@@ -1697,6 +1794,31 @@ export type QueryResourceBySlugArgs = {
 export type QuerySlugAvailabilityArgs = {
   siteId: Scalars['ID']['input'];
   slug: Scalars['String']['input'];
+};
+
+
+export type QuerySpeakingBankArgs = {
+  level?: InputMaybe<CefrLevel>;
+  part?: InputMaybe<SpeakingPart>;
+  siteId: Scalars['ID']['input'];
+  status?: InputMaybe<WritingQuestionStatus>;
+};
+
+
+export type QuerySpeakingBankQuestionArgs = {
+  id: Scalars['ID']['input'];
+  siteId: Scalars['ID']['input'];
+};
+
+
+export type QuerySpeakingQuestionArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
+export type QuerySpeakingQuestionsArgs = {
+  level: CefrLevel;
+  part: SpeakingPart;
 };
 
 
@@ -2065,6 +2187,68 @@ export type SpeakerNamesInput = {
   host1?: InputMaybe<Scalars['String']['input']>;
   host2?: InputMaybe<Scalars['String']['input']>;
 };
+
+/** What to do once a question is approved, chosen when it was made. */
+export type SpeakingBankAuto = {
+  __typename?: 'SpeakingBankAuto';
+  /** True: the sample answers go live without an admin's check. */
+  approve: Scalars['Boolean']['output'];
+  /** Make its sample answers. */
+  samples: Scalars['Boolean']['output'];
+};
+
+export type SpeakingBankAutoInput = {
+  approve: Scalars['Boolean']['input'];
+  samples: Scalars['Boolean']['input'];
+};
+
+export type SpeakingBankCount = {
+  __typename?: 'SpeakingBankCount';
+  count: Scalars['Int']['output'];
+  level: CefrLevel;
+  part: SpeakingPart;
+  status: WritingQuestionStatus;
+};
+
+export type SpeakingBankOverview = {
+  __typename?: 'SpeakingBankOverview';
+  counts: Array<SpeakingBankCount>;
+  /** Why the latest job failed, in words an admin can act on. */
+  error?: Maybe<Scalars['String']['output']>;
+  questions: Array<SpeakingBankQuestion>;
+  /** When the local AI carries on, while the worker rests it to let the computer cool down (ADR 0028). */
+  restingUntil?: Maybe<Scalars['DateTime']['output']>;
+  /** The latest question-making job on this site. */
+  state: VocabularySuggestionsState;
+};
+
+/** A speaking question, as admins see it. */
+export type SpeakingBankQuestion = {
+  __typename?: 'SpeakingBankQuestion';
+  auto?: Maybe<SpeakingBankAuto>;
+  createdAt: Scalars['DateTime']['output'];
+  id: Scalars['ID']['output'];
+  level: CefrLevel;
+  part: SpeakingPart;
+  /** A part 2 card's prompts, in order (empty for parts 1 and 3). */
+  prompts: Array<Scalars['String']['output']>;
+  samples?: Maybe<WritingSamples>;
+  /** The latest job making its sample answers. */
+  samplesState: VocabularySuggestionsState;
+  samplesStatus?: Maybe<WritingBankStatus>;
+  status: WritingQuestionStatus;
+  text: Scalars['String']['output'];
+  topic?: Maybe<Scalars['String']['output']>;
+};
+
+/** The bank's three kinds of question. */
+export type SpeakingPart =
+  /** Short everyday questions about the learner. */
+  | 'PART_1'
+  /** A 'talk about…' card with a few prompts, for a longer answer. */
+  | 'PART_2'
+  /** A discussion: wider, more abstract questions. */
+  | 'PART_3';
 
 export type TextAnswer = {
   __typename?: 'TextAnswer';
@@ -2772,6 +2956,8 @@ export type ResolversTypes = {
   PublicChunkTranslation: ResolverTypeWrapper<PublicChunkTranslation>;
   PublicLexicalItem: ResolverTypeWrapper<PublicLexicalItem>;
   PublicSentenceAnalysis: ResolverTypeWrapper<PublicSentenceAnalysis>;
+  PublicSpeakingQuestion: ResolverTypeWrapper<PublicSpeakingQuestion>;
+  PublicSpeakingQuestionItem: ResolverTypeWrapper<PublicSpeakingQuestionItem>;
   PublicTranslation: ResolverTypeWrapper<PublicTranslation>;
   PublicWritingQuestion: ResolverTypeWrapper<PublicWritingQuestion>;
   PublicWritingQuestionItem: ResolverTypeWrapper<PublicWritingQuestionItem>;
@@ -2806,6 +2992,12 @@ export type ResolversTypes = {
   SlugAvailability: ResolverTypeWrapper<SlugAvailability>;
   SpeakerNames: ResolverTypeWrapper<SpeakerNames>;
   SpeakerNamesInput: SpeakerNamesInput;
+  SpeakingBankAuto: ResolverTypeWrapper<SpeakingBankAuto>;
+  SpeakingBankAutoInput: SpeakingBankAutoInput;
+  SpeakingBankCount: ResolverTypeWrapper<SpeakingBankCount>;
+  SpeakingBankOverview: ResolverTypeWrapper<SpeakingBankOverview>;
+  SpeakingBankQuestion: ResolverTypeWrapper<SpeakingBankQuestion>;
+  SpeakingPart: SpeakingPart;
   String: ResolverTypeWrapper<Scalars['String']['output']>;
   TextAnswer: ResolverTypeWrapper<TextAnswer>;
   TextOccurrence: ResolverTypeWrapper<TextOccurrence>;
@@ -2954,6 +3146,8 @@ export type ResolversParentTypes = {
   PublicChunkTranslation: PublicChunkTranslation;
   PublicLexicalItem: PublicLexicalItem;
   PublicSentenceAnalysis: PublicSentenceAnalysis;
+  PublicSpeakingQuestion: PublicSpeakingQuestion;
+  PublicSpeakingQuestionItem: PublicSpeakingQuestionItem;
   PublicTranslation: PublicTranslation;
   PublicWritingQuestion: PublicWritingQuestion;
   PublicWritingQuestionItem: PublicWritingQuestionItem;
@@ -2982,6 +3176,11 @@ export type ResolversParentTypes = {
   SlugAvailability: SlugAvailability;
   SpeakerNames: SpeakerNames;
   SpeakerNamesInput: SpeakerNamesInput;
+  SpeakingBankAuto: SpeakingBankAuto;
+  SpeakingBankAutoInput: SpeakingBankAutoInput;
+  SpeakingBankCount: SpeakingBankCount;
+  SpeakingBankOverview: SpeakingBankOverview;
+  SpeakingBankQuestion: SpeakingBankQuestion;
   String: Scalars['String']['output'];
   TextAnswer: TextAnswer;
   TextOccurrence: TextOccurrence;
@@ -3515,6 +3714,7 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   approveChunkTranslations?: Resolver<ResolversTypes['Int'], ParentType, ContextType, RequireFields<MutationApproveChunkTranslationsArgs, 'items' | 'locale' | 'localizationId'>>;
   approveLexicalItems?: Resolver<ResolversTypes['Int'], ParentType, ContextType, RequireFields<MutationApproveLexicalItemsArgs, 'items' | 'localizationId'>>;
   approveQuestionSuggestions?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationApproveQuestionSuggestionsArgs, 'ids' | 'localizationId' | 'lockVersion'>>;
+  approveSpeakingSamples?: Resolver<ResolversTypes['SpeakingBankQuestion'], ParentType, ContextType, RequireFields<MutationApproveSpeakingSamplesArgs, 'id' | 'samples' | 'siteId'>>;
   approveTranslations?: Resolver<ResolversTypes['Int'], ParentType, ContextType, RequireFields<MutationApproveTranslationsArgs, 'items' | 'localizationId'>>;
   approveVocabularySuggestions?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationApproveVocabularySuggestionsArgs, 'ids' | 'localizationId' | 'lockVersion'>>;
   approveWritingHints?: Resolver<ResolversTypes['WritingBankQuestion'], ParentType, ContextType, RequireFields<MutationApproveWritingHintsArgs, 'hints' | 'id' | 'locale' | 'siteId'>>;
@@ -3531,10 +3731,13 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   deleteAudioTrack?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDeleteAudioTrackArgs, 'id'>>;
   deleteLexicalItems?: Resolver<ResolversTypes['Int'], ParentType, ContextType, RequireFields<MutationDeleteLexicalItemsArgs, 'ids' | 'localizationId'>>;
   deleteResource?: Resolver<ResolversTypes['ID'], ParentType, ContextType, RequireFields<MutationDeleteResourceArgs, 'confirmPublished' | 'resourceId'>>;
+  deleteSpeakingQuestion?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDeleteSpeakingQuestionArgs, 'id' | 'siteId'>>;
   deleteWritingQuestion?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDeleteWritingQuestionArgs, 'id' | 'siteId'>>;
   draftAnalysis?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDraftAnalysisArgs, 'localizationId' | 'redoDrafts'>>;
   draftChunkTranslations?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDraftChunkTranslationsArgs, 'locale' | 'localizationId' | 'redoDrafts'>>;
   failJob?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationFailJobArgs, 'claimToken' | 'error' | 'jobId' | 'retryable'>>;
+  generateSpeakingQuestions?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationGenerateSpeakingQuestionsArgs, 'count' | 'level' | 'part' | 'siteId'>>;
+  generateSpeakingSamples?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationGenerateSpeakingSamplesArgs, 'id' | 'siteId'>>;
   generateWritingHints?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationGenerateWritingHintsArgs, 'id' | 'locale' | 'siteId'>>;
   generateWritingQuestions?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationGenerateWritingQuestionsArgs, 'count' | 'level' | 'siteId'>>;
   generateWritingSamples?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationGenerateWritingSamplesArgs, 'id' | 'siteId'>>;
@@ -3559,6 +3762,7 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   rewriteWriting?: Resolver<ResolversTypes['WritingRewrites'], ParentType, ContextType, RequireFields<MutationRewriteWritingArgs, 'text'>>;
   saveExerciseSets?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationSaveExerciseSetsArgs, 'localizationId' | 'lockVersion' | 'sets'>>;
   setDictionaryVoices?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationSetDictionaryVoicesArgs, 'siteId' | 'voiceUk' | 'voiceUs'>>;
+  setSpeakingQuestionStatus?: Resolver<ResolversTypes['SpeakingBankQuestion'], ParentType, ContextType, RequireFields<MutationSetSpeakingQuestionStatusArgs, 'id' | 'siteId' | 'status'>>;
   setWritingQuestionStatus?: Resolver<ResolversTypes['WritingBankQuestion'], ParentType, ContextType, RequireFields<MutationSetWritingQuestionStatusArgs, 'id' | 'siteId' | 'status'>>;
   startDraft?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationStartDraftArgs, 'localizationId'>>;
   submitForReview?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationSubmitForReviewArgs, 'localizationId' | 'lockVersion'>>;
@@ -3568,6 +3772,7 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   translateDraft?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationTranslateDraftArgs, 'locale' | 'localizationId' | 'redoDrafts'>>;
   updateDictionaryEntry?: Resolver<ResolversTypes['DictionaryEntry'], ParentType, ContextType, RequireFields<MutationUpdateDictionaryEntryArgs, 'id' | 'input' | 'siteId'>>;
   updateDraft?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationUpdateDraftArgs, 'input'>>;
+  updateSpeakingQuestion?: Resolver<ResolversTypes['SpeakingBankQuestion'], ParentType, ContextType, RequireFields<MutationUpdateSpeakingQuestionArgs, 'id' | 'siteId' | 'text'>>;
   updateWritingQuestion?: Resolver<ResolversTypes['WritingBankQuestion'], ParentType, ContextType, RequireFields<MutationUpdateWritingQuestionArgs, 'id' | 'siteId' | 'text'>>;
   writingHints?: Resolver<ResolversTypes['WritingHints'], ParentType, ContextType, RequireFields<MutationWritingHintsArgs, 'language' | 'level' | 'question'>>;
 };
@@ -3652,6 +3857,22 @@ export type PublicSentenceAnalysisResolvers<ContextType = GraphQLContext, Parent
   start?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 };
 
+export type PublicSpeakingQuestionResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['PublicSpeakingQuestion'] = ResolversParentTypes['PublicSpeakingQuestion']> = {
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  level?: Resolver<ResolversTypes['CefrLevel'], ParentType, ContextType>;
+  part?: Resolver<ResolversTypes['SpeakingPart'], ParentType, ContextType>;
+  prompts?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
+  samples?: Resolver<Maybe<ResolversTypes['WritingSamples']>, ParentType, ContextType>;
+  text?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  topic?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+};
+
+export type PublicSpeakingQuestionItemResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['PublicSpeakingQuestionItem'] = ResolversParentTypes['PublicSpeakingQuestionItem']> = {
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  text?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  topic?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+};
+
 export type PublicTranslationResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['PublicTranslation'] = ResolversParentTypes['PublicTranslation']> = {
   blockId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   chunkLinks?: Resolver<Array<ResolversTypes['ChunkLink']>, ParentType, ContextType>;
@@ -3691,9 +3912,14 @@ export type QueryResolvers<ContextType = GraphQLContext, ParentType extends Reso
   lexicalEntryById?: Resolver<Maybe<ResolversTypes['LexicalEntry']>, ParentType, ContextType, RequireFields<QueryLexicalEntryByIdArgs, 'id'>>;
   lexicalSearch?: Resolver<Array<ResolversTypes['LexicalEntry']>, ParentType, ContextType, RequireFields<QueryLexicalSearchArgs, 'first' | 'query'>>;
   publishedResources?: Resolver<ResolversTypes['ResourceConnection'], ParentType, ContextType, RequireFields<QueryPublishedResourcesArgs, 'first'>>;
+  randomSpeakingQuestion?: Resolver<Maybe<ResolversTypes['PublicSpeakingQuestion']>, ParentType, ContextType, RequireFields<QueryRandomSpeakingQuestionArgs, 'level' | 'part'>>;
   randomWritingQuestion?: Resolver<Maybe<ResolversTypes['PublicWritingQuestion']>, ParentType, ContextType, RequireFields<QueryRandomWritingQuestionArgs, 'language' | 'level'>>;
   resourceBySlug?: Resolver<Maybe<ResolversTypes['Resource']>, ParentType, ContextType, RequireFields<QueryResourceBySlugArgs, 'kind' | 'slug'>>;
   slugAvailability?: Resolver<ResolversTypes['SlugAvailability'], ParentType, ContextType, RequireFields<QuerySlugAvailabilityArgs, 'siteId' | 'slug'>>;
+  speakingBank?: Resolver<ResolversTypes['SpeakingBankOverview'], ParentType, ContextType, RequireFields<QuerySpeakingBankArgs, 'siteId'>>;
+  speakingBankQuestion?: Resolver<Maybe<ResolversTypes['SpeakingBankQuestion']>, ParentType, ContextType, RequireFields<QuerySpeakingBankQuestionArgs, 'id' | 'siteId'>>;
+  speakingQuestion?: Resolver<Maybe<ResolversTypes['PublicSpeakingQuestion']>, ParentType, ContextType, RequireFields<QuerySpeakingQuestionArgs, 'id'>>;
+  speakingQuestions?: Resolver<Array<ResolversTypes['PublicSpeakingQuestionItem']>, ParentType, ContextType, RequireFields<QuerySpeakingQuestionsArgs, 'level' | 'part'>>;
   topics?: Resolver<Array<ResolversTypes['Topic']>, ParentType, ContextType>;
   viewer?: Resolver<Maybe<ResolversTypes['Viewer']>, ParentType, ContextType>;
   voiceCatalog?: Resolver<ResolversTypes['VoiceCatalog'], ParentType, ContextType, RequireFields<QueryVoiceCatalogArgs, 'siteId'>>;
@@ -3888,6 +4114,41 @@ export type SlugAvailabilityResolvers<ContextType = GraphQLContext, ParentType e
 export type SpeakerNamesResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['SpeakerNames'] = ResolversParentTypes['SpeakerNames']> = {
   host1?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   host2?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+};
+
+export type SpeakingBankAutoResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['SpeakingBankAuto'] = ResolversParentTypes['SpeakingBankAuto']> = {
+  approve?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  samples?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+};
+
+export type SpeakingBankCountResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['SpeakingBankCount'] = ResolversParentTypes['SpeakingBankCount']> = {
+  count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  level?: Resolver<ResolversTypes['CefrLevel'], ParentType, ContextType>;
+  part?: Resolver<ResolversTypes['SpeakingPart'], ParentType, ContextType>;
+  status?: Resolver<ResolversTypes['WritingQuestionStatus'], ParentType, ContextType>;
+};
+
+export type SpeakingBankOverviewResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['SpeakingBankOverview'] = ResolversParentTypes['SpeakingBankOverview']> = {
+  counts?: Resolver<Array<ResolversTypes['SpeakingBankCount']>, ParentType, ContextType>;
+  error?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  questions?: Resolver<Array<ResolversTypes['SpeakingBankQuestion']>, ParentType, ContextType>;
+  restingUntil?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
+  state?: Resolver<ResolversTypes['VocabularySuggestionsState'], ParentType, ContextType>;
+};
+
+export type SpeakingBankQuestionResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['SpeakingBankQuestion'] = ResolversParentTypes['SpeakingBankQuestion']> = {
+  auto?: Resolver<Maybe<ResolversTypes['SpeakingBankAuto']>, ParentType, ContextType>;
+  createdAt?: Resolver<ResolversTypes['DateTime'], ParentType, ContextType>;
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  level?: Resolver<ResolversTypes['CefrLevel'], ParentType, ContextType>;
+  part?: Resolver<ResolversTypes['SpeakingPart'], ParentType, ContextType>;
+  prompts?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
+  samples?: Resolver<Maybe<ResolversTypes['WritingSamples']>, ParentType, ContextType>;
+  samplesState?: Resolver<ResolversTypes['VocabularySuggestionsState'], ParentType, ContextType>;
+  samplesStatus?: Resolver<Maybe<ResolversTypes['WritingBankStatus']>, ParentType, ContextType>;
+  status?: Resolver<ResolversTypes['WritingQuestionStatus'], ParentType, ContextType>;
+  text?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  topic?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
 };
 
 export type TextAnswerResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['TextAnswer'] = ResolversParentTypes['TextAnswer']> = {
@@ -4223,6 +4484,8 @@ export type Resolvers<ContextType = GraphQLContext> = {
   PublicChunkTranslation?: PublicChunkTranslationResolvers<ContextType>;
   PublicLexicalItem?: PublicLexicalItemResolvers<ContextType>;
   PublicSentenceAnalysis?: PublicSentenceAnalysisResolvers<ContextType>;
+  PublicSpeakingQuestion?: PublicSpeakingQuestionResolvers<ContextType>;
+  PublicSpeakingQuestionItem?: PublicSpeakingQuestionItemResolvers<ContextType>;
   PublicTranslation?: PublicTranslationResolvers<ContextType>;
   PublicWritingQuestion?: PublicWritingQuestionResolvers<ContextType>;
   PublicWritingQuestionItem?: PublicWritingQuestionItemResolvers<ContextType>;
@@ -4247,6 +4510,10 @@ export type Resolvers<ContextType = GraphQLContext> = {
   Site?: SiteResolvers<ContextType>;
   SlugAvailability?: SlugAvailabilityResolvers<ContextType>;
   SpeakerNames?: SpeakerNamesResolvers<ContextType>;
+  SpeakingBankAuto?: SpeakingBankAutoResolvers<ContextType>;
+  SpeakingBankCount?: SpeakingBankCountResolvers<ContextType>;
+  SpeakingBankOverview?: SpeakingBankOverviewResolvers<ContextType>;
+  SpeakingBankQuestion?: SpeakingBankQuestionResolvers<ContextType>;
   TextAnswer?: TextAnswerResolvers<ContextType>;
   TextOccurrence?: TextOccurrenceResolvers<ContextType>;
   TextSegment?: TextSegmentResolvers<ContextType>;

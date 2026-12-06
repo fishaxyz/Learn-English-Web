@@ -19,6 +19,9 @@ from .graphql_client import GraphQLResponseError, GraphQLTransportError
 from .lessons.write import WritingError, fake_lesson, result_of, write_lesson
 from .lexicon.suggest import fake_items, suggest_items
 from .questions.draft import draft_questions
+from .speaking.bank import FakeSpeakingWriter, SpeakingError, SpeakingWriter
+from .speaking.bank import make_questions as make_speaking_questions
+from .speaking.bank import make_samples as make_speaking_samples
 from .translations.chunk_links import fake_chunk_links, link_chunks
 from .translations.chunks import fake_chunks, translate_chunks
 from .translations.translate import fake_translate, translate
@@ -56,6 +59,8 @@ JOB_TYPES = [
     "writing.samples",
     "lessons.write",
     "lexicon.suggest",
+    "speaking.questions",
+    "speaking.samples",
 ]
 
 
@@ -73,6 +78,8 @@ AI_TYPES = frozenset(
         "writing.samples",
         "lessons.write",
         "lexicon.suggest",
+        "speaking.questions",
+        "speaking.samples",
     }
 )
 # While resting, it says so again this often, in case the API restarted and forgot.
@@ -290,6 +297,24 @@ class BankSamplesPayload(BaseModel):
     level: BankLevel
 
 
+class SpeakingQuestionsPayload(BaseModel):
+    """New questions for the speaking bank (ADR 0042), and the level and part's questions to avoid."""
+
+    level: BankLevel
+    part: Literal[1, 2, 3]
+    count: int = Field(ge=1, le=10)
+    topic: str | None = Field(default=None, max_length=60)
+    avoid: list[str] = Field(default_factory=list, max_length=2000)
+
+
+class SpeakingSamplesPayload(BaseModel):
+    questionId: str
+    question: str = Field(min_length=1, max_length=300)
+    prompts: list[str] = Field(default_factory=list, max_length=5)
+    level: BankLevel
+    part: Literal[1, 2, 3]
+
+
 class LessonWritePayload(BaseModel):
     """A reading lesson to write (ADR 0029): what about, for whom, how long, and titles to avoid."""
 
@@ -412,6 +437,8 @@ class JobRunner:
                 self._analysis(job)
             elif job.type.startswith("writing."):
                 self._writing_bank(job)
+            elif job.type.startswith("speaking."):
+                self._speaking(job)
             elif job.type == "lessons.write":
                 self._lesson(job)
             else:
@@ -456,6 +483,34 @@ class JobRunner:
             else:
                 raise ProviderError(f"unknown job type {job.type}", retryable=False)
         except CorrectorError as error:
+            raise ProviderError(f"language model: {error}", retryable=True) from None
+        self._client.execute(COMPLETE, {"job": job.id, "token": job.claimToken, "result": result})
+
+    def _speaking(self, job: Claimed) -> None:
+        """The speaking bank (ADR 0042): Qwen3-4B (the chunk model's server) writes questions and sample answers."""
+
+        def renew() -> None:
+            self._client.execute(RENEW, {"job": job.id, "token": job.claimToken})
+
+        writer: SpeakingWriter | FakeSpeakingWriter
+        if self._fake_translations:
+            writer = FakeSpeakingWriter()
+        elif self._chunk_model is None:
+            raise ProviderError("Qwen3-4B isn't set up (CHUNK_LLM_BASE_URL)", retryable=False)
+        else:
+            writer = SpeakingWriter(self._chunk_model)
+        result: dict[str, object]
+        try:
+            if job.type == "speaking.questions":
+                q = SpeakingQuestionsPayload.model_validate(job.payload)
+                made = make_speaking_questions(writer, q.level, q.part, q.count, q.topic, q.avoid, keep_alive=renew)
+                result = {"ai": not self._fake_translations, "questions": made}
+            elif job.type == "speaking.samples":
+                s = SpeakingSamplesPayload.model_validate(job.payload)
+                result = make_speaking_samples(writer, s.question, s.prompts, s.level, s.part)
+            else:
+                raise ProviderError(f"unknown job type {job.type}", retryable=False)
+        except SpeakingError as error:
             raise ProviderError(f"language model: {error}", retryable=True) from None
         self._client.execute(COMPLETE, {"job": job.id, "token": job.claimToken, "result": result})
 

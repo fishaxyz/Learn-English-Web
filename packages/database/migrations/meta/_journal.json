@@ -253,6 +253,13 @@
       "when": 1796473582479,
       "tag": "0035_delete_resource",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796533814893,
+      "tag": "0036_speaking_bank",
+      "breakpoints": true
     }
   ]
 }

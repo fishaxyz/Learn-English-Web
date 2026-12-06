@@ -73,6 +73,11 @@ export default function RootLayout({ children }: { children: ReactNode }) {
                 </Link>
               </li>
               <li>
+                <Link href="/speaking" className="rounded-full px-4 py-2 hover:bg-accent-soft hover:text-accent">
+                  Speaking
+                </Link>
+              </li>
+              <li>
                 <ThemePicker />
               </li>
             </ul>

@@ -1,0 +1,204 @@
+import { testDatabaseUrl } from "@english/database/testing";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { codeOf, createHarness, type Harness } from "./helpers";
+
+// The speaking bank (ADR 0042): an admin asks for questions at a level and part, the worker (this test) sends them
+// back, the admin approves them and their natural and academic sample answers; learners get approved ones only.
+// No language model is called.
+
+const BANK = `query($siteId: ID!, $level: CefrLevel, $part: SpeakingPart, $status: WritingQuestionStatus) {
+  speakingBank(siteId: $siteId, level: $level, part: $part, status: $status) {
+    state counts { level part status count }
+    questions { id level part text prompts topic status samplesState samplesStatus auto { samples approve } } } }`;
+const GENERATE = `mutation($siteId: ID!, $level: CefrLevel!, $part: SpeakingPart!, $count: Int!, $topic: String,
+  $auto: SpeakingBankAutoInput) {
+  generateSpeakingQuestions(siteId: $siteId, level: $level, part: $part, count: $count, topic: $topic, auto: $auto) }`;
+const EDIT = `mutation($siteId: ID!, $id: ID!, $text: String!, $prompts: [String!], $topic: String) {
+  updateSpeakingQuestion(siteId: $siteId, id: $id, text: $text, prompts: $prompts, topic: $topic) { text prompts } }`;
+const STATUS = `mutation($siteId: ID!, $id: ID!, $status: WritingQuestionStatus!) {
+  setSpeakingQuestionStatus(siteId: $siteId, id: $id, status: $status) { status samplesState } }`;
+const DELETE = `mutation($siteId: ID!, $id: ID!) { deleteSpeakingQuestion(siteId: $siteId, id: $id) }`;
+const SAMPLES = `mutation($siteId: ID!, $id: ID!) { generateSpeakingSamples(siteId: $siteId, id: $id) }`;
+const APPROVE_SAMPLES = `mutation($siteId: ID!, $id: ID!, $samples: WritingSamplesInput!) {
+  approveSpeakingSamples(siteId: $siteId, id: $id, samples: $samples) { samplesStatus samples { natural { text } } } }`;
+const CLAIM = `mutation($types: [String!]!) { claimJob(types: $types) { id payload claimToken } }`;
+const COMPLETE = `mutation($job: ID!, $token: String!, $result: JobPayload!) {
+  completeJob(jobId: $job, claimToken: $token, result: $result) }`;
+const RANDOM = `query($level: CefrLevel!, $part: SpeakingPart!, $exclude: [ID!]) {
+  randomSpeakingQuestion(level: $level, part: $part, exclude: $exclude) {
+    id part text prompts samples { natural { text note } academic { text } } } }`;
+const LIST = `query($level: CefrLevel!, $part: SpeakingPart!) { speakingQuestions(level: $level, part: $part) { id text } }`;
+
+type Item = {
+  id: string;
+  level: string;
+  part: string;
+  text: string;
+  prompts: string[];
+  topic: string | null;
+  status: string;
+  samplesState: string;
+  samplesStatus: string | null;
+  auto: { samples: boolean; approve: boolean } | null;
+};
+type Job = { id: string; claimToken: string; payload: Record<string, unknown> };
+const SAMPLE_RESULT = {
+  natural: { text: "Well, I'd go to the beach, honestly.", note: "Contractions and a friendly tone." },
+  academic: { text: "I would, without doubt, choose the coast.", note: "Formal words." },
+};
+
+describe.skipIf(!testDatabaseUrl)("the speaking bank", () => {
+  let h: Harness;
+  beforeAll(async () => {
+    h = await createHarness();
+  }, 60_000);
+  afterAll(async () => h?.drop());
+
+  const owner = () => ({ token: h.people.ownerA.token });
+  const site = () => h.a.siteId;
+  const bank = async (vars: Record<string, unknown> = {}) =>
+    (await h.gql(BANK, { siteId: site(), ...vars }, owner())).data?.speakingBank as {
+      state: string;
+      counts: { level: string; part: string; status: string; count: number }[];
+      questions: Item[];
+    };
+  const claim = async (type: string) =>
+    (await h.gql(CLAIM, { types: [type] }, { worker: true })).data?.claimJob as Job | null;
+  const complete = (job: Job, result: unknown) =>
+    h.gql(COMPLETE, { job: job.id, token: job.claimToken, result }, { worker: true });
+
+  it("is for owners and admins only", async () => {
+    for (const person of [h.people.editorA, h.people.reviewerA, h.people.viewerA]) {
+      expect(codeOf(await h.gql(BANK, { siteId: site() }, { token: person.token }))).toBe("FORBIDDEN");
+      const asked = await h.gql(
+        GENERATE,
+        { siteId: site(), level: "B1", part: "PART_1", count: 2 },
+        { token: person.token }
+      );
+      expect(codeOf(asked)).toBe("FORBIDDEN");
+    }
+    expect(codeOf(await h.gql(BANK, { siteId: site() }, { token: h.people.editorB.token }))).toBe("NOT_FOUND");
+    expect(codeOf(await h.gql(BANK, { siteId: site() }))).toBe("UNAUTHENTICATED");
+    const admin = await h.editor(site(), "ADMIN");
+    expect(codeOf(await h.gql(BANK, { siteId: site() }, { token: admin.token }))).toBeUndefined();
+  });
+
+  it("makes drafts by level and part in the background, keeping a part 2 card's prompts", async () => {
+    expect((await bank()).state).toBe("IDLE");
+    const ask = (vars: Record<string, unknown>) => h.gql(GENERATE, { siteId: site(), ...vars }, owner());
+    expect(codeOf(await ask({ level: "A1", part: "PART_1", count: 1 }))).toBe("VALIDATION_ERROR");
+    expect(codeOf(await ask({ level: "B1", part: "PART_2", count: 11 }))).toBe("VALIDATION_ERROR");
+    const asked = await ask({
+      level: "B1",
+      part: "PART_2",
+      count: 3,
+      topic: " travel ",
+      auto: { samples: true, approve: false },
+    });
+    expect(asked.data).toEqual({ generateSpeakingQuestions: true });
+    expect((await bank()).state).toBe("WORKING");
+    expect(codeOf(await ask({ level: "B2", part: "PART_1", count: 1 }))).toBe("CONFLICT");
+
+    const job = await claim("speaking.questions");
+    expect(job?.payload).toMatchObject({ level: "B1", part: 2, count: 3, topic: "travel", avoid: [] });
+    const done = await complete(job!, {
+      ai: true,
+      questions: [
+        { text: "Describe a trip you enjoyed.", prompts: ["where you went", "who you went with", "and explain why"] },
+        { text: "Describe a trip you enjoyed?", prompts: ["a repeat"] }, // the same question: skipped
+        { text: "Describe your IELTS speaking test.", prompts: ["no"] }, // names an exam: skipped
+        { text: "Describe a beach you know.", prompts: ["where it is", "Speaking task 2 tips", "and explain why"] },
+      ],
+    });
+    expect(done.errors).toBeUndefined();
+    const { state, questions, counts } = await bank();
+    expect(state).toBe("DONE");
+    expect(questions.map((q) => [q.text, q.prompts, q.part, q.status, q.topic])).toEqual(
+      [
+        [
+          "Describe a trip you enjoyed.",
+          ["where you went", "who you went with", "and explain why"],
+          "PART_2",
+          "DRAFT",
+          "travel",
+        ],
+        ["Describe a beach you know.", ["where it is", "and explain why"], "PART_2", "DRAFT", "travel"],
+      ].sort((a, b) => questions.findIndex((q) => q.text === a[0]) - questions.findIndex((q) => q.text === b[0]))
+    );
+    expect(counts).toEqual([{ level: "B1", part: "PART_2", status: "DRAFT", count: 2 }]);
+    expect(questions[0]?.auto).toEqual({ samples: true, approve: false });
+    // Learners see nothing yet.
+    expect((await h.gql(RANDOM, { level: "B1", part: "PART_2" })).data?.randomSpeakingQuestion).toBeNull();
+  });
+
+  it("edits, approves (which makes its samples), and learners get approved questions with approved samples", async () => {
+    const [trip, beach] = [...(await bank({ level: "B1", part: "PART_2" })).questions].sort((a, b) =>
+      a.text.localeCompare(b.text)
+    );
+    // Editing: the text and a card's prompts; nothing naming an exam.
+    const edited = await h.gql(
+      EDIT,
+      {
+        siteId: site(),
+        id: beach!.id,
+        text: "Describe a beach you love.",
+        prompts: ["where it is", " ", "and explain why"],
+      },
+      owner()
+    );
+    expect(edited.data?.updateSpeakingQuestion).toEqual({
+      text: "Describe a beach you love.",
+      prompts: ["where it is", "and explain why"],
+    });
+    const exam = await h.gql(EDIT, { siteId: site(), id: beach!.id, text: "Describe your IELTS day." }, owner());
+    expect(codeOf(exam)).toBe("VALIDATION_ERROR");
+    expect(codeOf(await h.gql(SAMPLES, { siteId: site(), id: trip!.id }, owner()))).toBe("CONFLICT"); // a draft
+
+    // Approving it starts its sample answers (it was made with them).
+    const approved = await h.gql(STATUS, { siteId: site(), id: trip!.id, status: "APPROVED" }, owner());
+    expect(approved.data?.setSpeakingQuestionStatus).toEqual({ status: "APPROVED", samplesState: "WORKING" });
+    const learner = await h.gql(RANDOM, { level: "B1", part: "PART_2" });
+    expect(learner.data?.randomSpeakingQuestion).toMatchObject({ id: trip!.id, prompts: trip!.prompts, samples: null });
+
+    const job = await claim("speaking.samples");
+    expect(job?.payload).toMatchObject({ question: trip!.text, prompts: trip!.prompts, level: "B1", part: 2 });
+    expect((await complete(job!, SAMPLE_RESULT)).errors).toBeUndefined();
+    const drafted = (await bank({ status: "APPROVED" })).questions[0];
+    expect(drafted).toMatchObject({ samplesState: "DONE", samplesStatus: "DRAFT" });
+    // Drafted samples aren't for learners yet.
+    expect((await h.gql(RANDOM, { level: "B1", part: "PART_2" })).data?.randomSpeakingQuestion).toMatchObject({
+      samples: null,
+    });
+
+    const ok = await h.gql(
+      APPROVE_SAMPLES,
+      {
+        siteId: site(),
+        id: trip!.id,
+        samples: { ...SAMPLE_RESULT, natural: { text: " Well, the beach! ", note: "Friendly." } },
+      },
+      owner()
+    );
+    expect(ok.data?.approveSpeakingSamples).toEqual({
+      samplesStatus: "APPROVED",
+      samples: { natural: { text: "Well, the beach!" } },
+    });
+    const got = (await h.gql(RANDOM, { level: "B1", part: "PART_2" })).data?.randomSpeakingQuestion as {
+      samples: { natural: { text: string }; academic: { text: string } };
+    };
+    expect(got.samples.natural.text).toBe("Well, the beach!");
+    expect(got.samples.academic.text).toBe(SAMPLE_RESULT.academic.text);
+    // The list for browsing: approved only, by level and part. A1 is asked as A2: none there.
+    expect((await h.gql(LIST, { level: "B1", part: "PART_2" })).data?.speakingQuestions).toEqual([
+      { id: trip!.id, text: trip!.text },
+    ]);
+    expect((await h.gql(LIST, { level: "B1", part: "PART_1" })).data?.speakingQuestions).toEqual([]);
+    expect((await h.gql(RANDOM, { level: "A1", part: "PART_2" })).data?.randomSpeakingQuestion).toBeNull();
+
+    // Rejecting a draft deletes it.
+    expect((await h.gql(DELETE, { siteId: site(), id: beach!.id }, owner())).data).toEqual({
+      deleteSpeakingQuestion: true,
+    });
+    expect((await bank({ status: "DRAFT" })).questions).toEqual([]);
+  });
+});

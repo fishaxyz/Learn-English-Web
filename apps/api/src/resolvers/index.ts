@@ -8,6 +8,7 @@ import { audioResolvers } from "./audio";
 import { dictionaryResolvers } from "./dictionary";
 import { writingResolvers } from "./writing";
 import { writingBankResolvers } from "./writing-bank";
+import { speakingResolvers } from "./speaking";
 import { lessonsAutoResolvers } from "./lessons-auto";
 import { DateTime, ExercisePayload, JobPayload, RichText } from "./scalars";
 
@@ -33,6 +34,7 @@ export const resolvers: Resolvers = {
     dictionaryResolvers,
     writingResolvers,
     writingBankResolvers,
+    speakingResolvers,
     lessonsAutoResolvers
   ),
   DateTime,

@@ -1,0 +1,63 @@
+"""The speaking bank's worker side (ADR 0042): reading Qwen3-4B's labelled answers, and making questions."""
+
+from content_engine.speaking.bank import (
+    FakeSpeakingWriter,
+    make_questions,
+    make_samples,
+    parse_question,
+    parse_samples,
+)
+
+
+def test_a_part_1_question_is_one_line() -> None:
+    q = parse_question("QUESTION: What do you usually do on weekends?", 1)
+    assert q is not None
+    assert (q.text, q.prompts) == ("What do you usually do on weekends?", [])
+
+
+def test_a_part_2_card_has_its_prompts_bold_labels_and_numbers_included() -> None:
+    answer = (
+        "**QUESTION:** Describe your most memorable holiday\n"
+        "**PROMPTS:**\n- where you went\n2. what you did there\n* who you went with\n- and explain why it was special"
+    )
+    q = parse_question(answer, 2)
+    assert q is not None
+    assert q.text == "Describe your most memorable holiday"
+    assert q.prompts == ["where you went", "what you did there", "who you went with", "and explain why it was special"]
+
+
+def test_unusable_answers_are_refused() -> None:
+    assert parse_question("Here is a question for you.", 1) is None  # no label
+    assert parse_question("QUESTION: Describe a park.\nPROMPTS:\n- where it is", 2) is None  # a card needs prompts
+    assert parse_question("QUESTION: What is your IELTS band score goal?", 1) is None  # names an exam
+
+
+def test_sample_answers_and_their_notes() -> None:
+    answer = (
+        "NATURAL: Well, I'd say it's great.\nIt really is.\nNATURAL NOTE: Contractions and a friendly tone.\n"
+        "ACADEMIC: It is, in my view, highly beneficial.\nACADEMIC NOTE: Formal words."
+    )
+    found = parse_samples(answer)
+    assert found is not None
+    natural, academic = found
+    assert natural.text == "Well, I'd say it's great. It really is."
+    assert natural.note == "Contractions and a friendly tone."
+    assert academic.text == "It is, in my view, highly beneficial."
+    assert parse_samples("NATURAL: Fine.") is None  # both are needed
+
+
+def test_making_questions_skips_repeats_of_the_bank() -> None:
+    writer = FakeSpeakingWriter()
+    made = make_questions(writer, "B1", 2, 2, "travel", ["Describe a place you like to visit for travel (B1 1)."])
+    assert [m["text"] for m in made] == [
+        "Describe a place you like to visit for travel (B1 2).",
+        "Describe a place you like to visit for travel (B1 3).",
+    ]
+    assert made[0]["prompts"] == [
+        "where it is",
+        "when you go there",
+        "what you do there",
+        "and explain why you like it",
+    ]
+    samples = make_samples(writer, "What do you do?", [], "A2", 1)
+    assert set(samples) == {"natural", "academic"}

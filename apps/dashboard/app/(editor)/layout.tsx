@@ -65,7 +65,11 @@ export default async function EditorLayout({ children }: { children: ReactNode }
               { label: "Question Bank", icon: "question" },
               // Owners and admins only (ADR 0027).
               ...(can.bank(membership?.role)
-                ? [{ href: "/writing-bank", label: "Writing Bank", icon: "article" as const }]
+                ? [
+                    { href: "/writing-bank", label: "Writing Bank", icon: "article" as const },
+                    // The speaking bank (ADR 0042), for the same people.
+                    { href: "/speaking-bank", label: "Speaking Bank", icon: "mic" as const },
+                  ]
                 : []),
               { label: "Blog", icon: "article" },
               { label: "Media Library", icon: "image" },
