@@ -56,7 +56,8 @@ export async function claimJob(db: Database, types: string[]): Promise<JobRow | 
     where status = 'GENERATING' and job_id in (select id from jobs where status = 'FAILED')`);
   const rows = await db.execute(sql`
     update jobs set status = 'RUNNING', attempts = attempts + 1, claim_token = gen_random_uuid(),
-      lease_until = now() + make_interval(secs => ${LEASE_SECONDS}), updated_at = now()
+      lease_until = now() + make_interval(secs => ${LEASE_SECONDS}), updated_at = now(),
+      started_at = now(), progress_done = null, progress_total = null
     where id = (
       select id from jobs
       where type in (${sql.join(
@@ -86,12 +87,26 @@ export async function heldJob(tx: Tx | Database, jobId: string, claimToken: stri
   return job;
 }
 
-/** Keeps a long job (a slow language model) claimed: the lease runs another LEASE_SECONDS from now. */
-export async function renewLease(db: Database, jobId: string, claimToken: string) {
+/**
+ * Keeps a long job (a slow language model) claimed: the lease runs another LEASE_SECONDS from now. With `progress`,
+ * it also records how far the job has got (`done` of `total` steps), for admins watching it.
+ */
+export async function renewLease(
+  db: Database,
+  jobId: string,
+  claimToken: string,
+  progress?: { done: number; total: number } | null
+) {
   if (!UUID.test(jobId) || !UUID.test(claimToken)) throw notHeld();
+  const total = progress ? Math.max(1, Math.min(10_000, Math.trunc(progress.total))) : null;
+  const done = progress && total ? Math.max(0, Math.min(total, Math.trunc(progress.done))) : null;
   const rows = await db
     .update(schema.jobs)
-    .set({ leaseUntil: sql`now() + make_interval(secs => ${LEASE_SECONDS})`, updatedAt: new Date() })
+    .set({
+      leaseUntil: sql`now() + make_interval(secs => ${LEASE_SECONDS})`,
+      updatedAt: new Date(),
+      ...(total !== null ? { progressDone: done, progressTotal: total } : {}),
+    })
     .where(and(eq(schema.jobs.id, jobId), eq(schema.jobs.claimToken, claimToken), eq(schema.jobs.status, "RUNNING")))
     .returning({ id: schema.jobs.id });
   if (!rows.length) throw conflict("This job is no longer held by this worker");

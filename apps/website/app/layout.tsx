@@ -58,13 +58,13 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             </Link>
             <ul className="flex flex-wrap items-center gap-x-1 gap-y-2 text-[0.95rem] font-bold">
               <li>
-                <Link href="/reading" className="rounded-full px-4 py-2 hover:bg-accent-soft hover:text-accent">
-                  Reading
+                <Link href="/dictionary" className="rounded-full px-4 py-2 hover:bg-accent-soft hover:text-accent">
+                  Dictionary
                 </Link>
               </li>
               <li>
-                <Link href="/dictionary" className="rounded-full px-4 py-2 hover:bg-accent-soft hover:text-accent">
-                  Dictionary
+                <Link href="/reading" className="rounded-full px-4 py-2 hover:bg-accent-soft hover:text-accent">
+                  Reading
                 </Link>
               </li>
               <li>

@@ -327,7 +327,27 @@ describe.skipIf(!testDatabaseUrl)("the speaking bank", () => {
     });
     expect(codeOf(await h.gql(TRANSLATE, { siteId: site(), id, locales: ["de"] }, owner()))).toBe("CONFLICT");
 
+    // Admins watch it step by step: queued, then working (the worker says how far it has got), then done.
+    const TASK = `query($siteId: ID!, $id: ID!) { speakingBankQuestion(siteId: $siteId, id: $id) {
+      translateTask { phase startedAt finishedAt done total attempt maxAttempts error } } }`;
+    const task = async () =>
+      ((await h.gql(TASK, { siteId: site(), id }, owner())).data?.speakingBankQuestion as { translateTask: unknown })
+        .translateTask as {
+        phase: string;
+        startedAt: string | null;
+        finishedAt: string | null;
+        done: number;
+        total: number;
+      };
+    expect(await task()).toMatchObject({ phase: "WAITING", startedAt: null, done: 0, total: 12 });
+
     const job = await claim("speaking.translate");
+    expect(await task()).toMatchObject({ phase: "WORKING", done: 0, total: 12, finishedAt: null });
+    expect((await task()).startedAt).toBeTruthy();
+    const PROGRESS = `mutation($job: ID!, $token: String!, $done: Int!, $total: Int!) {
+      renewJobLease(jobId: $job, claimToken: $token, done: $done, total: $total) }`;
+    await h.gql(PROGRESS, { job: job!.id, token: job!.claimToken, done: 3, total: 12 }, { worker: true });
+    expect(await task()).toMatchObject({ phase: "WORKING", done: 3, total: 12 });
     const payload = job!.payload as { locales: string[]; items: { set: number; kind: string; text: string }[] };
     expect(payload.locales).toEqual(["vi", "fr"]);
     expect(payload.items).toHaveLength(6);
@@ -341,6 +361,8 @@ describe.skipIf(!testDatabaseUrl)("the speaking bank", () => {
       translations: { locale: string; set: number; kind: string; text: string; stale: boolean }[];
     };
     expect(admin.translateState).toBe("DONE");
+    expect(await task()).toMatchObject({ phase: "DONE", done: 12, total: 12 });
+    expect((await task()).finishedAt).toBeTruthy();
     expect(admin.translations).toHaveLength(12);
     expect(admin.translations.slice(0, 2).map((t) => [t.locale, t.set, t.kind])).toEqual([
       ["vi", 0, "NATURAL"],

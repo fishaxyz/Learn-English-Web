@@ -6,6 +6,7 @@ import * as actions from "../app/(editor)/speaking-bank/actions";
 import { voiceCatalog } from "../app/(editor)/lessons/[id]/actions";
 import { confirmCost, OverQuota, remainingOf, VoicePicker, type Catalog } from "./voice-picker";
 import type { SpeakingFilter, SpeakingOverview, SpeakingQuestion } from "../app/(editor)/speaking-bank/actions";
+import { SpeakingTaskStatus } from "./speaking-task";
 
 const LEVELS: CefrLevel[] = ["A2", "B1", "B2", "C1"];
 const PARTS: { id: SpeakingPart; label: string; short: string }[] = [
@@ -58,8 +59,8 @@ function TranslatePanel({
       className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-3"
     >
       <p className="text-sm text-muted">
-        The local AI (Qwen3-14B) translates all {count} saved answers into each language you choose. Learners see them at
-        once; you can correct any of them below each answer.
+        The local AI (Qwen3-14B) translates all {count} saved answers into each language you choose. Learners see them
+        at once; you can correct any of them below each answer.
       </p>
       <div className="flex flex-wrap gap-4 text-sm">
         {LANGUAGES.map((l) => (
@@ -223,7 +224,17 @@ const copySets = (sets: readonly SampleSet[] | null | undefined): SampleSet[] =>
  * A question's sample answers (ADR 0042): three sets, each a different way of answering (natural and academic).
  * Make them, switch between them, edit them, approve them all together.
  */
-function Samples({ q, siteId, onDone }: { q: SpeakingQuestion; siteId: string; onDone: (notice: Notice) => void }) {
+function Samples({
+  q,
+  siteId,
+  restingUntil,
+  onDone,
+}: {
+  q: SpeakingQuestion;
+  siteId: string;
+  restingUntil: string | null;
+  onDone: (notice: Notice) => void;
+}) {
   const [pending, start] = useTransition();
   const [sets, setSets] = useState<SampleSet[]>(() => copySets(q.samples));
   const [at, setAt] = useState(0);
@@ -249,7 +260,9 @@ function Samples({ q, siteId, onDone }: { q: SpeakingQuestion; siteId: string; o
     return (
       <div className="flex flex-wrap items-center gap-3 rounded-xl bg-paper px-3 py-2 text-sm">
         {working ? (
-          <span className="text-muted">✨ The local AI is writing three sets of sample answers…</span>
+          <div className="flex-1">
+            <SpeakingTaskStatus kind="samples" task={q.samplesTask} restingUntil={restingUntil} />
+          </div>
         ) : (
           <>
             <span className="text-muted">
@@ -347,6 +360,9 @@ function Samples({ q, siteId, onDone }: { q: SpeakingQuestion; siteId: string; o
           </button>
         </span>
       </div>
+      <SpeakingTaskStatus kind="samples" task={q.samplesTask} restingUntil={restingUntil} />
+      <SpeakingTaskStatus kind="voice" task={q.voiceTask} />
+      <SpeakingTaskStatus kind="translate" task={q.translateTask} restingUntil={restingUntil} />
       {q.voice ? (
         <p className="text-sm text-muted">
           Voice: <span className="font-medium text-ink">{q.voice.label}</span> · {q.voice.voiceName.split(" - ")[0]}
@@ -400,10 +416,12 @@ function Samples({ q, siteId, onDone }: { q: SpeakingQuestion; siteId: string; o
 function QuestionCard({
   q,
   siteId,
+  restingUntil,
   onDone,
 }: {
   q: SpeakingQuestion;
   siteId: string;
+  restingUntil: string | null;
   onDone: (notice: Notice) => void;
 }) {
   const [pending, start] = useTransition();
@@ -519,7 +537,7 @@ function QuestionCard({
           </button>
         )}
       </div>
-      {q.status === "APPROVED" ? <Samples q={q} siteId={siteId} onDone={onDone} /> : null}
+      {q.status === "APPROVED" ? <Samples q={q} siteId={siteId} restingUntil={restingUntil} onDone={onDone} /> : null}
     </li>
   );
 }
@@ -679,14 +697,9 @@ export function SpeakingBankAdmin({ siteId, initial }: { siteId: string; initial
           >
             ✨ Make questions
           </button>
-          <span aria-live="polite" className="text-sm text-muted">
-            {bank.state === "WORKING"
-              ? bank.restingUntil
-                ? "Waiting while the computer cools down…"
-                : "✨ The local AI (Qwen3-4B) is writing questions…"
-              : (bank.error ?? "")}
-          </span>
+          {!bank.task && bank.error ? <span className="text-sm text-bad">{bank.error}</span> : null}
         </div>
+        <SpeakingTaskStatus kind="questions" task={bank.task} restingUntil={bank.restingUntil} />
       </section>
 
       <div aria-live="polite">
@@ -746,7 +759,7 @@ export function SpeakingBankAdmin({ siteId, initial }: { siteId: string; initial
       {bank.questions.length ? (
         <ul aria-label="Questions" className="flex flex-col gap-3">
           {bank.questions.map((q) => (
-            <QuestionCard key={q.id} q={q} siteId={siteId} onDone={done} />
+            <QuestionCard key={q.id} q={q} siteId={siteId} restingUntil={bank.restingUntil ?? null} onDone={done} />
           ))}
         </ul>
       ) : (

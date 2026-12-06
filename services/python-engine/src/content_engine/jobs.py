@@ -42,6 +42,9 @@ FAIL = """mutation Fail($job: ID!, $token: String!, $error: String!, $retryable:
   failJob(jobId: $job, claimToken: $token, error: $error, retryable: $retryable) }"""
 
 RENEW = """mutation Renew($job: ID!, $token: String!) { renewJobLease(jobId: $job, claimToken: $token) }"""
+# The same, saying how far a job has got (`done` of `total` steps) for admins watching it.
+PROGRESS = """mutation Progress($job: ID!, $token: String!, $done: Int!, $total: Int!) {
+  renewJobLease(jobId: $job, claimToken: $token, done: $done, total: $total) }"""
 RESTING = """mutation Resting($until: DateTime) { reportWorkerRest(until: $until) }"""
 
 JOB_TYPES = [
@@ -527,10 +530,11 @@ class JobRunner:
         """
         The speaking bank (ADR 0042): Qwen3-4B (the chunk model's server) writes questions and sample answers; the
         sample answers' translations use the main model (Qwen3-14B), like a reading's sentence translations.
+        Between steps it reports how far it has got, for the CMS to show.
         """
 
-        def renew() -> None:
-            self._client.execute(RENEW, {"job": job.id, "token": job.claimToken})
+        def renew(done: int, total: int) -> None:
+            self._client.execute(PROGRESS, {"job": job.id, "token": job.claimToken, "done": done, "total": total})
 
         writer: SpeakingWriter | FakeSpeakingWriter
         translating = job.type == "speaking.translate"
@@ -754,7 +758,8 @@ class JobRunner:
         files: list[dict[str, object]] = []
         for n, item in enumerate(payload.items):
             if n:
-                self._client.execute(RENEW, {"job": job.id, "token": job.claimToken})
+                progress = {"done": n, "total": len(payload.items)}
+                self._client.execute(PROGRESS, {"job": job.id, "token": job.claimToken, **progress})
             speech = self._provider.synthesize(item.text, payload.voiceId, payload.modelId)
             object_key = self._upload(job, speech.audio, speech.mime_type)
             files.append(

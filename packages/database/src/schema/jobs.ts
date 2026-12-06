@@ -26,6 +26,10 @@ export const jobs = pgTable(
     claimToken: uuid(),
     idempotencyKey: text().notNull(),
     lastError: text(),
+    /** When a worker last claimed it (each attempt), and how far it has got: `progressDone` of `progressTotal` steps. */
+    startedAt: timestamp({ withTimezone: true }),
+    progressDone: integer(),
+    progressTotal: integer(),
     createdBy: uuid().references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

@@ -169,9 +169,9 @@ export const audioResolvers: Resolvers = {
       }
       return audio.completeJob(ctx.db, jobId, claimToken, result);
     },
-    renewJobLease: async (_, { jobId, claimToken }, ctx) => {
+    renewJobLease: async (_, { jobId, claimToken, done, total }, ctx) => {
       worker(ctx);
-      return renewLease(ctx.db, jobId, claimToken);
+      return renewLease(ctx.db, jobId, claimToken, done != null && total != null ? { done, total } : null);
     },
     failJob: async (_, { jobId, claimToken, error, retryable }, ctx) => {
       worker(ctx);

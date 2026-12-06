@@ -112,12 +112,83 @@ const stateOf = (job: { status: string } | undefined): State =>
 
 async function latestJob(db: Database | Tx, siteId: string, prefix: string) {
   const [job] = await db
-    .select({ status: schema.jobs.status })
+    .select({
+      id: schema.jobs.id,
+      type: schema.jobs.type,
+      status: schema.jobs.status,
+      payload: schema.jobs.payloadJson,
+      attempts: schema.jobs.attempts,
+      maxAttempts: schema.jobs.maxAttempts,
+      startedAt: schema.jobs.startedAt,
+      progressDone: schema.jobs.progressDone,
+      progressTotal: schema.jobs.progressTotal,
+      lastError: schema.jobs.lastError,
+      createdAt: schema.jobs.createdAt,
+      updatedAt: schema.jobs.updatedAt,
+    })
     .from(schema.jobs)
     .where(and(eq(schema.jobs.siteId, siteId), like(schema.jobs.idempotencyKey, `${prefix}%`)))
     .orderBy(desc(schema.jobs.createdAt))
     .limit(1);
   return job;
+}
+
+type Job = NonNullable<Awaited<ReturnType<typeof latestJob>>>;
+
+/** How many steps a speaking job has: questions to write, sets of sample answers, answers to read or translate. */
+function stepsOf(job: Job) {
+  const p = (job.payload ?? {}) as { count?: number; sets?: number; items?: unknown[]; locales?: unknown[] };
+  if (job.type === QUESTIONS_JOB) return p.count ?? 1;
+  if (job.type === SAMPLES_JOB) return p.sets ?? SETS;
+  if (job.type === TRANSLATE_JOB) return (p.items?.length ?? 0) * (p.locales?.length ?? 0) || 1;
+  return p.items?.length ?? 1;
+}
+
+/** Shown when a job fails: its error without the worker's prefixes, kept short. */
+const shortError = (error: string | null) =>
+  error ? error.replace(/^(provider error:\s*)?/i, "").slice(0, 240) : null;
+
+/**
+ * Where a speaking job has got to, for admins watching it: queued (and how many jobs are ahead of it), working
+ * (step by step), waiting to try again, done or failed.
+ */
+async function taskOf(db: Database | Tx, job: Job | undefined) {
+  if (!job) return null;
+  const total = job.progressTotal ?? stepsOf(job);
+  const finished = job.status === "SUCCEEDED" || job.status === "FAILED" || job.status === "CANCELLED";
+  let ahead = 0;
+  if (job.status === "QUEUED") {
+    const [row] = await db
+      .select({ n: count() })
+      .from(schema.jobs)
+      .where(
+        sql`(${schema.jobs.status} = 'RUNNING' or (${schema.jobs.status} = 'QUEUED' and ${schema.jobs.availableAt} <= now()))
+          and (${schema.jobs.availableAt}, ${schema.jobs.createdAt}) <
+            (select j.available_at, j.created_at from jobs j where j.id = ${job.id})`
+      );
+    ahead = row?.n ?? 0;
+  }
+  return {
+    phase:
+      job.status === "SUCCEEDED"
+        ? ("DONE" as const)
+        : finished
+          ? ("FAILED" as const)
+          : job.status === "RUNNING"
+            ? ("WORKING" as const)
+            : job.attempts > 0
+              ? ("RETRYING" as const)
+              : ("WAITING" as const),
+    queuedAt: job.createdAt,
+    startedAt: job.startedAt,
+    finishedAt: finished ? job.updatedAt : null,
+    done: job.status === "SUCCEEDED" ? total : (job.progressDone ?? 0),
+    total,
+    ahead,
+    attempt: job.attempts,
+    maxAttempts: job.maxAttempts,
+    error: job.status === "SUCCEEDED" ? null : shortError(job.lastError),
+  };
 }
 
 async function questionRow(db: Database | Tx, siteId: string, id: string) {
@@ -147,7 +218,10 @@ async function asAdmin(db: Database | Tx, row: Row) {
   const translateJob = await latestJob(db, row.siteId, translatePrefix(row.id));
   return {
     voiceState: stateOf(voiceJob),
+    voiceTask: await taskOf(db, voiceJob),
     translateState: stateOf(translateJob),
+    translateTask: await taskOf(db, translateJob),
+    samplesTask: await taskOf(db, job),
     translations: translationsOf(row, false),
     /** The stored voice and samples, for `withVoice` to turn into links (the resolvers have the storage). */
     raw: { voice: row.voice, samples: row.samples, samplesApproved: row.samplesStatus === "APPROVED" },
@@ -170,7 +244,9 @@ export type SpeakingFilter = { level?: string | null; part?: string | null; stat
 
 /** The bank's questions, newest first, with the counts per level, part and status, and the job's state. */
 export async function overview(db: Database, siteId: string, filter: SpeakingFilter = {}) {
-  const state = stateOf(await latestJob(db, siteId, "speaking-questions:"));
+  const questionsJob = await latestJob(db, siteId, "speaking-questions:");
+  const state = stateOf(questionsJob);
+  const task = await taskOf(db, questionsJob);
   const counts = await db
     .select({ level: questions.level, part: questions.part, status: questions.status, count: count() })
     .from(questions)
@@ -191,6 +267,7 @@ export async function overview(db: Database, siteId: string, filter: SpeakingFil
     .limit(200);
   return {
     state,
+    task,
     error:
       state === "FAILED"
         ? "The local AI couldn't make the questions. Check Qwen3-4B is running, then try again."

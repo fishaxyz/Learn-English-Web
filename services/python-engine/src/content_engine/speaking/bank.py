@@ -256,9 +256,12 @@ def make_questions(
     count: int,
     topic: str | None,
     avoid: Sequence[str],
-    keep_alive: Callable[[], None] = lambda: None,
+    keep_alive: Callable[[int, int], None] = lambda done, total: None,
 ) -> list[dict[str, object]]:
-    """Up to `count` new questions, none the same as each other or as one the bank has (`avoid`)."""
+    """
+    Up to `count` new questions, none the same as each other or as one the bank has (`avoid`). Between questions,
+    `keep_alive(done, total)` keeps the job claimed and says how far it has got.
+    """
     seen = [*avoid]
     taken = {_same(q) for q in avoid}
     made: list[dict[str, object]] = []
@@ -266,7 +269,7 @@ def make_questions(
         if len(made) == count:
             break
         if n:
-            keep_alive()
+            keep_alive(len(made), count)
         q = writer.question(level, part, topic, seen)
         if _same(q.text) in taken:
             continue
@@ -283,14 +286,14 @@ def make_samples(
     level: str,
     part: int,
     sets: int = 3,
-    keep_alive: Callable[[], None] = lambda: None,
+    keep_alive: Callable[[int, int], None] = lambda done, total: None,
 ) -> dict[str, object]:
     """`sets` different ways of answering, each a natural and an academic answer (ADR 0042, update)."""
     made: list[dict[str, object]] = []
     earlier: list[str] = []
     for n in range(sets):
         if n:
-            keep_alive()
+            keep_alive(n, sets)
         natural, academic = writer.samples(question, prompts, level, part, earlier)
         earlier += [natural.text, academic.text]
         made.append(
@@ -306,13 +309,14 @@ def make_translations(
     writer: SpeakingWriter | FakeSpeakingWriter,
     items: Sequence[tuple[int, str, str]],
     locales: Sequence[str],
-    keep_alive: Callable[[], None] = lambda: None,
+    keep_alive: Callable[[int, int], None] = lambda done, total: None,
 ) -> list[dict[str, object]]:
     """Each (set, kind, text) answer in each language; an answer that can't be translated is left out."""
     made: list[dict[str, object]] = []
+    total = len(locales) * len(items)
     for n, (locale, (set_no, kind, text)) in enumerate((lo, it) for lo in locales for it in items):
         if n:
-            keep_alive()
+            keep_alive(n, total)
         try:
             made.append({"locale": locale, "set": set_no, "kind": kind, "text": writer.translate(text, locale)})
         except SpeakingError:

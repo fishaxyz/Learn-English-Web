@@ -959,7 +959,10 @@ export type Mutation = {
   rejectQuestionSuggestions: Scalars['Boolean']['output'];
   /** Editors: take suggestions off the list (they aren't suggested again for this lesson). */
   rejectVocabularySuggestions: Scalars['Boolean']['output'];
-  /** The worker: keep a long job claimed. */
+  /**
+   * The worker: keeps a long job claimed. `done` and `total` (optional, together) say how far it has got, e.g. 3 of 12
+   * answers translated, for admins watching it.
+   */
   renewJobLease: Scalars['Boolean']['output'];
   /** Worker only: it's resting its local AI until then to let the computer cool down (ADR 0028); null: it's back. */
   reportWorkerRest: Scalars['Boolean']['output'];
@@ -1311,7 +1314,9 @@ export type MutationRejectVocabularySuggestionsArgs = {
 
 export type MutationRenewJobLeaseArgs = {
   claimToken: Scalars['String']['input'];
+  done?: InputMaybe<Scalars['Int']['input']>;
   jobId: Scalars['ID']['input'];
+  total?: InputMaybe<Scalars['Int']['input']>;
 };
 
 
@@ -2266,6 +2271,8 @@ export type SpeakingBankOverview = {
   restingUntil?: Maybe<Scalars['DateTime']['output']>;
   /** The latest question-making job on this site. */
   state: VocabularySuggestionsState;
+  /** The latest question-making task, step by step (null if none yet). */
+  task?: Maybe<SpeakingTask>;
 };
 
 /** A speaking question, as admins see it. */
@@ -2283,15 +2290,19 @@ export type SpeakingBankQuestion = {
   /** The latest job making its sample answers. */
   samplesState: VocabularySuggestionsState;
   samplesStatus?: Maybe<WritingBankStatus>;
+  /** The latest sample-answer task, step by step (null if none yet). */
+  samplesTask?: Maybe<SpeakingTask>;
   status: WritingQuestionStatus;
   text: Scalars['String']['output'];
   topic?: Maybe<Scalars['String']['output']>;
   translateState: VocabularySuggestionsState;
+  translateTask?: Maybe<SpeakingTask>;
   /** The sample answers in other languages, and the latest job translating them. */
   translations: Array<SpeakingTranslation>;
   /** The sample answers read aloud, and the latest job making them. */
   voice?: Maybe<SpeakingVoice>;
   voiceState: VocabularySuggestionsState;
+  voiceTask?: Maybe<SpeakingTask>;
 };
 
 /** The bank's three kinds of question. */
@@ -2302,6 +2313,37 @@ export type SpeakingPart =
   | 'PART_2'
   /** A discussion: wider, more abstract questions. */
   | 'PART_3';
+
+/** The latest speaking task of a kind, for admins watching it. */
+export type SpeakingTask = {
+  __typename?: 'SpeakingTask';
+  /** How many jobs are ahead of it in the queue (WAITING only). */
+  ahead: Scalars['Int']['output'];
+  attempt: Scalars['Int']['output'];
+  /** Steps done so far (answers translated, sets written…) of `total`. */
+  done: Scalars['Int']['output'];
+  /** Why it failed (FAILED or RETRYING). */
+  error?: Maybe<Scalars['String']['output']>;
+  /** When it finished or failed. */
+  finishedAt?: Maybe<Scalars['DateTime']['output']>;
+  maxAttempts: Scalars['Int']['output'];
+  phase: SpeakingTaskPhase;
+  /** When it was asked for. */
+  queuedAt: Scalars['DateTime']['output'];
+  /** When a worker started it (its latest attempt). */
+  startedAt?: Maybe<Scalars['DateTime']['output']>;
+  total: Scalars['Int']['output'];
+};
+
+/** Where a speaking task (making questions, sample answers, a voice or translations) has got to. */
+export type SpeakingTaskPhase =
+  | 'DONE'
+  | 'FAILED'
+  /** It failed once and will be tried again shortly. */
+  | 'RETRYING'
+  /** Queued behind other work (`ahead` jobs), or waiting while the local AI rests. */
+  | 'WAITING'
+  | 'WORKING';
 
 /** A sample answer in another language. */
 export type SpeakingTranslation = {
@@ -3088,6 +3130,8 @@ export type ResolversTypes = {
   SpeakingBankOverview: ResolverTypeWrapper<SpeakingBankOverview>;
   SpeakingBankQuestion: ResolverTypeWrapper<SpeakingBankQuestion>;
   SpeakingPart: SpeakingPart;
+  SpeakingTask: ResolverTypeWrapper<SpeakingTask>;
+  SpeakingTaskPhase: SpeakingTaskPhase;
   SpeakingTranslation: ResolverTypeWrapper<SpeakingTranslation>;
   SpeakingVoice: ResolverTypeWrapper<SpeakingVoice>;
   SpeakingVoiceFile: ResolverTypeWrapper<SpeakingVoiceFile>;
@@ -3274,6 +3318,7 @@ export type ResolversParentTypes = {
   SpeakingBankCount: SpeakingBankCount;
   SpeakingBankOverview: SpeakingBankOverview;
   SpeakingBankQuestion: SpeakingBankQuestion;
+  SpeakingTask: SpeakingTask;
   SpeakingTranslation: SpeakingTranslation;
   SpeakingVoice: SpeakingVoice;
   SpeakingVoiceFile: SpeakingVoiceFile;
@@ -4235,6 +4280,7 @@ export type SpeakingBankOverviewResolvers<ContextType = GraphQLContext, ParentTy
   questions?: Resolver<Array<ResolversTypes['SpeakingBankQuestion']>, ParentType, ContextType>;
   restingUntil?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   state?: Resolver<ResolversTypes['VocabularySuggestionsState'], ParentType, ContextType>;
+  task?: Resolver<Maybe<ResolversTypes['SpeakingTask']>, ParentType, ContextType>;
 };
 
 export type SpeakingBankQuestionResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['SpeakingBankQuestion'] = ResolversParentTypes['SpeakingBankQuestion']> = {
@@ -4247,13 +4293,29 @@ export type SpeakingBankQuestionResolvers<ContextType = GraphQLContext, ParentTy
   samples?: Resolver<Maybe<Array<ResolversTypes['WritingSamples']>>, ParentType, ContextType>;
   samplesState?: Resolver<ResolversTypes['VocabularySuggestionsState'], ParentType, ContextType>;
   samplesStatus?: Resolver<Maybe<ResolversTypes['WritingBankStatus']>, ParentType, ContextType>;
+  samplesTask?: Resolver<Maybe<ResolversTypes['SpeakingTask']>, ParentType, ContextType>;
   status?: Resolver<ResolversTypes['WritingQuestionStatus'], ParentType, ContextType>;
   text?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   topic?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   translateState?: Resolver<ResolversTypes['VocabularySuggestionsState'], ParentType, ContextType>;
+  translateTask?: Resolver<Maybe<ResolversTypes['SpeakingTask']>, ParentType, ContextType>;
   translations?: Resolver<Array<ResolversTypes['SpeakingTranslation']>, ParentType, ContextType>;
   voice?: Resolver<Maybe<ResolversTypes['SpeakingVoice']>, ParentType, ContextType>;
   voiceState?: Resolver<ResolversTypes['VocabularySuggestionsState'], ParentType, ContextType>;
+  voiceTask?: Resolver<Maybe<ResolversTypes['SpeakingTask']>, ParentType, ContextType>;
+};
+
+export type SpeakingTaskResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['SpeakingTask'] = ResolversParentTypes['SpeakingTask']> = {
+  ahead?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  attempt?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  done?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  error?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  finishedAt?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
+  maxAttempts?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  phase?: Resolver<ResolversTypes['SpeakingTaskPhase'], ParentType, ContextType>;
+  queuedAt?: Resolver<ResolversTypes['DateTime'], ParentType, ContextType>;
+  startedAt?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
+  total?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 };
 
 export type SpeakingTranslationResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['SpeakingTranslation'] = ResolversParentTypes['SpeakingTranslation']> = {
@@ -4642,6 +4704,7 @@ export type Resolvers<ContextType = GraphQLContext> = {
   SpeakingBankCount?: SpeakingBankCountResolvers<ContextType>;
   SpeakingBankOverview?: SpeakingBankOverviewResolvers<ContextType>;
   SpeakingBankQuestion?: SpeakingBankQuestionResolvers<ContextType>;
+  SpeakingTask?: SpeakingTaskResolvers<ContextType>;
   SpeakingTranslation?: SpeakingTranslationResolvers<ContextType>;
   SpeakingVoice?: SpeakingVoiceResolvers<ContextType>;
   SpeakingVoiceFile?: SpeakingVoiceFileResolvers<ContextType>;

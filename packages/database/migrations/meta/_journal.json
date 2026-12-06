@@ -281,6 +281,13 @@
       "when": 1796542563808,
       "tag": "0039_speaking_translations",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796546723387,
+      "tag": "0040_job_progress",
+      "breakpoints": true
     }
   ]
 }

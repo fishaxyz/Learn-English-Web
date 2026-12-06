@@ -212,6 +212,9 @@ extend type Mutation {
   rejectVocabularySuggestions(localizationId: ID!, ids: [ID!]!): Boolean!
   "Editors: look for vocabulary in the draft's saved script (its text must not be empty). Runs in the background."
   suggestVocabulary(localizationId: ID!): Boolean!
-  "The worker: keep a long job claimed."
-  renewJobLease(jobId: ID!, claimToken: String!): Boolean!
+  """
+  The worker: keeps a long job claimed. `done` and `total` (optional, together) say how far it has got, e.g. 3 of 12
+  answers translated, for admins watching it.
+  """
+  renewJobLease(jobId: ID!, claimToken: String!, done: Int, total: Int): Boolean!
 }

@@ -995,6 +995,18 @@ fragment SpeakingBankQuestionFields on SpeakingBankQuestion {
   topic
   status
   samplesState
+  samplesTask {
+    phase
+    queuedAt
+    startedAt
+    finishedAt
+    done
+    total
+    ahead
+    attempt
+    maxAttempts
+    error
+  }
   samplesStatus
   samples {
     natural {
@@ -1023,6 +1035,18 @@ fragment SpeakingBankQuestionFields on SpeakingBankQuestion {
     }
   }
   voiceState
+  voiceTask {
+    phase
+    queuedAt
+    startedAt
+    finishedAt
+    done
+    total
+    ahead
+    attempt
+    maxAttempts
+    error
+  }
   translations {
     locale
     set
@@ -1031,12 +1055,36 @@ fragment SpeakingBankQuestionFields on SpeakingBankQuestion {
     stale
   }
   translateState
+  translateTask {
+    phase
+    queuedAt
+    startedAt
+    finishedAt
+    done
+    total
+    ahead
+    attempt
+    maxAttempts
+    error
+  }
   createdAt
 }
 
 query SpeakingBank($siteId: ID!, $level: CefrLevel, $part: SpeakingPart, $status: WritingQuestionStatus) {
   speakingBank(siteId: $siteId, level: $level, part: $part, status: $status) {
     state
+    task {
+      phase
+      queuedAt
+      startedAt
+      finishedAt
+      done
+      total
+      ahead
+      attempt
+      maxAttempts
+      error
+    }
     error
     restingUntil
     counts {

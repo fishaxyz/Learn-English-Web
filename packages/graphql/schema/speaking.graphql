@@ -50,6 +50,37 @@ type SpeakingTranslation {
   stale: Boolean!
 }
 
+"Where a speaking task (making questions, sample answers, a voice or translations) has got to."
+enum SpeakingTaskPhase {
+  "Queued behind other work (`ahead` jobs), or waiting while the local AI rests."
+  WAITING
+  "It failed once and will be tried again shortly."
+  RETRYING
+  WORKING
+  DONE
+  FAILED
+}
+
+"The latest speaking task of a kind, for admins watching it."
+type SpeakingTask {
+  phase: SpeakingTaskPhase!
+  "When it was asked for."
+  queuedAt: DateTime!
+  "When a worker started it (its latest attempt)."
+  startedAt: DateTime
+  "When it finished or failed."
+  finishedAt: DateTime
+  "Steps done so far (answers translated, sets written…) of `total`."
+  done: Int!
+  total: Int!
+  "How many jobs are ahead of it in the queue (WAITING only)."
+  ahead: Int!
+  attempt: Int!
+  maxAttempts: Int!
+  "Why it failed (FAILED or RETRYING)."
+  error: String
+}
+
 "What to do once a question is approved, chosen when it was made."
 type SpeakingBankAuto {
   "Make its sample answers."
@@ -75,15 +106,19 @@ type SpeakingBankQuestion {
   status: WritingQuestionStatus!
   "The latest job making its sample answers."
   samplesState: VocabularySuggestionsState!
+  "The latest sample-answer task, step by step (null if none yet)."
+  samplesTask: SpeakingTask
   samplesStatus: WritingBankStatus
   "Up to three sets of sample answers, each a different way of answering (natural and academic)."
   samples: [WritingSamples!]
   "The sample answers read aloud, and the latest job making them."
   voice: SpeakingVoice
   voiceState: VocabularySuggestionsState!
+  voiceTask: SpeakingTask
   "The sample answers in other languages, and the latest job translating them."
   translations: [SpeakingTranslation!]!
   translateState: VocabularySuggestionsState!
+  translateTask: SpeakingTask
   auto: SpeakingBankAuto
   createdAt: DateTime!
 }
@@ -98,6 +133,8 @@ type SpeakingBankCount {
 type SpeakingBankOverview {
   "The latest question-making job on this site."
   state: VocabularySuggestionsState!
+  "The latest question-making task, step by step (null if none yet)."
+  task: SpeakingTask
   "Why the latest job failed, in words an admin can act on."
   error: String
   counts: [SpeakingBankCount!]!

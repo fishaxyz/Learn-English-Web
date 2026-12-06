@@ -103,3 +103,13 @@ The owner wanted to test the sample answers' translations on the same model as a
 `speaking.translate` now uses the main model (Qwen3-14B, `LLM_BASE_URL`, port 8400). Questions and sample answers
 stay on Qwen3-4B. Same prompt; checked live (natural Vietnamese), but slower: about 27 seconds for one Part 1 answer
 against about 3 on the 4B, so six answers in three languages can take several minutes.
+
+## Update (2026-12-06): watching a task
+
+Each speaking task (questions, sample answers, voice, translations) now shows where it has got to in the CMS: waiting
+in line (how many jobs ahead) or while the local AI rests, working (`done` of `total` steps, time so far, an estimate of
+what's left, and which model), trying again, failed (and why), or done (shown for five minutes). The worker reports
+progress through `renewJobLease(…, done, total)` between steps; `jobs` gains `started_at` (set on each claim),
+`progress_done` and `progress_total` (migration 0040). The API exposes it as `SpeakingTask` (`samplesTask`,
+`voiceTask`, `translateTask` on a question, `task` on the overview). Time estimates per step are rough figures from
+this Mac's CPU and are replaced by the measured pace once the first step is done.

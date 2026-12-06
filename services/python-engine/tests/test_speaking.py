@@ -99,3 +99,17 @@ def test_translations_for_each_answer_and_language() -> None:
 def test_a_translation_loses_the_label_or_quotes_the_model_added() -> None:
     assert _translation("**Translation:** Xin chào.") == "Xin chào."
     assert _translation('"Bonjour, je vais bien."') == "Bonjour, je vais bien."
+
+
+def test_each_task_says_how_far_it_has_got() -> None:
+    steps: list[tuple[int, int]] = []
+    record = lambda done, total: steps.append((done, total))  # noqa: E731
+    items = [(0, "natural", "Hi."), (0, "academic", "Greetings.")]
+    make_translations(FakeSpeakingWriter(), items, ["vi", "fr"], keep_alive=record)
+    assert steps == [(1, 4), (2, 4), (3, 4)]
+    steps.clear()
+    make_samples(FakeSpeakingWriter(), "Do you like music?", [], "B1", 1, 3, keep_alive=record)
+    assert steps == [(1, 3), (2, 3)]
+    steps.clear()
+    make_questions(FakeSpeakingWriter(), "B1", 1, 3, None, [], keep_alive=record)
+    assert steps == [(1, 3), (2, 3)]
