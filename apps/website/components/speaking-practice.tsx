@@ -3,6 +3,7 @@
 import type { CefrLevel, SpeakingPart } from "@english/graphql";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { languageName } from "../lib/languages";
+import { RecordAnswer } from "./record-answer";
 import { useReadingPrefs } from "../lib/reading-prefs";
 import {
   questionById,
@@ -185,6 +186,7 @@ function QuestionView({ q }: { q: SpeakingQuestion }) {
         </div>
       ) : null}
       {part ? <p className="rounded-2xl bg-paper px-4 py-3 text-sm text-muted">💡 {part.tip}</p> : null}
+      <RecordAnswer maxSeconds={q.part === "PART_2" ? 150 : q.part === "PART_3" ? 120 : 60} />
       {q.hints || set ? (
         <div role="tablist" aria-label="Help with your answer" className="flex flex-wrap gap-2 border-b border-line">
           {(

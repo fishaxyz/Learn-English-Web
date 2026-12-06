@@ -5,6 +5,12 @@ import { DASHBOARD, EDITOR, signIn, WEBSITE } from "./helpers";
 // approves one (its sample answers are made and approved automatically) and rejects the other; a learner then finds
 // it on the Speaking page and compares the natural and academic sample answers.
 
+// A fake microphone (Chromium's test tone), allowed without asking, for "Record your answer".
+test.use({
+  permissions: ["microphone"],
+  launchOptions: { args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] },
+});
+
 const uniqueTopic = () => {
   const word = () => Math.random().toString(36).slice(2, 8);
   return `${word()} ${word()}`;
@@ -99,6 +105,14 @@ test("an admin makes and approves speaking questions, and learners practise with
   await expect(question.getByRole("heading", { level: 2 })).toHaveText(kept);
   await expect(question.getByText("You should say:")).toBeVisible();
   await expect(question.getByText("Well, honestly, I love it.", { exact: false })).toBeHidden();
+  // Record an answer and listen back (it stays in the browser).
+  const recorder = question.getByRole("region", { name: "Record your answer" });
+  await recorder.getByRole("button", { name: "🎙 Record your answer" }).click();
+  await expect(recorder.getByText("Recording…")).toBeVisible();
+  await page.waitForTimeout(1500);
+  await recorder.getByRole("button", { name: "⏹ Stop" }).click();
+  await expect(recorder.getByLabel("Your recorded answer")).toHaveAttribute("src", /^blob:/);
+  await expect(recorder.getByRole("button", { name: "🎙 Record again" })).toBeVisible();
   await question.getByRole("tab", { name: "💬 Sample answers" }).click();
   await expect(question.getByText("Sample 1 of 3")).toBeVisible();
   await expect(question.getByRole("region", { name: "Natural sample answer" })).toContainText(

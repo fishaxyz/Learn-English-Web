@@ -159,3 +159,10 @@ they're saved approved: approving the question makes it live with them, and no A
 Questions gain `hints` (jsonb, migration 0041), editable in the CMS as text in the pack's format
 (`updateSpeakingHints`), and learners get a "💡 Show hints" button on the Speaking page. AI-made questions have no
 hints.
+
+## Update (2026-12-06): learners record their answer
+
+Each question on the learner page has "🎙 Record your answer": the browser's microphone (MediaRecorder) records up to
+1 minute for part 1, 2 for part 3 and 2½ for part 2, then the learner plays it back and can record again. The
+recording stays in the browser as a blob URL: nothing is uploaded or kept, and it's dropped when they leave the
+question. Browsers only allow the microphone on HTTPS (or localhost), so production must be served over HTTPS.
