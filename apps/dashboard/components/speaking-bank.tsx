@@ -739,6 +739,8 @@ export function SpeakingBankAdmin({ siteId, initial }: { siteId: string; initial
             siteId={siteId}
             level={form.level}
             part={form.part}
+            topic={form.topic}
+            onChange={(change) => setForm((f) => ({ ...f, ...change }))}
             onDone={(n, imported) => {
               setNotice(n);
               if (imported) choose({ status: "DRAFT" });

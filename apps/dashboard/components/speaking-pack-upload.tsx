@@ -27,13 +27,18 @@ type Notice = { tone: "good" | "bad"; text: string } | null;
  */
 export function SpeakingPackUpload({
   siteId,
-  level: defaultLevel,
-  part: defaultPart,
+  level,
+  part,
+  topic,
+  onChange,
   onDone,
 }: {
   siteId: string;
+  /** The level, part and topic the questions are added at: shared with the AI form, filled from the file name. */
   level: CefrLevel;
   part: SpeakingPart;
+  topic: string;
+  onChange: (change: { level?: CefrLevel; part?: SpeakingPart; topic?: string }) => void;
   onDone: (notice: Notice, imported: boolean) => void;
 }) {
   const fileId = useId();
@@ -41,9 +46,7 @@ export function SpeakingPackUpload({
   const [file, setFile] = useState<string | null>(null);
   const [pack, setPack] = useState<Pack | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [level, setLevel] = useState<CefrLevel>(defaultLevel);
-  const [part, setPart] = useState<SpeakingPart>(defaultPart);
-  const [topic, setTopic] = useState("");
+  const [guessed, setGuessed] = useState<string | null>(null);
 
   const pick = async (chosen: File | undefined) => {
     if (!chosen) return;
@@ -51,8 +54,15 @@ export function SpeakingPackUpload({
     try {
       const read = parsePack(await readPackFile(chosen));
       const guess = guessFromName(chosen.name);
-      if (guess.level) setLevel(guess.level);
-      if (guess.part) setPart(`PART_${guess.part}` as SpeakingPart);
+      onChange({
+        ...(guess.level ? { level: guess.level } : {}),
+        ...(guess.part ? { part: `PART_${guess.part}` as SpeakingPart } : {}),
+      });
+      setGuessed(
+        guess.level || guess.part
+          ? `Set from the file name: ${[guess.level, guess.part ? `Part ${guess.part}` : null].filter(Boolean).join(", ")}.`
+          : null
+      );
       setFile(chosen.name);
       setPack(read);
     } catch (e) {
@@ -64,6 +74,7 @@ export function SpeakingPackUpload({
   const reset = () => {
     setPack(null);
     setFile(null);
+    setGuessed(null);
   };
   const questions = pack?.questions ?? [];
 
@@ -74,6 +85,36 @@ export function SpeakingPackUpload({
         <code>[Samples 1]:</code> with a <code>[Natural]:</code> and an <code>[Academic]:</code> answer. The questions
         arrive in Drafts with their hints and samples; approving a question makes it live with them.
       </p>
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="flex flex-col gap-1 text-sm font-medium">
+          Level
+          <select className={field} value={level} onChange={(e) => onChange({ level: e.target.value as CefrLevel })}>
+            {LEVELS.map((l) => (
+              <option key={l}>{l}</option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-medium">
+          Part
+          <select className={field} value={part} onChange={(e) => onChange({ part: e.target.value as SpeakingPart })}>
+            {PARTS.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex min-w-48 flex-1 flex-col gap-1 text-sm font-medium">
+          Topic (optional)
+          <input
+            className={field}
+            value={topic}
+            placeholder="work, hometown, food…"
+            onChange={(e) => onChange({ topic: e.target.value })}
+          />
+        </label>
+      </div>
+      {guessed ? <p className="text-xs text-muted">{guessed} Change them if they&apos;re wrong.</p> : null}
       <div className="flex flex-wrap items-center gap-3">
         <label htmlFor={fileId} className={`${button} cursor-pointer`}>
           📄 {file ? "Choose another file" : "Choose a question pack (.txt or .docx)"}
@@ -94,35 +135,6 @@ export function SpeakingPackUpload({
 
       {pack ? (
         <div className="flex flex-col gap-3 rounded-2xl border border-line bg-paper p-4">
-          <div className="flex flex-wrap items-end gap-3">
-            <label className="flex flex-col gap-1 text-sm font-medium">
-              Level
-              <select className={field} value={level} onChange={(e) => setLevel(e.target.value as CefrLevel)}>
-                {LEVELS.map((l) => (
-                  <option key={l}>{l}</option>
-                ))}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 text-sm font-medium">
-              Part
-              <select className={field} value={part} onChange={(e) => setPart(e.target.value as SpeakingPart)}>
-                {PARTS.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex min-w-48 flex-1 flex-col gap-1 text-sm font-medium">
-              Topic (optional)
-              <input
-                className={field}
-                value={topic}
-                placeholder="work, hometown, food…"
-                onChange={(e) => setTopic(e.target.value)}
-              />
-            </label>
-          </div>
           {pack.problems.length ? (
             <ul aria-label="Problems in the file" className="list-disc pl-5 text-sm text-bad">
               {pack.problems.map((p) => (
@@ -181,7 +193,8 @@ export function SpeakingPackUpload({
                 })
               }
             >
-              📄 Add {questions.length} question{questions.length === 1 ? "" : "s"} to Drafts
+              📄 Add {questions.length} question{questions.length === 1 ? "" : "s"} to Drafts ({level} ·{" "}
+              {PARTS.find((p) => p.id === part)?.label.split(" · ")[0]})
             </button>
             <button type="button" className={button} onClick={reset}>
               Cancel
