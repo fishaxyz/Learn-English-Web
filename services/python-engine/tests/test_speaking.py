@@ -70,9 +70,9 @@ def test_three_different_sets_each_shown_the_earlier_answers() -> None:
     asked: list[list[str]] = []
 
     class Recording(FakeSpeakingWriter):
-        def samples(self, question, prompts, level, part, earlier=()):  # type: ignore[no-untyped-def]
+        def samples(self, question, prompts, level, part, earlier=(), positions=()):  # type: ignore[no-untyped-def]
             asked.append(list(earlier))
-            return super().samples(question, prompts, level, part, earlier)
+            return super().samples(question, prompts, level, part, earlier, positions)
 
     made = make_samples(Recording(), "Describe a park.", ["where it is"], "B1", 2, sets=3)
     sets = made["sets"]
@@ -113,3 +113,14 @@ def test_each_task_says_how_far_it_has_got() -> None:
     steps.clear()
     make_questions(FakeSpeakingWriter(), "B1", 1, 3, None, [], keep_alive=record)
     assert steps == [(1, 3), (2, 3)]
+
+
+def test_a_set_says_what_it_argues_for_the_next_one_to_differ() -> None:
+    natural, academic = parse_samples(
+        "POSITION: Prefers cooking at home: cheaper and relaxing.\nNATURAL: I cook most nights.\n"
+        'NATURAL NOTE: cook from scratch", "unwind\nACADEMIC: I generally prepare meals at home.\nACADEMIC NOTE: x'
+    ) or (None, None)
+    assert natural is not None and academic is not None
+    assert natural.position == "Prefers cooking at home: cheaper and relaxing."
+    assert natural.text == "I cook most nights."
+    assert natural.note == '"cook from scratch", "unwind"'

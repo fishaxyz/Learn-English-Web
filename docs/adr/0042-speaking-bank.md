@@ -121,3 +121,17 @@ Qwen3-14B (`LLM_BASE_URL`, port 8400), like the translations, so the bank no lon
 labelled-line answers; checked live (a good Part 2 card and natural/academic answers). Much slower on this Mac's CPU:
 about 20 seconds per question and 90–100 seconds per Part 2 sample set (so about 5 minutes for three sets), against
 about 25 seconds for all three sets on the 4B. The CMS's time estimates use these figures.
+
+## Update (2026-12-06): more varied sample sets
+
+The three sets read too much alike (the same approach, openings and ideas), so a learner met few new expressions.
+Each set now gets, from shuffled pools (the same order for every set of a question):
+- an angle: for parts 1 and 2 a story, then and now, a light-hearted view, the practical routine, or the people
+  involved; for part 3 agreeing, "it depends", disagreeing, the future, or solutions;
+- a kind of language to show off (phrasal verbs and collocations, idioms and description, topic words, giving and
+  softening opinions, comparing and change over time), at least five expressions of it per answer;
+- a stance: the first set answers freely, the second must take another side, the third a balanced view.
+The model first writes a `POSITION:` line (what the answers argue, and their ideas); later sets get those lines and
+the earlier answers' openings, and must not repeat them. The note under each answer now lists its useful expressions,
+in quotes, for learners. Checked live on Qwen3-14B: three sets with three positions and different stories, about 50
+seconds a set for part 1.

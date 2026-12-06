@@ -31,6 +31,8 @@ class Question:
 class Sample:
     text: str
     note: str
+    # One line from the model: what the answer argues or chooses, and its main ideas (shown to the next set).
+    position: str = ""
 
 
 QUESTION_SYSTEM = (
@@ -77,8 +79,61 @@ SAMPLE_WORDS = {
     3: {"A2": (40, 70), "B1": (60, 100), "B2": (80, 130), "C1": (100, 160)},
 }
 
+# Each set of sample answers takes its own way into the question and teaches its own kind of language, so three sets
+# give a learner three approaches and as many useful expressions as possible (ADR 0042, update). A question's sets
+# draw different angles and toolkits from these pools.
+ANGLES = {
+    "personal": [
+        "tell one specific memory as a short story: when and where it happened, who was there, what you saw and felt",
+        "compare then and now: how it was for you as a child or a few years ago, what changed, and why",
+        "take an unexpected or light-hearted view: a surprise, a small problem, something funny, then what you learned",
+        "be practical and descriptive: how it works in your daily routine, step by step, with concrete details",
+        "talk about the people in it: someone close to you, how they see it, and how they changed your view",
+    ],
+    "opinion": [
+        "agree clearly, give two causes and one real-world example from your country or city",
+        "argue that it depends: weigh one side against the other, then say where you stand and why",
+        "disagree with the usual view, explain what people overlook, and back it up with an example",
+        "look ahead: predict how it will change in the next ten or twenty years and what that will mean",
+        "focus on solutions: what individuals, schools or governments could do, and which would work best",
+    ],
+}
+TOOLKITS = [
+    "phrasal verbs and everyday collocations (e.g. 'catch up with', 'make the most of', 'a tight budget')",
+    "idioms and vivid descriptive language: strong adjectives, the senses, feelings",
+    "precise topic words for this subject and the collocations they go with",
+    "ways of giving and softening opinions, linking ideas and adding examples (e.g. 'to be fair', 'what's more')",
+    "comparing and contrasting, and talking about change over time (e.g. 'far more … than', 'these days', 'used to')",
+]
+
+
+# Where each set stands: the first answers freely; the next ones take another side or a balanced view, so a learner
+# hears more than one answer to the same question.
+STANCES = [
+    "",
+    "Take a different position from the earlier answers: the other option, the opposite opinion, or a completely "
+    "different reason.",
+    "Give a balanced answer this time ('it depends', or a bit of both), with reasons none of the earlier answers gave.",
+]
+
+
+def _plan(question: str, part: int, number: int) -> tuple[str, str]:
+    """The angle and the kind of language for a question's set `number`: different for each set, mixed per question."""
+    pick = random.Random(question)  # noqa: S311 - variety, not security; the same for every set of this question
+    angles = list(ANGLES["opinion" if part == 3 else "personal"])
+    toolkits = list(TOOLKITS)
+    pick.shuffle(angles)
+    pick.shuffle(toolkits)
+    return angles[number % len(angles)], toolkits[number % len(toolkits)]
+
+
+def _openings(answers: Sequence[str]) -> list[str]:
+    """How earlier answers began (their first few words), for the next set to start differently."""
+    return [" ".join(a.split()[:5]) for a in answers if a.strip()]
+
+
 _LABEL = re.compile(r"^\s*\**\s*([A-Z][A-Z ]{2,20}?)\s*\**\s*:\s*(.*)$")
-_LABELS = {"QUESTION", "PROMPTS", "NATURAL", "NATURAL NOTE", "ACADEMIC", "ACADEMIC NOTE"}
+_LABELS = {"QUESTION", "PROMPTS", "POSITION", "NATURAL", "NATURAL NOTE", "ACADEMIC", "ACADEMIC NOTE"}
 _BULLET = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s*(.+)$")
 
 
@@ -121,14 +176,24 @@ def parse_question(answer: str, part: int) -> Question | None:
     return Question(text, prompts)
 
 
+def _note(text: str) -> str:
+    """A sample's note (its useful expressions in quotes), with its quotes kept and balanced."""
+    note = " ".join(text.replace("**", "").split()).strip()[:300]
+    # The model's list ("a", "b", "c") often loses its first and last quote when the line is read.
+    if '", "' in note:
+        note = '"' + note.rstrip(".").strip('"') + '"'
+    return note
+
+
 def parse_samples(answer: str) -> tuple[Sample, Sample] | None:
     found = _sections(answer)
     natural, academic = _clean(found.get("NATURAL", "")), _clean(found.get("ACADEMIC", ""))
     if not natural or not academic or refers_to_exam(natural) or refers_to_exam(academic):
         return None
+    position = _clean(found.get("POSITION", ""))[:300]
     return (
-        Sample(natural, _clean(found.get("NATURAL NOTE", ""))[:300]),
-        Sample(academic, _clean(found.get("ACADEMIC NOTE", ""))[:300]),
+        Sample(natural, _note(found.get("NATURAL NOTE", "")), position),
+        Sample(academic, _note(found.get("ACADEMIC NOTE", "")), position),
     )
 
 
@@ -171,29 +236,59 @@ class SpeakingWriter:
         raise SpeakingError("no usable question")
 
     def samples(
-        self, question: str, prompts: Sequence[str], level: str, part: int, earlier: Sequence[str] = ()
+        self,
+        question: str,
+        prompts: Sequence[str],
+        level: str,
+        part: int,
+        earlier: Sequence[str] = (),
+        positions: Sequence[str] = (),
     ) -> tuple[Sample, Sample]:
         low, high = SAMPLE_WORDS.get(part, SAMPLE_WORDS[1]).get(level, (40, 80))
         card = "".join(f"\n- {p}" for p in prompts)
-        # Each set is another way of answering: the earlier ones are shown so this one takes a different angle.
+        # Each set is another way of answering, with its own angle and its own kind of language; the earlier sets
+        # are shown so this one shares no ideas, examples, openings or stock phrases with them.
+        number = len(earlier) // 2
+        angle, toolkit = _plan(question, part, number)
         others = (
-            "\nThese answers were already written; yours must be clearly different (other ideas, examples and "
-            "wording, maybe another opinion):\n" + "\n".join(f"- {e[:400]}" for e in earlier) + "\n"
+            "\nOther sample answers to this question were already written:\n"
+            + "\n".join(f"- {e[:500]}" for e in earlier)
+            + "\nYours must be completely different from them: other ideas, other examples and details, other "
+            "situations and people, and other words. Don't repeat their main ideas (not even in passing), and "
+            "don't reuse their distinctive words or phrases; find fresh ones. Don't begin like any of them ("
+            + "; ".join(f'"{o}…"' for o in _openings(earlier))
+            + ").\n"
             if earlier
             else ""
         )
+        stance = STANCES[min(number, len(STANCES) - 1)]
+        taken = [p for p in positions if p]
+        stand = (
+            "What the earlier answers argued, and their ideas (all of them are taken):\n"
+            + "\n".join(f"- {p}" for p in taken)
+            + "\n"
+            if taken
+            else ""
+        )
         prompt = (
-            f"Question ({level} level): {question}{card}\n{others}\n"
-            f"Write two spoken answers to it, each {low} to {high} words:\n"
+            f"Question ({level} level): {question}{card}\n{others}{stand}\n"
+            + (f"IMPORTANT: {stance}\n" if stance else "")
+            + f"Approach for these answers: {angle}.\n"
+            f"Language to show off, so learners pick up new expressions: {toolkit}. Use at least five different "
+            f"expressions of this kind, natural for {level} level, in each answer.\n"
+            "Avoid tired openings like 'Well, …', 'I would like to talk about…' or 'That's a great question'.\n"
+            f"Write two spoken answers to it, each {low} to {high} words, telling the same story or making the same "
+            "point in two registers:\n"
             "1. NATURAL: relaxed, everyday spoken English, with contractions and a friendly tone.\n"
             "2. ACADEMIC: polished, formal spoken English, with precise vocabulary, linking words and no slang.\n"
-            "After each, one short sentence saying what makes it natural or academic.\n"
+            "After each, one short note naming three or four useful expressions from it, in quotes.\n"
             "Answer in exactly this form, and nothing else:\n"
-            "NATURAL: <the natural answer>\nNATURAL NOTE: <one sentence>\n"
-            "ACADEMIC: <the academic answer>\nACADEMIC NOTE: <one sentence>"
+            "POSITION: <one line: what your answers argue or choose, and their main ideas>\n"
+            "NATURAL: <the natural answer>\nNATURAL NOTE: <the useful expressions>\n"
+            "ACADEMIC: <the academic answer>\nACADEMIC NOTE: <the useful expressions>"
         )
         for _ in range(3):
-            made = parse_samples(self._ask(SAMPLES_SYSTEM, prompt, 300 + high * 4, 0.8 if earlier else 0.6))
+            made = parse_samples(self._ask(SAMPLES_SYSTEM, prompt, 400 + high * 4, 0.9 if earlier else 0.8))
             if made:
                 return made
         raise SpeakingError("no usable sample answers")
@@ -235,7 +330,13 @@ class FakeSpeakingWriter:
         return Question(f"What do you usually do in your {subject}? ({level} {n})", [])
 
     def samples(
-        self, question: str, prompts: Sequence[str], level: str, part: int, earlier: Sequence[str] = ()
+        self,
+        question: str,
+        prompts: Sequence[str],
+        level: str,
+        part: int,
+        earlier: Sequence[str] = (),
+        positions: Sequence[str] = (),
     ) -> tuple[Sample, Sample]:
         n = len(earlier) // 2 + 1  # each earlier set gave two answers
         return (
@@ -291,11 +392,13 @@ def make_samples(
     """`sets` different ways of answering, each a natural and an academic answer (ADR 0042, update)."""
     made: list[dict[str, object]] = []
     earlier: list[str] = []
+    positions: list[str] = []
     for n in range(sets):
         if n:
             keep_alive(n, sets)
-        natural, academic = writer.samples(question, prompts, level, part, earlier)
+        natural, academic = writer.samples(question, prompts, level, part, earlier, positions)
         earlier += [natural.text, academic.text]
+        positions.append(natural.position)
         made.append(
             {
                 "natural": {"text": natural.text, "note": natural.note},
