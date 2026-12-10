@@ -1,6 +1,8 @@
 "use server";
 
 import {
+  BuildSpeakingAnswerDocument,
+  type BuildSpeakingAnswerMutation,
   RandomSpeakingQuestionDocument,
   SpeakingQuestionDocument,
   SpeakingQuestionsDocument,
@@ -10,7 +12,7 @@ import {
   type SpeakingQuestionsQuery,
 } from "@english/graphql";
 import { headers } from "next/headers";
-import { visitorQuery } from "../../lib/api";
+import { ApiError, visitorMutation, visitorQuery } from "../../lib/api";
 
 export type SpeakingQuestion = PublicSpeakingQuestionFieldsFragment;
 export type SpeakingItem = SpeakingQuestionsQuery["speakingQuestions"][number];
@@ -59,4 +61,33 @@ export async function questionById(id: string): Promise<Outcome<SpeakingQuestion
 export async function questionList(level: CefrLevel, part: SpeakingPart): Promise<Outcome<SpeakingItem[]>> {
   if (bad(level, part)) return { ok: false, message: "Choose a level and a part." };
   return run(async (v) => (await visitorQuery(SpeakingQuestionsDocument, { level, part }, v)).speakingQuestions);
+}
+
+export type BuiltAnswer = BuildSpeakingAnswerMutation["buildSpeakingAnswer"];
+
+/**
+ * Build your own answer (ADR 0042, update): the learner's ideas, one per line, become one finished spoken answer at
+ * the question's level (Qwen3-4B), with the fixes made to their words and a tip. Nothing is stored.
+ */
+export async function buildAnswer(questionId: string, ideas: string[]): Promise<Outcome<BuiltAnswer>> {
+  if (!UUID.test(questionId)) return { ok: false, message: "That question isn't available." };
+  const lines = ideas.map((i) => i.trim()).filter(Boolean);
+  if (!lines.length) return { ok: false, message: "Write at least one idea first." };
+  try {
+    const v = await visitor();
+    return {
+      ok: true,
+      value: (await visitorMutation(BuildSpeakingAnswerDocument, { questionId, ideas: lines.slice(0, 12) }, v))
+        .buildSpeakingAnswer,
+    };
+  } catch (error) {
+    if (error instanceof ApiError) {
+      if (error.code === "VALIDATION_ERROR") return { ok: false, message: error.message };
+      if (error.code === "RATE_LIMITED")
+        return { ok: false, message: "That's a lot of answers! Wait a minute, then try again." };
+      if (error.code === "UNAVAILABLE")
+        return { ok: false, message: "The AI helper isn't available right now. Try again in a minute." };
+    }
+    return { ok: false, message: "Something went wrong. Try again in a moment." };
+  }
 }

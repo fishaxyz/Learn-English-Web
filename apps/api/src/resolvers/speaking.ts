@@ -1,7 +1,9 @@
 import { authorize } from "../auth/actor";
 import type { GraphQLContext } from "../context";
 import type { Resolvers } from "../generated/resolvers";
+import { notFound } from "../errors";
 import * as bank from "../modules/speaking/bank";
+import { questionLevel, validIdeas } from "../modules/writing/service";
 
 type WithRaw = { raw: Parameters<typeof bank.voiceOf>[2] };
 /** A question with its voice's links: short-lived for admins, lasting (and only matching answers) for learners. */
@@ -45,6 +47,20 @@ export const speakingResolvers: Resolvers = {
     },
   },
   Mutation: {
+    buildSpeakingAnswer: async (_, { questionId, ideas }, ctx) => {
+      const lines = validIdeas(ideas);
+      const site = await ctx.site();
+      const q = await bank.questionById(ctx.db, site.id, questionId);
+      if (!q) throw notFound("Question");
+      ctx.limit("speakingAnswer");
+      return ctx.writing.speakingAnswer({
+        question: q.text,
+        prompts: q.prompts,
+        level: questionLevel(q.level),
+        part: Number(q.part.slice(-1)) as 1 | 2 | 3,
+        ideas: lines,
+      });
+    },
     generateSpeakingQuestions: async (_, { siteId, level, part, count, topic, auto }, ctx) => {
       const actor = authorize(await ctx.actor(), siteId, "speaking.bank");
       return bank.generateQuestions(ctx.db, actor.user.id, siteId, level, part, count, topic, auto);

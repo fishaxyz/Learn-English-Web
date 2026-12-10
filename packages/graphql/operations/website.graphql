@@ -408,3 +408,15 @@ query SpeakingQuestions($level: CefrLevel!, $part: SpeakingPart!) {
     topic
   }
 }
+
+mutation BuildSpeakingAnswer($questionId: ID!, $ideas: [String!]!) {
+  buildSpeakingAnswer(questionId: $questionId, ideas: $ideas) {
+    answer
+    fixes {
+      from
+      to
+      why
+    }
+    tip
+  }
+}

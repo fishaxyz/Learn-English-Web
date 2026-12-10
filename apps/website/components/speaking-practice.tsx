@@ -6,6 +6,8 @@ import { languageName } from "../lib/languages";
 import { RecordAnswer } from "./record-answer";
 import { useReadingPrefs } from "../lib/reading-prefs";
 import {
+  buildAnswer,
+  type BuiltAnswer,
   questionById,
   questionList,
   randomQuestion,
@@ -144,9 +146,103 @@ function HintsView({ h }: { h: Hints }) {
   );
 }
 
+/**
+ * Build your own answer with AI help (ADR 0042, update): the learner writes their ideas, one per line, and Qwen3-4B
+ * turns them into one finished answer at the question's level, keeping their ideas, with what it changed and a tip.
+ */
+function BuildAnswer({ q }: { q: SpeakingQuestion }) {
+  const [ideas, setIdeas] = useState("");
+  const [built, setBuilt] = useState<BuiltAnswer | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const lines = ideas.split("\n").filter((l) => l.replace(/^\s*[-*•]\s*/, "").trim());
+  const build = () =>
+    start(async () => {
+      setError(null);
+      const r = await buildAnswer(q.id, ideas.split("\n"));
+      if (!r.ok) return setError(r.message);
+      setBuilt(r.value);
+    });
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="text-sm text-muted">
+        Write your ideas in English, one per line. Short notes are fine, and mistakes too. The AI turns them into a
+        finished {q.level} answer that keeps your ideas.
+      </p>
+      <label className="flex flex-col gap-1 font-semibold text-ink">
+        Your ideas
+        <textarea
+          rows={5}
+          value={ideas}
+          onChange={(e) => setIdeas(e.target.value)}
+          placeholder={
+            "- I work full time as a website developer\n- Sometimes I feel tired because of heavy work\n- But I like it because…"
+          }
+          className="rounded-2xl border border-line bg-surface px-4 py-3 font-normal leading-relaxed focus-visible:outline-2 focus-visible:outline-accent"
+        />
+        <span className="text-xs font-normal text-muted">
+          {lines.length} idea{lines.length === 1 ? "" : "s"} · up to 12
+        </span>
+      </label>
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          disabled={pending || !lines.length || lines.length > 12}
+          onClick={build}
+          className="rounded-full bg-accent px-5 py-2 font-semibold text-on-accent hover:bg-accent-strong disabled:opacity-60"
+        >
+          {built ? "✨ Build it again" : "✨ Build my answer"}
+        </button>
+        {pending ? (
+          <span role="status" className="flex items-center gap-2 text-sm text-muted">
+            <span
+              aria-hidden="true"
+              className="size-4 animate-spin rounded-full border-2 border-accent border-t-transparent motion-reduce:animate-none"
+            />
+            Building your answer… this takes about 15 seconds.
+          </span>
+        ) : null}
+      </div>
+      {error ? (
+        <p role="alert" className="text-sm text-bad">
+          {error}
+        </p>
+      ) : null}
+      {built ? (
+        <section
+          aria-label="Your finished answer"
+          className="flex flex-col gap-3 rounded-2xl border border-line bg-paper p-4"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-bold text-ink">Your finished answer</h3>
+            <Listen text={built.answer} url={null} />
+          </div>
+          <p className="leading-relaxed text-ink">{built.answer}</p>
+          {built.fixes.length ? (
+            <div>
+              <h4 className="text-sm font-semibold text-ink">What changed in your words</h4>
+              <ul className="mt-1 flex flex-col gap-1 text-sm">
+                {built.fixes.map((f) => (
+                  <li key={`${f.from}-${f.to}`}>
+                    <span className="text-bad line-through">{f.from}</span> →{" "}
+                    <span className="font-semibold text-good">{f.to}</span>
+                    {f.why ? <span className="text-muted"> · {f.why}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {built.tip ? <p className="text-sm text-ink">💡 {built.tip}</p> : null}
+          <p className="text-sm text-muted">Now say it out loud: record yourself above and listen back.</p>
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
 function QuestionView({ q }: { q: SpeakingQuestion }) {
   // Hints and sample answers are tabs on one line; none is open at first (try answering first).
-  const [tab, setTab] = useState<"hints" | "samples" | null>(null);
+  const [tab, setTab] = useState<"hints" | "samples" | "build" | null>(null);
   const shown = tab === "samples";
   // Which of the question's sets of sample answers is shown (ADR 0042: up to three ways of answering).
   const [which, setWhich] = useState(0);
@@ -187,36 +283,44 @@ function QuestionView({ q }: { q: SpeakingQuestion }) {
       ) : null}
       {part ? <p className="rounded-2xl bg-paper px-4 py-3 text-sm text-muted">💡 {part.tip}</p> : null}
       <RecordAnswer maxSeconds={q.part === "PART_2" ? 150 : q.part === "PART_3" ? 120 : 60} />
-      {q.hints || set ? (
-        <div role="tablist" aria-label="Help with your answer" className="flex flex-wrap gap-2 border-b border-line">
-          {(
-            [
-              ["hints", "💡 Hints", Boolean(q.hints)],
-              ["samples", "💬 Sample answers", Boolean(set)],
-            ] as const
-          )
-            .filter(([, , has]) => has)
-            .map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                id={`speaking-tab-${id}`}
-                aria-selected={tab === id}
-                aria-controls={`speaking-panel-${id}`}
-                onClick={() => setTab((t) => (t === id ? null : id))}
-                className="-mb-px rounded-t-2xl border border-transparent px-5 py-2 font-semibold text-muted hover:text-ink aria-selected:border-line aria-selected:border-b-surface aria-selected:bg-surface aria-selected:text-accent"
-              >
-                {label}
-              </button>
-            ))}
-        </div>
-      ) : null}
-      {!tab && (q.hints || set) ? (
+      <div role="tablist" aria-label="Help with your answer" className="flex flex-wrap gap-2 border-b border-line">
+        {(
+          [
+            ["hints", "💡 Hints", Boolean(q.hints)],
+            ["samples", "💬 Sample answers", Boolean(set)],
+            ["build", "🤖 Build your answer with AI", true],
+          ] as const
+        )
+          .filter(([, , has]) => has)
+          .map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              id={`speaking-tab-${id}`}
+              aria-selected={tab === id}
+              aria-controls={`speaking-panel-${id}`}
+              onClick={() => setTab((t) => (t === id ? null : id))}
+              className="-mb-px rounded-t-2xl border border-transparent px-5 py-2 font-semibold text-muted hover:text-ink aria-selected:border-line aria-selected:border-b-surface aria-selected:bg-surface aria-selected:text-accent"
+            >
+              {label}
+            </button>
+          ))}
+      </div>
+      {!tab ? (
         <p className="text-sm text-muted">
-          Say your own answer out loud first, then open the hints or compare with the sample answers.
+          Say your own answer out loud first. Then open the hints, compare with the sample answers, or build your answer
+          from your own ideas with AI help.
         </p>
       ) : null}
+      <div
+        role={tab === "build" ? "tabpanel" : undefined}
+        id="speaking-panel-build"
+        aria-labelledby={tab === "build" ? "speaking-tab-build" : undefined}
+        className={tab === "build" ? "" : "hidden"}
+      >
+        <BuildAnswer q={q} />
+      </div>
       {tab === "hints" && q.hints ? (
         <div role="tabpanel" id="speaking-panel-hints" aria-labelledby="speaking-tab-hints">
           <HintsView h={q.hints} />

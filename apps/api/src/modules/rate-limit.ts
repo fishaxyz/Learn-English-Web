@@ -11,6 +11,8 @@ export const RATE_LIMITS = {
   // The writing check runs the language model: a 300-word text is a few paragraphs, a review and some rewrites.
   writing: { limit: 30, windowMs: 60_000 },
   writingQuestion: { limit: 20, windowMs: 60_000 },
+  // Building a spoken answer from a learner's ideas (ADR 0042, update): one Qwen3-4B call each.
+  speakingAnswer: { limit: 20, windowMs: 60_000 },
 } as const;
 
 export type RateLimitName = keyof typeof RATE_LIMITS;

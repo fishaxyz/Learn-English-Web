@@ -59,6 +59,8 @@ function api(writing?: Partial<WritingService>) {
           writing.rewrite ?? (async () => ({ natural: { text: "n", note: "" }, academic: { text: "a", note: "" } })),
         question: writing.question ?? (async () => "Why?"),
         hints: writing.hints ?? (async () => HINTS),
+        speakingAnswer:
+          writing.speakingAnswer ?? (async () => ({ answer: "I work full time.", fixes: [], tip: "Add a reason." })),
       }
     : undefined;
   const yoga = createApp(testDeps({ db: {} as Database, rateLimiter: createRateLimiter(), writing: service }), {

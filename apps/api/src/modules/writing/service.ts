@@ -59,7 +59,36 @@ export type WritingService = {
   rewrite: (text: string, question: string | null) => Promise<WritingRewritesResult>;
   question: (level: QuestionLevel) => Promise<string>;
   hints: (question: string, level: QuestionLevel, language: HintLanguage) => Promise<WritingHintsResult>;
+  /** A learner's ideas for a speaking question as one finished answer at its level (ADR 0042, update). */
+  speakingAnswer: (ask: SpeakingAnswerAsk) => Promise<BuiltSpeakingAnswer>;
 };
+
+export type SpeakingAnswerAsk = {
+  question: string;
+  prompts: string[];
+  level: QuestionLevel;
+  part: 1 | 2 | 3;
+  ideas: string[];
+};
+export const builtAnswer = z.object({
+  answer: z.string().min(1).max(4000),
+  fixes: z.array(z.object({ from: z.string().max(300), to: z.string().max(300), why: z.string().max(300) })).max(10),
+  tip: z.string().max(400),
+});
+export type BuiltSpeakingAnswer = z.infer<typeof builtAnswer>;
+
+export const MAX_IDEAS = 12;
+export const MAX_IDEA_CHARS = 300;
+
+/** A learner's ideas, one per line: bullets taken off, empty lines dropped; 1 to 12 lines of up to 300 characters. */
+export function validIdeas(ideas: readonly string[]): string[] {
+  const lines = ideas.map((i) => tidy(i.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, ""))).filter(Boolean);
+  if (!lines.length) throw new AppError("VALIDATION_ERROR", "Write at least one idea.");
+  if (lines.length > MAX_IDEAS) throw new AppError("VALIDATION_ERROR", `Write up to ${MAX_IDEAS} ideas.`);
+  if (lines.some((l) => l.length > MAX_IDEA_CHARS))
+    throw new AppError("VALIDATION_ERROR", `Keep each idea under ${MAX_IDEA_CHARS} characters.`);
+  return lines;
+}
 
 const tidy = (s: string) => s.replace(/\s+/g, " ").trim();
 const tooLong = () => new AppError("VALIDATION_ERROR", `Write at most ${MAX_WORDS} words.`);
@@ -133,5 +162,6 @@ export function createWritingService(
     rewrite: (text, question) => call("/rewrite", question ? { text, question } : { text }, rewrites),
     question: async (level) => (await call("/question", { level }, asked)).question,
     hints: (question, level, language) => call("/hints", { question, level, language }, hinted),
+    speakingAnswer: (ask) => call("/speaking-answer", ask, builtAnswer),
   };
 }

@@ -122,6 +122,16 @@ export type AutoLessonInput = {
   words: Scalars['Int']['input'];
 };
 
+/** A learner's ideas turned into one finished spoken answer at the question's level. */
+export type BuiltSpeakingAnswer = {
+  __typename?: 'BuiltSpeakingAnswer';
+  answer: Scalars['String']['output'];
+  /** What it corrected in the learner's words (up to six). */
+  fixes: Array<SpeakingAnswerFix>;
+  /** One tip for answering this kind of question better. */
+  tip: Scalars['String']['output'];
+};
+
 /** CEFR levels. An editorial estimate of a lesson's difficulty, not a guarantee of a learner's level. */
 export type CefrLevel =
   | 'A1'
@@ -888,6 +898,12 @@ export type Mutation = {
   /** Admins: one action on up to 200 chosen questions; those it doesn't apply to are skipped. */
   batchWritingQuestions: WritingBatchResult;
   /**
+   * Anyone: build your own answer. The learner's ideas for an approved question, one per line (1 to 12), become one
+   * finished spoken answer at the question's level by Qwen3-4B, keeping their ideas, with the fixes made to their words
+   * and a tip. Nothing is stored. Rate-limited.
+   */
+  buildSpeakingAnswer: BuiltSpeakingAnswer;
+  /**
    * Marks one paragraph's mistakes (the website checks a text a paragraph at a time). Both writing modes allow up to
    * 300 words. Public and rate-limited; UNAVAILABLE when the checker isn't running.
    */
@@ -1132,6 +1148,12 @@ export type MutationBatchWritingQuestionsArgs = {
   ids: Array<Scalars['ID']['input']>;
   locales?: InputMaybe<Array<Scalars['String']['input']>>;
   siteId: Scalars['ID']['input'];
+};
+
+
+export type MutationBuildSpeakingAnswerArgs = {
+  ideas: Array<Scalars['String']['input']>;
+  questionId: Scalars['ID']['input'];
 };
 
 
@@ -2264,6 +2286,14 @@ export type SpeakerNamesInput = {
   host2?: InputMaybe<Scalars['String']['input']>;
 };
 
+/** One change the AI made to a learner's own words. */
+export type SpeakingAnswerFix = {
+  __typename?: 'SpeakingAnswerFix';
+  from: Scalars['String']['output'];
+  to: Scalars['String']['output'];
+  why: Scalars['String']['output'];
+};
+
 /** Which of a set's two sample answers. */
 export type SpeakingAnswerKind =
   | 'ACADEMIC'
@@ -3087,6 +3117,7 @@ export type ResolversTypes = {
   AudioTrackStatus: AudioTrackStatus;
   AutoLessonInput: AutoLessonInput;
   Boolean: ResolverTypeWrapper<Scalars['Boolean']['output']>;
+  BuiltSpeakingAnswer: ResolverTypeWrapper<BuiltSpeakingAnswer>;
   CefrLevel: CefrLevel;
   ChoiceAnswer: ResolverTypeWrapper<ChoiceAnswer>;
   ChoicesAnswer: ResolverTypeWrapper<ChoicesAnswer>;
@@ -3219,6 +3250,7 @@ export type ResolversTypes = {
   SlugAvailability: ResolverTypeWrapper<SlugAvailability>;
   SpeakerNames: ResolverTypeWrapper<SpeakerNames>;
   SpeakerNamesInput: SpeakerNamesInput;
+  SpeakingAnswerFix: ResolverTypeWrapper<SpeakingAnswerFix>;
   SpeakingAnswerKind: SpeakingAnswerKind;
   SpeakingBankAuto: ResolverTypeWrapper<SpeakingBankAuto>;
   SpeakingBankAutoInput: SpeakingBankAutoInput;
@@ -3305,6 +3337,7 @@ export type ResolversParentTypes = {
   AudioTrack: AudioTrackModel;
   AutoLessonInput: AutoLessonInput;
   Boolean: Scalars['Boolean']['output'];
+  BuiltSpeakingAnswer: BuiltSpeakingAnswer;
   ChoiceAnswer: ChoiceAnswer;
   ChoicesAnswer: ChoicesAnswer;
   ChunkLink: ChunkLink;
@@ -3417,6 +3450,7 @@ export type ResolversParentTypes = {
   SlugAvailability: SlugAvailability;
   SpeakerNames: SpeakerNames;
   SpeakerNamesInput: SpeakerNamesInput;
+  SpeakingAnswerFix: SpeakingAnswerFix;
   SpeakingBankAuto: SpeakingBankAuto;
   SpeakingBankAutoInput: SpeakingBankAutoInput;
   SpeakingBankCount: SpeakingBankCount;
@@ -3524,6 +3558,12 @@ export type AudioTrackResolvers<ContextType = GraphQLContext, ParentType extends
   url?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   voiceName?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   wordTimings?: Resolver<Array<ResolversTypes['WordTiming']>, ParentType, ContextType>;
+};
+
+export type BuiltSpeakingAnswerResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['BuiltSpeakingAnswer'] = ResolversParentTypes['BuiltSpeakingAnswer']> = {
+  answer?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  fixes?: Resolver<Array<ResolversTypes['SpeakingAnswerFix']>, ParentType, ContextType>;
+  tip?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 };
 
 export type ChoiceAnswerResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['ChoiceAnswer'] = ResolversParentTypes['ChoiceAnswer']> = {
@@ -3976,6 +4016,7 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   autoCreateLesson?: Resolver<ResolversTypes['ID'], ParentType, ContextType, RequireFields<MutationAutoCreateLessonArgs, 'input'>>;
   autoWriteLessonAgain?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationAutoWriteLessonAgainArgs, 'localizationId'>>;
   batchWritingQuestions?: Resolver<ResolversTypes['WritingBatchResult'], ParentType, ContextType, RequireFields<MutationBatchWritingQuestionsArgs, 'action' | 'ids' | 'siteId'>>;
+  buildSpeakingAnswer?: Resolver<ResolversTypes['BuiltSpeakingAnswer'], ParentType, ContextType, RequireFields<MutationBuildSpeakingAnswerArgs, 'ideas' | 'questionId'>>;
   checkWriting?: Resolver<ResolversTypes['WritingCorrection'], ParentType, ContextType, RequireFields<MutationCheckWritingArgs, 'text'>>;
   claimJob?: Resolver<Maybe<ResolversTypes['ClaimedJob']>, ParentType, ContextType, RequireFields<MutationClaimJobArgs, 'types'>>;
   completeJob?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationCompleteJobArgs, 'claimToken' | 'jobId' | 'result'>>;
@@ -4377,6 +4418,12 @@ export type SpeakerNamesResolvers<ContextType = GraphQLContext, ParentType exten
   host2?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
 };
 
+export type SpeakingAnswerFixResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['SpeakingAnswerFix'] = ResolversParentTypes['SpeakingAnswerFix']> = {
+  from?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  to?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  why?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+};
+
 export type SpeakingBankAutoResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['SpeakingBankAuto'] = ResolversParentTypes['SpeakingBankAuto']> = {
   approve?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   samples?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
@@ -4747,6 +4794,7 @@ export type Resolvers<ContextType = GraphQLContext> = {
   AnalysisSentence?: AnalysisSentenceResolvers<ContextType>;
   ArticleResource?: ArticleResourceResolvers<ContextType>;
   AudioTrack?: AudioTrackResolvers<ContextType>;
+  BuiltSpeakingAnswer?: BuiltSpeakingAnswerResolvers<ContextType>;
   ChoiceAnswer?: ChoiceAnswerResolvers<ContextType>;
   ChoicesAnswer?: ChoicesAnswerResolvers<ContextType>;
   ChunkLink?: ChunkLinkResolvers<ContextType>;
@@ -4839,6 +4887,7 @@ export type Resolvers<ContextType = GraphQLContext> = {
   Site?: SiteResolvers<ContextType>;
   SlugAvailability?: SlugAvailabilityResolvers<ContextType>;
   SpeakerNames?: SpeakerNamesResolvers<ContextType>;
+  SpeakingAnswerFix?: SpeakingAnswerFixResolvers<ContextType>;
   SpeakingBankAuto?: SpeakingBankAutoResolvers<ContextType>;
   SpeakingBankCount?: SpeakingBankCountResolvers<ContextType>;
   SpeakingBankOverview?: SpeakingBankOverviewResolvers<ContextType>;

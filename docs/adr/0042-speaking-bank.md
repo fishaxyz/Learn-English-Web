@@ -166,3 +166,12 @@ Each question on the learner page has "🎙 Record your answer": the browser's m
 1 minute for part 1, 2 for part 3 and 2½ for part 2, then the learner plays it back and can record again. The
 recording stays in the browser as a blob URL: nothing is uploaded or kept, and it's dropped when they leave the
 question. Browsers only allow the microphone on HTTPS (or localhost), so production must be served over HTTPS.
+
+## Update (2026-12-10): learners build their own answer with AI help
+
+A third tab, "✍️ Build your answer", lets a learner write their ideas line by line (up to 12 lines, 300 characters
+each) and ask for a finished answer. `buildSpeakingAnswer(questionId, ideas)` (approved questions only, 20 a minute
+per learner) sends the ideas with the question's text, card, level and part to the Writing service's
+`POST /speaking-answer`, which asks Qwen3-4B-Instruct-2507 (the correcting model, port 8401; the main model when it
+isn't set) for one answer at the question's level that keeps the learner's ideas, plus what it changed in their
+words and one tip. It takes about 10–15 seconds; nothing is stored.

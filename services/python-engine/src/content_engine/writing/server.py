@@ -5,6 +5,8 @@ POST /review {"text", "question"?} → the teacher's comment, and whether an ans
 POST /rewrite {"text", "question"?} → a paragraph's natural and academic versions.
 POST /question {"level"} → {"question"}, a new question to answer.
 POST /hints {"question", "level", "language"} → ideas, words, structures and a starter, translated.
+POST /speaking-answer {"question", "prompts"?, "level", "part", "ideas"} → a learner's ideas as one finished spoken
+  answer at the question's level, with the fixes made to their words and a tip (Qwen3-4B; ADR 0042, update).
 GET /health → {"status": "ok"}.
 Nothing is stored, and learners' sentences are never logged: only timings and outcomes.
 """
@@ -21,6 +23,7 @@ from pydantic import Field, HttpUrl, ValidationError, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from ..logs import setup_logging
+from ..speaking.build import AnswerBuilder, BuildError, FakeAnswerBuilder, LlmAnswerBuilder, clean_ideas
 from ..vocab.llm import LanguageModel
 from .check import MAX_QUESTION_CHARS, TooLong, _annotator, check_writing, review_writing, rewrite_writing
 from .correctors import LANGUAGES, LEVELS, Corrector, CorrectorError, FakeCorrector, Hints, LlmCorrector
@@ -67,6 +70,17 @@ def make_corrector(settings: WritingSettings) -> Corrector | None:
     )
 
 
+def make_builder(settings: WritingSettings) -> AnswerBuilder | None:
+    """Builds speaking answers with Qwen3-4B (the correcting model); the main model only when that one isn't set."""
+    if settings.writing_provider == "fake":
+        return FakeAnswerBuilder()
+    url = settings.correct_llm_base_url or settings.llm_base_url
+    if url is None:
+        return None
+    name = settings.correct_llm_model if settings.correct_llm_base_url is not None else settings.llm_model
+    return LlmAnswerBuilder(LanguageModel(str(url), name, settings.writing_timeout_seconds))
+
+
 class BadRequest(ValueError):
     pass
 
@@ -111,10 +125,27 @@ def answer(corrector: Corrector, path: str, body: dict[str, object]) -> dict[str
     return _hints_result(corrector.hints(question, str(level), str(language)))
 
 
-PATHS = ("/check", "/review", "/rewrite", "/question", "/hints")
+def build_answer(builder: AnswerBuilder, body: dict[str, object]) -> dict[str, object]:
+    """/speaking-answer: raises BadRequest or ValueError (bad input) or BuildError."""
+    question = (_str(body, "question") or "").strip()
+    level, part = body.get("level"), body.get("part")
+    prompts, ideas = body.get("prompts", []), body.get("ideas")
+    if not question or len(question) > MAX_QUESTION_CHARS or level not in LEVELS or part not in (1, 2, 3):
+        raise BadRequest("question")
+    if not isinstance(prompts, list) or not all(isinstance(p, str) for p in prompts) or len(prompts) > 5:
+        raise BadRequest("prompts")
+    if not isinstance(ideas, list) or not all(isinstance(i, str) for i in ideas):
+        raise BadRequest("ideas")
+    made = builder.build(question, [str(p) for p in prompts], str(level), int(str(part)), clean_ideas(ideas))
+    return made.result()
 
 
-def make_handler(corrector: Corrector | None, log: logging.Logger) -> type[BaseHTTPRequestHandler]:
+PATHS = ("/check", "/review", "/rewrite", "/question", "/hints", "/speaking-answer")
+
+
+def make_handler(
+    corrector: Corrector | None, log: logging.Logger, builder: AnswerBuilder | None = None
+) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: object) -> None:  # the default would print request lines
             return
@@ -151,6 +182,9 @@ def make_handler(corrector: Corrector | None, log: logging.Logger) -> type[BaseH
             if body is None:
                 self._send(400, {"error": "invalid"})
                 return
+            if self.path == "/speaking-answer":
+                self._speaking(body)
+                return
             if corrector is None:
                 self._send(503, {"error": "unavailable"})
                 return
@@ -164,6 +198,23 @@ def make_handler(corrector: Corrector | None, log: logging.Logger) -> type[BaseH
                 self._send(400, {"error": "invalid"})
                 return
             except CorrectorError as error:
+                log.warning("failed", extra={"path": self.path, "reason": str(error), "ms": _ms(started)})
+                self._send(503, {"error": "unavailable"})
+                return
+            log.info("answered", extra={"path": self.path, "ms": _ms(started)})
+            self._send(200, result)
+
+        def _speaking(self, body: dict[str, object]) -> None:
+            if builder is None:
+                self._send(503, {"error": "unavailable"})
+                return
+            started = time.monotonic()
+            try:
+                result = build_answer(builder, body)
+            except ValueError:
+                self._send(400, {"error": "invalid"})
+                return
+            except BuildError as error:
                 log.warning("failed", extra={"path": self.path, "reason": str(error), "ms": _ms(started)})
                 self._send(503, {"error": "unavailable"})
                 return
@@ -187,7 +238,8 @@ def main() -> int:
     log = setup_logging(settings.log_level)
     corrector = make_corrector(settings)
     _annotator()  # load spaCy and ERRANT now, not on the first learner's check
-    server = ThreadingHTTPServer(("0.0.0.0", settings.writing_port), make_handler(corrector, log))  # noqa: S104
+    handler = make_handler(corrector, log, make_builder(settings))
+    server = ThreadingHTTPServer(("0.0.0.0", settings.writing_port), handler)  # noqa: S104
     log.info("writing check listening", extra={"port": settings.writing_port, "corrector": corrector is not None})
     with contextlib.suppress(KeyboardInterrupt):
         server.serve_forever()

@@ -141,6 +141,22 @@ type SpeakingImportResult {
   skipped: [String!]!
 }
 
+"One change the AI made to a learner's own words."
+type SpeakingAnswerFix {
+  from: String!
+  to: String!
+  why: String!
+}
+
+"A learner's ideas turned into one finished spoken answer at the question's level."
+type BuiltSpeakingAnswer {
+  answer: String!
+  "What it corrected in the learner's words (up to six)."
+  fixes: [SpeakingAnswerFix!]!
+  "One tip for answering this kind of question better."
+  tip: String!
+}
+
 "What to do once a question is approved, chosen when it was made."
 type SpeakingBankAuto {
   "Make its sample answers."
@@ -244,6 +260,12 @@ extend type Query {
 }
 
 extend type Mutation {
+  """
+  Anyone: build your own answer. The learner's ideas for an approved question, one per line (1 to 12), become one
+  finished spoken answer at the question's level by Qwen3-4B, keeping their ideas, with the fixes made to their words
+  and a tip. Nothing is stored. Rate-limited.
+  """
+  buildSpeakingAnswer(questionId: ID!, ideas: [String!]!): BuiltSpeakingAnswer!
   """
   Admins: the local language model (Qwen3-14B) drafts up to 10 new questions for the level and part (in the
   background). `auto`: make each one's sample answers when it's approved, and whether they go live without a check.

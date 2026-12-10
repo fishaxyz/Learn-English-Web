@@ -78,4 +78,19 @@ Impressive sentence structures:
   await expect(question.getByText("Sample 1 of 2")).toBeVisible();
   await expect(question.getByRole("region", { name: "Useful words and phrases" })).toBeHidden();
   await expect(question.getByRole("tab", { name: "💬 Sample answers" })).toHaveAttribute("aria-selected", "true");
+
+  // Build your own answer: ideas line by line, turned into a finished answer (the test stack's stand-in model).
+  await question.getByRole("tab", { name: "🤖 Build your answer with AI" }).click();
+  await question
+    .getByLabel("Your ideas")
+    .fill("- I work full time as a developer website\n- Sometime I feel exhausted");
+  await expect(question.getByText("2 ideas · up to 12")).toBeVisible();
+  await question.getByRole("button", { name: "✨ Build my answer" }).click();
+  const finished = question.getByRole("region", { name: "Your finished answer" });
+  await expect(finished).toContainText(
+    "Well, I work full time as a developer website. Sometime I feel exhausted. (B1, part 1)",
+    { timeout: 30_000 }
+  );
+  await expect(finished).toContainText("A full stop ends the sentence.");
+  await expect(finished).toContainText("Give a reason or an example for each idea.");
 });
