@@ -13,6 +13,7 @@ import { clientOf } from "./modules/rate-limit";
 import { siteByDomain, siteDomainOf } from "./modules/sites";
 import { createWorkerRest } from "./modules/jobs/rest";
 import { createWritingService } from "./modules/writing/service";
+import { createLocalAiService } from "./modules/local-ai/service";
 import { resolvers } from "./resolvers/index";
 
 export type AppOptions = {
@@ -85,6 +86,7 @@ export function createApp(deps: ApiDependencies, options: AppOptions) {
         requiredParts: deps.requiredParts ?? [],
         writing: deps.writing ?? createWritingService(undefined),
         workerRest,
+        localAi: deps.localAi ?? createLocalAiService(undefined, undefined),
       };
     },
   });

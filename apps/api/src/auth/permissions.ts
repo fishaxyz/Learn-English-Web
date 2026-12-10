@@ -25,6 +25,8 @@ const RULES = {
   "speaking.bank": ["OWNER", "ADMIN"],
   /** Auto Create Lesson (ADR 0029): the local AI writes a lesson. */
   "lessons.auto": ["OWNER", "ADMIN"],
+  /** Local AI models (ADR 0043): switching the models on the Mac that runs the site. */
+  "local-ai.manage": ["OWNER", "ADMIN"],
 } as const satisfies Record<string, readonly SiteRoleValue[]>;
 
 export type Permission = keyof typeof RULES;

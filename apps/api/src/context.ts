@@ -11,6 +11,7 @@ import type { LessonPart } from "./modules/resources/checklist";
 import type { VoiceCatalog } from "./modules/tts/voices";
 import type { WorkerRest } from "./modules/jobs/rest";
 import type { WritingService } from "./modules/writing/service";
+import type { LocalAiService } from "./modules/local-ai/service";
 
 /** What the API's resolvers get for each request. Request-scoped: nothing here is shared between users. */
 export type GraphQLContext = {
@@ -40,6 +41,8 @@ export type GraphQLContext = {
   writing: WritingService;
   /** Whether the worker is resting its local AI to let the computer cool down (ADR 0028). */
   workerRest: WorkerRest;
+  /** The local AI switcher on the Mac (ADR 0043). */
+  localAi: LocalAiService;
 };
 
 /** Long-lived things the server is built from. */
@@ -57,6 +60,8 @@ export type ApiDependencies = {
   voices: VoiceCatalog;
   /** The writing service (ADR 0026); without it, the Writing check answers UNAVAILABLE. */
   writing?: WritingService;
+  /** The local AI switcher (ADR 0043); without it, the Local AI page answers UNAVAILABLE. */
+  localAi?: LocalAiService;
   /** Where the worker's rests are kept (ADR 0028); one is made when not given. */
   workerRest?: WorkerRest;
   /** The worker's shared secret; worker operations are refused when it isn't set. */

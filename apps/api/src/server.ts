@@ -13,6 +13,7 @@ import { createRevalidator } from "./modules/revalidate";
 import { elevenLabsCatalog, fakeCatalog } from "./modules/tts/voices";
 import { setPreparationCooldown } from "./modules/translations/prepare";
 import { createWritingService } from "./modules/writing/service";
+import { createLocalAiService } from "./modules/local-ai/service";
 
 const env = loadEnv();
 setPreparationCooldown(env.PREPARATION_COOLDOWN_SECONDS);
@@ -45,6 +46,7 @@ const { handler } = createApp(
       env.ELEVENLABS_API_KEY && env.TTS_PROVIDER !== "fake" ? elevenLabsCatalog(env.ELEVENLABS_API_KEY) : fakeCatalog,
     workerToken: env.WORKER_SERVICE_TOKEN,
     writing: createWritingService(env.WRITING_SERVICE_URL),
+    localAi: createLocalAiService(env.LOCAL_AI_SWITCH_URL, env.LOCAL_AI_SWITCH_TOKEN),
   },
   {
     corsOrigins: env.CORS_ORIGINS,

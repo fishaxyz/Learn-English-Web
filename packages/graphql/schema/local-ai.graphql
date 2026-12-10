@@ -1,0 +1,66 @@
+# --- Local AI models (ADR 0043): which model runs in each of the two places on this Mac, switched from the
+# dashboard. The API asks the switcher (`pnpm ai`, on the Mac itself); nothing is stored here.
+
+"The two places a model runs, each on a fixed port the apps know."
+enum LocalAiSlotId {
+  "Port 8400 (LLM_BASE_URL): Speaking, Writing, vocabulary, the dictionary."
+  MAIN
+  "Port 8401 (CHUNK_LLM_BASE_URL, CORRECT_LLM_BASE_URL): chunk translations, Writing corrections, Build your answer."
+  SMALL
+}
+
+enum LocalAiState {
+  OFF
+  STOPPING
+  STARTING
+  READY
+  FAILED
+}
+
+type LocalAiSlot {
+  id: LocalAiSlotId!
+  port: Int!
+  "The model's id (from LocalAi.models); null when off, or when a model started by hand isn't on the list."
+  model: ID
+  state: LocalAiState!
+  "When the state last changed."
+  since: DateTime!
+  "Why it failed (the end of llama-server's output)."
+  error: String
+  "Started by hand, outside the switcher."
+  external: Boolean!
+}
+
+type LocalAiModel {
+  id: ID!
+  name: String!
+  file: String!
+  sizeGb: Float!
+  "About how much memory it uses while running."
+  memoryGb: Float!
+  note: String!
+  downloaded: Boolean!
+  "How much of a running download is done (0–1); null when none runs."
+  downloading: Float
+  downloadError: String
+}
+
+type LocalAi {
+  slots: [LocalAiSlot!]!
+  models: [LocalAiModel!]!
+  "This Mac's memory."
+  memoryGb: Float!
+  freeDiskGb: Float!
+}
+
+extend type Query {
+  "Owners and admins. UNAVAILABLE when the switcher isn't running."
+  localAi(siteId: ID!): LocalAi!
+}
+
+extend type Mutation {
+  "Stops what runs in the place and starts the model there (it loads in the background); a null model turns it off."
+  switchLocalModel(siteId: ID!, slot: LocalAiSlotId!, model: ID): LocalAi!
+  "Downloads a listed model into ~/models (in the background)."
+  downloadLocalModel(siteId: ID!, model: ID!): LocalAi!
+}

@@ -75,7 +75,16 @@ export default async function EditorLayout({ children }: { children: ReactNode }
               { label: "Media Library", icon: "image" },
             ]}
           />
-          <SidebarNav title="AI tools" items={[{ label: "AI Content Studio", icon: "sparkles" }]} />
+          <SidebarNav
+            title="AI tools"
+            items={[
+              { label: "AI Content Studio", icon: "sparkles" },
+              // Owners and admins: which model runs on this Mac (ADR 0043).
+              ...(can.localAi(membership?.role)
+                ? [{ href: "/local-ai", label: "Local AI models", icon: "sparkles" as const }]
+                : []),
+            ]}
+          />
           {/* Developer only: shown to the roles an Owner allows (ADR 0025). */}
           {architecture ? (
             <SidebarNav title="Developer" items={[{ href: "/architecture", label: "Architecture", icon: "layers" }]} />

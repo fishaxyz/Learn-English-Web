@@ -35,4 +35,6 @@ export const can = {
   bank: (r: Role | undefined) => r === "OWNER" || r === "ADMIN",
   /** Auto Create Lesson (ADR 0029). */
   autoLesson: (r: Role | undefined) => r === "OWNER" || r === "ADMIN",
+  /** Local AI models (ADR 0043). */
+  localAi: (r: Role | undefined) => r === "OWNER" || r === "ADMIN",
 };

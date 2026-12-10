@@ -61,6 +61,11 @@ services:
       WRITING_SERVICE_URL: http://writing:8500
       # The pause between the steps of a reading's translation and grammar (ADR 0033).
       PREPARATION_COOLDOWN_SECONDS: ${PREPARATION_COOLDOWN_SECONDS:-180}
+      # Local AI models (ADR 0043): the switcher on this Mac (`pnpm ai`) that starts and stops the llama-servers.
+      LOCAL_AI_SWITCH_URL: ${LOCAL_AI_SWITCH_URL-http://host.docker.internal:8399}
+      LOCAL_AI_SWITCH_TOKEN: ${LOCAL_AI_SWITCH_TOKEN:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - media:/data/media
     ports:

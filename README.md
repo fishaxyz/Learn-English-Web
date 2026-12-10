@@ -35,6 +35,8 @@ The ports avoid the ones other local projects already use (3000, 3100, 3300, 800
 
 ## Start everything with Docker
 
+Step by step for this Mac, AI models included: [docs/start-local.md](docs/start-local.md). The local AI models run outside Docker: `pnpm ai` starts them, and the dashboard's **Local AI models** page switches them ([ADR 0043](docs/adr/0043-local-ai-switcher.md)).
+
 ```sh
 cp .env.example .env      # then change POSTGRES_PASSWORD
 pnpm docker:up            # builds the images and waits until every service is healthy

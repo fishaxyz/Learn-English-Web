@@ -1197,3 +1197,48 @@ mutation UpdateSpeakingTranslation(
     ...SpeakingBankQuestionFields
   }
 }
+
+# --- Local AI models (ADR 0043) ---
+
+fragment LocalAiFields on LocalAi {
+  slots {
+    id
+    port
+    model
+    state
+    since
+    error
+    external
+  }
+  models {
+    id
+    name
+    file
+    sizeGb
+    memoryGb
+    note
+    downloaded
+    downloading
+    downloadError
+  }
+  memoryGb
+  freeDiskGb
+}
+
+query LocalAi($siteId: ID!) {
+  localAi(siteId: $siteId) {
+    ...LocalAiFields
+  }
+}
+
+mutation SwitchLocalModel($siteId: ID!, $slot: LocalAiSlotId!, $model: ID) {
+  switchLocalModel(siteId: $siteId, slot: $slot, model: $model) {
+    ...LocalAiFields
+  }
+}
+
+mutation DownloadLocalModel($siteId: ID!, $model: ID!) {
+  downloadLocalModel(siteId: $siteId, model: $model) {
+    ...LocalAiFields
+  }
+}

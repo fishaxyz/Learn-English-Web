@@ -10,6 +10,7 @@ import { writingResolvers } from "./writing";
 import { writingBankResolvers } from "./writing-bank";
 import { speakingResolvers } from "./speaking";
 import { lessonsAutoResolvers } from "./lessons-auto";
+import { localAiResolvers } from "./local-ai";
 import { DateTime, ExercisePayload, JobPayload, RichText } from "./scalars";
 
 /** Merges each domain's resolvers (AGENTS.md §16: one module per domain). */
@@ -35,7 +36,8 @@ export const resolvers: Resolvers = {
     writingResolvers,
     writingBankResolvers,
     speakingResolvers,
-    lessonsAutoResolvers
+    lessonsAutoResolvers,
+    localAiResolvers
   ),
   DateTime,
   RichText,

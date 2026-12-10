@@ -764,6 +764,59 @@ export type ListeningResource = Resource & {
   topics: Array<Topic>;
 };
 
+export type LocalAi = {
+  __typename?: 'LocalAi';
+  freeDiskGb: Scalars['Float']['output'];
+  /** This Mac's memory. */
+  memoryGb: Scalars['Float']['output'];
+  models: Array<LocalAiModel>;
+  slots: Array<LocalAiSlot>;
+};
+
+export type LocalAiModel = {
+  __typename?: 'LocalAiModel';
+  downloadError?: Maybe<Scalars['String']['output']>;
+  downloaded: Scalars['Boolean']['output'];
+  /** How much of a running download is done (0–1); null when none runs. */
+  downloading?: Maybe<Scalars['Float']['output']>;
+  file: Scalars['String']['output'];
+  id: Scalars['ID']['output'];
+  /** About how much memory it uses while running. */
+  memoryGb: Scalars['Float']['output'];
+  name: Scalars['String']['output'];
+  note: Scalars['String']['output'];
+  sizeGb: Scalars['Float']['output'];
+};
+
+export type LocalAiSlot = {
+  __typename?: 'LocalAiSlot';
+  /** Why it failed (the end of llama-server's output). */
+  error?: Maybe<Scalars['String']['output']>;
+  /** Started by hand, outside the switcher. */
+  external: Scalars['Boolean']['output'];
+  id: LocalAiSlotId;
+  /** The model's id (from LocalAi.models); null when off, or when a model started by hand isn't on the list. */
+  model?: Maybe<Scalars['ID']['output']>;
+  port: Scalars['Int']['output'];
+  /** When the state last changed. */
+  since: Scalars['DateTime']['output'];
+  state: LocalAiState;
+};
+
+/** The two places a model runs, each on a fixed port the apps know. */
+export type LocalAiSlotId =
+  /** Port 8400 (LLM_BASE_URL): Speaking, Writing, vocabulary, the dictionary. */
+  | 'MAIN'
+  /** Port 8401 (CHUNK_LLM_BASE_URL, CORRECT_LLM_BASE_URL): chunk translations, Writing corrections, Build your answer. */
+  | 'SMALL';
+
+export type LocalAiState =
+  | 'FAILED'
+  | 'OFF'
+  | 'READY'
+  | 'STARTING'
+  | 'STOPPING';
+
 /**
  * Creates a sense (and its entry, given headword and kind), or edits a sense's draft. Editing a sense with no
  * draft starts a new draft revision; the published one is never changed.
@@ -926,6 +979,8 @@ export type Mutation = {
   deleteSpeakingQuestion: Scalars['Boolean']['output'];
   /** Admins: reject (delete) a question, with its hints and sample answers. */
   deleteWritingQuestion: Scalars['Boolean']['output'];
+  /** Downloads a listed model into ~/models (in the background). */
+  downloadLocalModel: LocalAi;
   /** Editors: draft the analysis of the sentences that have none (redoDrafts: unapproved ones too). In the background. */
   draftAnalysis: Scalars['Boolean']['output'];
   /** Editors: translate the chunks of analysed sentences without fitting translations (redoDrafts: unapproved too). */
@@ -1026,6 +1081,8 @@ export type Mutation = {
   suggestQuestions: Scalars['Boolean']['output'];
   /** Editors: look for vocabulary in the draft's saved script (its text must not be empty). Runs in the background. */
   suggestVocabulary: Scalars['Boolean']['output'];
+  /** Stops what runs in the place and starts the model there (it loads in the background); a null model turns it off. */
+  switchLocalModel: LocalAi;
   /** Editors: translate the draft's sentences that have none yet (redoDrafts: unapproved ones too). In the background. */
   translateDraft: Scalars['Boolean']['output'];
   /** Editors: correct an entry (every lesson using the word shows the change). */
@@ -1211,6 +1268,12 @@ export type MutationDeleteSpeakingQuestionArgs = {
 
 export type MutationDeleteWritingQuestionArgs = {
   id: Scalars['ID']['input'];
+  siteId: Scalars['ID']['input'];
+};
+
+
+export type MutationDownloadLocalModelArgs = {
+  model: Scalars['ID']['input'];
   siteId: Scalars['ID']['input'];
 };
 
@@ -1462,6 +1525,13 @@ export type MutationSuggestQuestionsArgs = {
 
 export type MutationSuggestVocabularyArgs = {
   localizationId: Scalars['ID']['input'];
+};
+
+
+export type MutationSwitchLocalModelArgs = {
+  model?: InputMaybe<Scalars['ID']['input']>;
+  siteId: Scalars['ID']['input'];
+  slot: LocalAiSlotId;
 };
 
 
@@ -1752,6 +1822,8 @@ export type Query = {
   lexicalEntryById?: Maybe<LexicalEntry>;
   /** Exact and fuzzy headword lookup. Only entries with a published sense. `first` is at most 50. */
   lexicalSearch: Array<LexicalEntry>;
+  /** Owners and admins. UNAVAILABLE when the switcher isn't running. */
+  localAi: LocalAi;
   /** Published resources on this site, newest first. `first` is at most 50. */
   publishedResources: ResourceConnection;
   /** A random approved question for the level (A1 is asked as A2, C2 as C1) and part, avoiding `exclude`; null if none. */
@@ -1858,6 +1930,11 @@ export type QueryLexicalEntryByIdArgs = {
 export type QueryLexicalSearchArgs = {
   first?: Scalars['Int']['input'];
   query: Scalars['String']['input'];
+};
+
+
+export type QueryLocalAiArgs = {
+  siteId: Scalars['ID']['input'];
 };
 
 
@@ -3191,6 +3268,11 @@ export type ResolversTypes = {
   LexicalSheetRead: ResolverTypeWrapper<LexicalSheetRead>;
   LexicalSuggestions: ResolverTypeWrapper<LexicalSuggestions>;
   ListeningResource: ResolverTypeWrapper<PublishedResourceModel>;
+  LocalAi: ResolverTypeWrapper<LocalAi>;
+  LocalAiModel: ResolverTypeWrapper<LocalAiModel>;
+  LocalAiSlot: ResolverTypeWrapper<LocalAiSlot>;
+  LocalAiSlotId: LocalAiSlotId;
+  LocalAiState: LocalAiState;
   ManageLexicalSenseInput: ManageLexicalSenseInput;
   MatchAnswer: ResolverTypeWrapper<MatchAnswer>;
   MatchAnswerInput: MatchAnswerInput;
@@ -3399,6 +3481,9 @@ export type ResolversParentTypes = {
   LexicalSheetRead: LexicalSheetRead;
   LexicalSuggestions: LexicalSuggestions;
   ListeningResource: PublishedResourceModel;
+  LocalAi: LocalAi;
+  LocalAiModel: LocalAiModel;
+  LocalAiSlot: LocalAiSlot;
   ManageLexicalSenseInput: ManageLexicalSenseInput;
   MatchAnswer: MatchAnswer;
   MatchAnswerInput: MatchAnswerInput;
@@ -3950,6 +4035,35 @@ export type ListeningResourceResolvers<ContextType = GraphQLContext, ParentType 
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 };
 
+export type LocalAiResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['LocalAi'] = ResolversParentTypes['LocalAi']> = {
+  freeDiskGb?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  memoryGb?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  models?: Resolver<Array<ResolversTypes['LocalAiModel']>, ParentType, ContextType>;
+  slots?: Resolver<Array<ResolversTypes['LocalAiSlot']>, ParentType, ContextType>;
+};
+
+export type LocalAiModelResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['LocalAiModel'] = ResolversParentTypes['LocalAiModel']> = {
+  downloadError?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  downloaded?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  downloading?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  file?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  memoryGb?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+  name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  note?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  sizeGb?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
+};
+
+export type LocalAiSlotResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['LocalAiSlot'] = ResolversParentTypes['LocalAiSlot']> = {
+  error?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  external?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  id?: Resolver<ResolversTypes['LocalAiSlotId'], ParentType, ContextType>;
+  model?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType>;
+  port?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  since?: Resolver<ResolversTypes['DateTime'], ParentType, ContextType>;
+  state?: Resolver<ResolversTypes['LocalAiState'], ParentType, ContextType>;
+};
+
 export type MatchAnswerResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['MatchAnswer'] = ResolversParentTypes['MatchAnswer']> = {
   itemId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   optionId?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
@@ -4027,6 +4141,7 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   deleteResource?: Resolver<ResolversTypes['ID'], ParentType, ContextType, RequireFields<MutationDeleteResourceArgs, 'confirmPublished' | 'resourceId'>>;
   deleteSpeakingQuestion?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDeleteSpeakingQuestionArgs, 'id' | 'siteId'>>;
   deleteWritingQuestion?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDeleteWritingQuestionArgs, 'id' | 'siteId'>>;
+  downloadLocalModel?: Resolver<ResolversTypes['LocalAi'], ParentType, ContextType, RequireFields<MutationDownloadLocalModelArgs, 'model' | 'siteId'>>;
   draftAnalysis?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDraftAnalysisArgs, 'localizationId' | 'redoDrafts'>>;
   draftChunkTranslations?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDraftChunkTranslationsArgs, 'locale' | 'localizationId' | 'redoDrafts'>>;
   failJob?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationFailJobArgs, 'claimToken' | 'error' | 'jobId' | 'retryable'>>;
@@ -4066,6 +4181,7 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   suggestLexicalItems?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationSuggestLexicalItemsArgs, 'language' | 'localizationId'>>;
   suggestQuestions?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationSuggestQuestionsArgs, 'localizationId'>>;
   suggestVocabulary?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationSuggestVocabularyArgs, 'localizationId'>>;
+  switchLocalModel?: Resolver<ResolversTypes['LocalAi'], ParentType, ContextType, RequireFields<MutationSwitchLocalModelArgs, 'siteId' | 'slot'>>;
   translateDraft?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationTranslateDraftArgs, 'locale' | 'localizationId' | 'redoDrafts'>>;
   updateDictionaryEntry?: Resolver<ResolversTypes['DictionaryEntry'], ParentType, ContextType, RequireFields<MutationUpdateDictionaryEntryArgs, 'id' | 'input' | 'siteId'>>;
   updateDraft?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationUpdateDraftArgs, 'input'>>;
@@ -4213,6 +4329,7 @@ export type QueryResolvers<ContextType = GraphQLContext, ParentType extends Reso
   health?: Resolver<ResolversTypes['Health'], ParentType, ContextType>;
   lexicalEntryById?: Resolver<Maybe<ResolversTypes['LexicalEntry']>, ParentType, ContextType, RequireFields<QueryLexicalEntryByIdArgs, 'id'>>;
   lexicalSearch?: Resolver<Array<ResolversTypes['LexicalEntry']>, ParentType, ContextType, RequireFields<QueryLexicalSearchArgs, 'first' | 'query'>>;
+  localAi?: Resolver<ResolversTypes['LocalAi'], ParentType, ContextType, RequireFields<QueryLocalAiArgs, 'siteId'>>;
   publishedResources?: Resolver<ResolversTypes['ResourceConnection'], ParentType, ContextType, RequireFields<QueryPublishedResourcesArgs, 'first'>>;
   randomSpeakingQuestion?: Resolver<Maybe<ResolversTypes['PublicSpeakingQuestion']>, ParentType, ContextType, RequireFields<QueryRandomSpeakingQuestionArgs, 'level' | 'part'>>;
   randomWritingQuestion?: Resolver<Maybe<ResolversTypes['PublicWritingQuestion']>, ParentType, ContextType, RequireFields<QueryRandomWritingQuestionArgs, 'language' | 'level'>>;
@@ -4844,6 +4961,9 @@ export type Resolvers<ContextType = GraphQLContext> = {
   LexicalSheetRead?: LexicalSheetReadResolvers<ContextType>;
   LexicalSuggestions?: LexicalSuggestionsResolvers<ContextType>;
   ListeningResource?: ListeningResourceResolvers<ContextType>;
+  LocalAi?: LocalAiResolvers<ContextType>;
+  LocalAiModel?: LocalAiModelResolvers<ContextType>;
+  LocalAiSlot?: LocalAiSlotResolvers<ContextType>;
   MatchAnswer?: MatchAnswerResolvers<ContextType>;
   MatchesAnswer?: MatchesAnswerResolvers<ContextType>;
   MatchingItem?: MatchingItemResolvers<ContextType>;
