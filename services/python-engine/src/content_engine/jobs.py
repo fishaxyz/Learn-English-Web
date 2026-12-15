@@ -13,6 +13,7 @@ import httpx
 from pydantic import BaseModel, Field, ValidationError
 
 from .analysis.sentences import analyse_sentences
+from .dictionary.details import fake_details, make_details
 from .dictionary.translate import fake_word_translations, translate_words
 from .dictionary.words import lesson_phrases, lesson_words
 from .graphql_client import GraphQLResponseError, GraphQLTransportError
@@ -58,6 +59,7 @@ JOB_TYPES = [
     "dictionary.words",
     "dictionary.translate",
     "dictionary.voice",
+    "dictionary.details",
     "analysis.draft",
     "writing.questions",
     "writing.hints",
@@ -80,6 +82,7 @@ AI_TYPES = frozenset(
         "translations.chunks",
         "translations.chunklinks",
         "dictionary.translate",
+        "dictionary.details",
         "writing.questions",
         "writing.hints",
         "writing.samples",
@@ -260,6 +263,23 @@ class DictionaryTranslatePayload(BaseModel):
 
     language: Literal["vi"]
     items: list[DictionaryWord] = Field(max_length=200)
+
+
+class DictionaryDetailsWord(BaseModel):
+    """A dictionary word and its candidates from Wiktionary (ADR 0044)."""
+
+    entryId: str
+    word: str = Field(min_length=1, max_length=100)
+    pos: str = Field(max_length=20)
+    meanings: list[str] = Field(max_length=8)
+    synonyms: list[str] = Field(max_length=30)
+    family: list[str] = Field(max_length=30)
+
+
+class DictionaryDetailsPayload(BaseModel):
+    """Words without details: their meanings, word family and synonyms, each with an example."""
+
+    items: list[DictionaryDetailsWord] = Field(max_length=20)
 
 
 class DictionaryVoice(BaseModel):
@@ -475,6 +495,8 @@ class JobRunner:
                 self._dictionary_translate(job)
             elif job.type == "dictionary.voice":
                 self._dictionary_voice(job)
+            elif job.type == "dictionary.details":
+                self._dictionary_details(job)
             elif job.type == "analysis.draft":
                 self._analysis(job)
             elif job.type.startswith("writing."):
@@ -707,6 +729,19 @@ class JobRunner:
             result = fake_word_translations(items)
         else:
             result = translate_words(items, self._model, self._log, keep_alive=renew)
+        self._client.execute(COMPLETE, {"job": job.id, "token": job.claimToken, "result": result})
+
+    def _dictionary_details(self, job: Claimed) -> None:
+        payload = DictionaryDetailsPayload.model_validate(job.payload)
+        items = [i.model_dump() for i in payload.items]
+
+        def progress(done: int, total: int) -> None:
+            self._client.execute(PROGRESS, {"job": job.id, "token": job.claimToken, "done": done, "total": total})
+
+        if self._fake_translations:
+            result = fake_details(items)
+        else:
+            result = make_details(items, self._model, self._log, keep_alive=progress)
         self._client.execute(COMPLETE, {"job": job.id, "token": job.claimToken, "result": result})
 
     def _dictionary_voice(self, job: Claimed) -> None:

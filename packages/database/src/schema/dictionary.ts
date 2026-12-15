@@ -35,6 +35,13 @@ export const dictionaryReference = pgTable(
     definition: text(),
     /** The translations of the most common meaning, by language: { vi: ["làm gián đoạn"], fr: [...] }. */
     translations: jsonb().$type<Record<string, string[]>>().notNull().default({}),
+    /**
+     * Word details (ADR 0044), candidates only: up to 4 everyday meanings (short), the synonyms Wiktionary gives for
+     * them, and its word family (related and derived single words). The local AI picks from these for a site's entry.
+     */
+    senses: jsonb().$type<string[]>().notNull().default([]),
+    synonyms: jsonb().$type<string[]>().notNull().default([]),
+    family: jsonb().$type<string[]>().notNull().default([]),
   },
   (t) => [
     primaryKey({ name: "dictionary_reference_pk", columns: [t.word, t.pos] }),
@@ -48,6 +55,24 @@ export const dictionaryReference = pgTable(
  * the test stack's stand-in (replaced by the real AI, never the other way round).
  */
 export type DictionaryTranslation = { text: string; source: "wiktionary" | "ai" | "editor" | "fake" };
+
+/** An example sentence, with the word it shows (its code points: start inclusive, end exclusive). */
+export type DictionaryExample = { text: string; start: number; end: number };
+
+/**
+ * A word's details (ADR 0044): meanings, word family and synonyms, each with its own example. The words come from
+ * Wiktionary; the local AI chose the ones that fit and wrote the examples (shown to learners as AI-made). A synonym's
+ * example is the first meaning's sentence with the synonym in the word's place.
+ */
+export type DictionaryDetails = {
+  meanings: { definition: string; example: DictionaryExample }[];
+  family: { word: string; pos: string; example: DictionaryExample }[];
+  synonyms: { word: string; example: DictionaryExample }[];
+  /** "ai" (the local model), or "fake" (the test stack's stand-in, made again by the real AI). */
+  source: "ai" | "fake";
+  model: string | null;
+  madeAt: string;
+};
 
 /**
  * The site's Quick dictionary (ADR 0014): one entry per base word and part of speech, made from the reference data
@@ -74,6 +99,10 @@ export const dictionaryEntries = pgTable(
     audioProvider: text(),
     /** Why a word couldn't be voiced (it isn't tried again until an editor asks). */
     audioError: text(),
+    /** Meanings, word family and synonyms with examples (ADR 0044); null until the local AI has made them. */
+    details: jsonb().$type<DictionaryDetails>(),
+    /** When the local AI couldn't make them (not tried again until an editor asks). */
+    detailsError: text(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

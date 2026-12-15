@@ -7,6 +7,7 @@ import type {
 } from "@english/graphql";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import * as actions from "../app/(editor)/dictionary/actions";
+import { Spinner } from "./editor-section";
 
 type Voice = VoiceCatalogQuery["voiceCatalog"]["voices"][number];
 const POS: Record<string, string> = { noun: "n", verb: "v", adj: "adj", adv: "adv" };
@@ -52,6 +53,15 @@ function EntryRow({
       onSaved(r.value);
       setEditing(false);
       onMessage({ tone: "good", text: `Saved “${entry.word}”: every lesson shows the change.` });
+    });
+  const remake = () =>
+    start(async () => {
+      const r = await actions.makeDictionaryDetails(siteId, { entryId: entry.id });
+      onMessage(
+        r.ok
+          ? { tone: "good", text: `“${entry.word}” is in line for the local AI: its details show here when made.` }
+          : { tone: "bad", text: r.message }
+      );
     });
   const revoice = () =>
     start(async () => {
@@ -139,6 +149,21 @@ function EntryRow({
             )}
           </p>
           {entry.audioError ? <p className="text-sm text-bad">Couldn’t be voiced: {entry.audioError}</p> : null}
+          <p className="text-sm text-muted">
+            {entry.details ? (
+              <>
+                Details: {entry.details.meanings.length} meaning{entry.details.meanings.length === 1 ? "" : "s"}
+                {entry.details.family.length ? ` · family: ${entry.details.family.map((f) => f.word).join(", ")}` : ""}
+                {entry.details.synonyms.length
+                  ? ` · synonyms: ${entry.details.synonyms.map((s) => s.word).join(", ")}`
+                  : ""}
+              </>
+            ) : entry.detailsError ? (
+              <span className="text-bad">No details: {entry.detailsError}</span>
+            ) : (
+              "No details yet"
+            )}
+          </p>
           {editable ? (
             <div className="flex gap-2">
               <button type="button" onClick={() => setEditing(true)} className={secondary}>
@@ -146,6 +171,9 @@ function EntryRow({
               </button>
               <button type="button" onClick={revoice} disabled={pending} className={secondary}>
                 Voice again
+              </button>
+              <button type="button" onClick={remake} disabled={pending} className={secondary}>
+                {entry.details ? "Make details again" : "Make details"}
               </button>
             </div>
           ) : null}
@@ -192,6 +220,16 @@ export function DictionaryAdmin({
       setMessage(r.ok ? { tone: "good", text: done } : { tone: "bad", text: r.message ?? "Something went wrong." });
       await refresh();
     });
+  // While the local AI makes word details, the count follows it.
+  const working = overview.details.working;
+  useEffect(() => {
+    if (!working) return;
+    const timer = setInterval(async () => {
+      const r = await actions.dictionaryOverview(siteId);
+      if (r.ok) setOverview(r.value);
+    }, 15_000);
+    return () => clearInterval(timer);
+  }, [working, siteId]);
   // Results follow the typing, after a short pause; only the latest search's answer is kept.
   const latest = useRef(0);
   const typed = useRef(false);
@@ -342,6 +380,63 @@ export function DictionaryAdmin({
           )}
         </section>
       </div>
+
+      <section className={card} aria-label="Word details">
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="flex-1 font-semibold">Word details: meanings, word family and synonyms with examples</h2>
+          {overview.details.working ? (
+            <span role="status" className="flex items-center gap-2 text-sm text-muted">
+              <Spinner className="size-4" /> The local AI is writing them (about 40 s a word)…
+            </span>
+          ) : null}
+        </div>
+        <div className="h-2 overflow-hidden rounded-full bg-line/70" aria-hidden="true">
+          <div
+            className="h-full rounded-full bg-accent"
+            style={{ width: `${Math.round((overview.details.done / Math.max(1, overview.details.total)) * 100)}%` }}
+          />
+        </div>
+        <p className="text-sm text-muted">
+          {number(overview.details.done)} of {number(overview.details.total)} words have them
+          {overview.details.failed ? ` · ${number(overview.details.failed)} the AI couldn’t do` : ""}. Words come from
+          Wiktionary; the local AI (the main model) picks the ones that fit and writes the examples. Learners see them
+          at once on the Dictionary page, marked as AI examples.
+        </p>
+        {editable ? (
+          <div className="flex flex-wrap gap-2">
+            {!overview.details.working && overview.details.done + overview.details.failed < overview.details.total ? (
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() =>
+                  run(
+                    () => actions.makeDictionaryDetails(siteId),
+                    "Started: the local AI makes the details a few words at a time, in the background."
+                  )
+                }
+                className={primary}
+              >
+                {overview.details.done ? "Carry on" : "Make word details"}
+              </button>
+            ) : null}
+            {overview.details.failed ? (
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() =>
+                  run(
+                    () => actions.makeDictionaryDetails(siteId, { retryFailed: true }),
+                    "The words the AI couldn’t do are in line again."
+                  )
+                }
+                className={secondary}
+              >
+                Try the failed ones again
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </section>
 
       {editable && overview.lessonsWithoutWords ? (
         <section className={`${card} md:flex-row md:items-center`} aria-label="Published lessons">

@@ -210,7 +210,34 @@ query DictionarySearch($query: String!, $ours: Boolean) {
       title
       slug
     }
+    details {
+      meanings {
+        definition
+        example {
+          ...WordExampleFields
+        }
+      }
+      family {
+        word
+        pos
+        example {
+          ...WordExampleFields
+        }
+      }
+      synonyms {
+        word
+        example {
+          ...WordExampleFields
+        }
+      }
+    }
   }
+}
+
+fragment WordExampleFields on WordExample {
+  text
+  start
+  end
 }
 
 mutation CheckWriting($text: String!) {

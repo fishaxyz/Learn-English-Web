@@ -7,6 +7,7 @@ import { languageName } from "../lib/languages";
 import { posLabel } from "../lib/part-of-speech";
 import { TRANSLATION_LANGUAGES, useReadingPrefs } from "../lib/reading-prefs";
 import { entryUrl } from "./wiktionary-credit";
+import { WordDetails } from "./word-details";
 
 type Word = DictionarySearchQuery["dictionarySearch"][number];
 
@@ -84,7 +85,8 @@ export function DictionaryResults({ words }: { words: Word[] }) {
                     ))}
                   </p>
                 ) : null}
-                {w.definition ? <p>{w.definition}</p> : null}
+                {/* With details, the meanings below take the short meaning's place. */}
+                {w.definition && !w.details ? <p>{w.definition}</p> : null}
                 {translation ? (
                   <p lang={language} className="font-semibold text-accent">
                     {translation.text}
@@ -95,6 +97,7 @@ export function DictionaryResults({ words }: { words: Word[] }) {
                     ) : null}
                   </p>
                 ) : null}
+                {w.details ? <WordDetails word={w.word} details={w.details} /> : null}
                 {w.lessons.length ? (
                   <p className="text-sm text-muted">
                     In our lessons:{" "}

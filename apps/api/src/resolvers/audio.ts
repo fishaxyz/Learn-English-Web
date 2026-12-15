@@ -1,4 +1,5 @@
 import { AppError, notFound } from "../errors";
+import { completeDetailsJob, DETAILS_JOB } from "../modules/dictionary/details";
 import type { GraphQLContext } from "../context";
 import { authorize } from "../auth/actor";
 import type { Resolvers } from "../generated/resolvers";
@@ -140,6 +141,9 @@ export const audioResolvers: Resolvers = {
         return ctx.db.transaction(async (tx) =>
           dictionary.completeTranslateWordsJob(tx, await heldJob(tx, jobId, claimToken), result)
         );
+      }
+      if (type === DETAILS_JOB) {
+        return ctx.db.transaction(async (tx) => completeDetailsJob(tx, await heldJob(tx, jobId, claimToken), result));
       }
       if (type === dictionary.VOICE_WORDS_JOB) {
         return ctx.db.transaction(async (tx) =>

@@ -17,12 +17,15 @@ export const IPA_DICT_URLS = {
 };
 
 type Sound = { ipa?: string; tags?: string[] };
+/** A synonym, a derived or a related word, as Wiktionary lists them. */
+type Linked = { word?: string; tags?: string[]; sense?: string };
 type Sense = {
   glosses?: string[];
   tags?: string[];
   form_of?: unknown[];
   alt_of?: unknown[];
   translations?: Translation[];
+  synonyms?: Linked[];
 };
 type Translation = { lang_code?: string; code?: string; word?: string; sense?: string };
 export type WiktionaryEntry = {
@@ -32,6 +35,9 @@ export type WiktionaryEntry = {
   sounds?: Sound[];
   senses?: Sense[];
   translations?: Translation[];
+  synonyms?: Linked[];
+  derived?: Linked[];
+  related?: Linked[];
 };
 export type ReferenceRow = typeof schema.dictionaryReference.$inferInsert;
 
@@ -223,9 +229,35 @@ export function referenceRow(entry: WiktionaryEntry): ReferenceRow | null {
       [...senses, ...(entry.senses ?? []).filter((x) => !senses.includes(x))].map((x) => x.translations ?? []),
       main?.label === undefined ? list : [...list.filter((t) => t.sense === main.label), ...list]
     ),
+    ...(word.includes(" ") ? {} : detailsOf(entry, senses)),
   };
   // A form-only entry ("disrupted: simple past of disrupt") has nothing of its own to show.
   return row.definition ? row : null;
+}
+
+/** Synonyms a learner may use: everyday words or short phrases, not old, rare or rude ones (ADR 0044). */
+const SYNONYM = /^[a-z][a-z'-]*( [a-z][a-z'-]*){0,2}$/;
+const usableLink = (l: Linked, word: string, pattern: RegExp) =>
+  !!l.word && l.word !== word && pattern.test(l.word) && !l.tags?.some((t) => SKIP_SENSE.has(t));
+
+/**
+ * The candidates for a word's details (ADR 0044): up to 4 everyday meanings, the synonyms of the first three
+ * (theirs first, then the entry's own list), and its family (related and derived single words). The local AI picks
+ * from them later; nothing here is shown as it is.
+ */
+export function detailsOf(entry: WiktionaryEntry, senses: Sense[]) {
+  const word = entry.word ?? "";
+  const linked = (list: Linked[] | undefined, pattern: RegExp) =>
+    (list ?? []).filter((l) => usableLink(l, word, pattern)).map((l) => l.word ?? "");
+  const unique = (list: string[], max: number) => [...new Set(list)].slice(0, max);
+  return {
+    senses: unique(senses.map((s) => short(s.glosses?.[0] ?? "")).filter(Boolean), 4),
+    synonyms: unique(
+      [...senses.slice(0, 3).flatMap((s) => linked(s.synonyms, SYNONYM)), ...linked(entry.synonyms, SYNONYM)],
+      15
+    ),
+    family: unique([...linked(entry.related, WORD), ...linked(entry.derived, WORD)], 30),
+  };
 }
 
 /** ipa-dict's lines ("word\t/ipa/, /other/") as word → first IPA. */

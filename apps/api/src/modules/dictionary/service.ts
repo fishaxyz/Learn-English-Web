@@ -5,6 +5,7 @@ import { invalid, notFound } from "../../errors";
 import { audit } from "../audit";
 import { enqueue, markSucceeded, type JobRow } from "../jobs/service";
 import { isLooking } from "../lexicon/suggestions";
+import { detailsProgress, queueDetails } from "./details";
 import { approvedLexicalItems } from "../lexical-items/service";
 import { blockTexts, type RichTextDocument } from "../rich-text";
 import type { VoiceCatalog } from "../tts/voices";
@@ -303,6 +304,8 @@ export async function completeWordsJob(tx: Tx, job: JobRow, raw: unknown) {
   }
   await queueTranslations(tx, siteId);
   await queueVoicing(tx, siteId);
+  // New words get their meanings, word family and synonyms (ADR 0044).
+  await queueDetails(tx, siteId);
   await markSucceeded(tx, job, { words: rows.length, added });
   return true;
 }
@@ -766,6 +769,7 @@ export async function overview(db: Database, siteId: string) {
     charactersLimit: s.charactersLimit,
     usageCheckedAt: s.usageCheckedAt,
     warning: s.paused || (share !== null && share >= USAGE_WARN),
+    details: await detailsProgress(db, siteId),
   };
 }
 

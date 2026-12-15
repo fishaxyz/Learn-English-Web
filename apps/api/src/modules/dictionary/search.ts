@@ -151,6 +151,7 @@ export async function searchDictionary(
       audioUkAssetId: own?.audioUkAssetId ?? null,
       audioUsAssetId: own?.audioUsAssetId ?? null,
       lessons: own ? (lessons.get(own.id) ?? []) : [],
+      details: own?.details ?? null,
     };
   });
 }

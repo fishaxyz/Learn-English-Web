@@ -46,6 +46,34 @@ describe("a Wiktionary entry", () => {
       ipaUs: "/bʊk/",
       definition: "To reserve (something) for future use.",
       translations: { vi: ["đặt chỗ", "giữ chỗ"], fr: ["réserver"], de: ["buchen", "reservieren"] },
+      senses: ["To reserve (something) for future use.", "To write down, to register or record in a book."],
+      synonyms: [],
+      family: [],
+    });
+  });
+
+  it("keeps the candidates for word details: meanings, everyday synonyms and single-word family (ADR 0044)", () => {
+    const row = referenceRow({
+      word: "decide",
+      pos: "verb",
+      senses: [
+        { glosses: ["To resolve; to settle."], synonyms: [{ word: "settle" }, { word: "posken", tags: ["obsolete"] }] },
+        { glosses: ["An old meaning."], tags: ["obsolete"], synonyms: [{ word: "deem" }] },
+        {
+          glosses: ["To make a judgment."],
+          synonyms: [{ word: "make a decision" }, { word: "make up one's mind" }, { word: "choose" }],
+        },
+      ],
+      synonyms: [{ word: "choose" }, { word: "decide" }, { word: "Determine" }],
+      related: [{ word: "decision" }, { word: "decisive" }],
+      derived: [{ word: "decide on" }, { word: "undecide" }, { word: "decidability" }],
+    });
+    expect(row).toMatchObject({
+      senses: ["To resolve; to settle.", "To make a judgment."],
+      // Not old ones, the word itself, names, or phrases of more than three words.
+      synonyms: ["settle", "make a decision", "choose"],
+      // Single words only ("decide on" is a phrase).
+      family: ["decision", "decisive", "undecide", "decidability"],
     });
   });
 

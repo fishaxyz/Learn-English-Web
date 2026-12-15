@@ -4,6 +4,8 @@ import {
   AddDictionaryWordsFromPublishedDocument,
   DictionaryEntriesDocument,
   DictionaryOverviewDocument,
+  MakeDictionaryDetailsDocument,
+  type DictionaryDetailsProgressFieldsFragment,
   ResumeDictionaryVoicingDocument,
   RevoiceDictionaryEntriesDocument,
   SetDictionaryVoicesDocument,
@@ -65,4 +67,20 @@ export const addWordsFromPublished = async (siteId: string): Promise<Result<numb
   attempt(
     async () =>
       (await editorMutation(AddDictionaryWordsFromPublishedDocument, { siteId })).addDictionaryWordsFromPublished
+  );
+
+/** Word details (ADR 0044): start or carry on; one word's again; or the failed ones again. */
+export const makeDictionaryDetails = async (
+  siteId: string,
+  options: { entryId?: string; retryFailed?: boolean } = {}
+): Promise<Result<DictionaryDetailsProgressFieldsFragment>> =>
+  attempt(
+    async () =>
+      (
+        await editorMutation(MakeDictionaryDetailsDocument, {
+          siteId,
+          entryId: options.entryId ?? null,
+          retryFailed: options.retryFailed ?? false,
+        })
+      ).makeDictionaryDetails
   );

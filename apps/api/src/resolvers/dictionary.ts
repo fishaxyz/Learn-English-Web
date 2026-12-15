@@ -1,4 +1,5 @@
 import { authorize } from "../auth/actor";
+import { makeDetails } from "../modules/dictionary/details";
 import type { GraphQLContext } from "../context";
 import type { Resolvers } from "../generated/resolvers";
 import * as dictionary from "../modules/dictionary/service";
@@ -85,6 +86,13 @@ export const dictionaryResolvers: Resolvers = {
       const actor = authorize(await ctx.actor(), siteId, "content.write");
       await dictionary.ensureVoices(ctx.db, siteId, ctx.voices);
       return dictionary.resumeVoicing(ctx.db, actor.user.id, siteId);
+    },
+    makeDictionaryDetails: async (_, { siteId, entryId, retryFailed }, ctx) => {
+      const actor = authorize(await ctx.actor(), siteId, "content.write");
+      return makeDetails(ctx.db, actor.user.id, siteId, {
+        ...(entryId ? { entryId } : {}),
+        retryFailed: retryFailed ?? false,
+      });
     },
     addDictionaryWordsFromPublished: async (_, { siteId }, ctx) => {
       const actor = authorize(await ctx.actor(), siteId, "content.write");

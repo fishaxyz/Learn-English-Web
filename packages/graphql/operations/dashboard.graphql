@@ -615,6 +615,22 @@ fragment DictionaryOverviewFields on DictionaryOverview {
   charactersLimit
   usageCheckedAt
   warning
+  details {
+    ...DictionaryDetailsProgressFields
+  }
+}
+
+fragment DictionaryDetailsProgressFields on DictionaryDetailsProgress {
+  total
+  done
+  failed
+  working
+}
+
+mutation MakeDictionaryDetails($siteId: ID!, $entryId: ID, $retryFailed: Boolean) {
+  makeDictionaryDetails(siteId: $siteId, entryId: $entryId, retryFailed: $retryFailed) {
+    ...DictionaryDetailsProgressFields
+  }
 }
 
 fragment DictionaryEntryFields on DictionaryEntry {
@@ -632,6 +648,18 @@ fragment DictionaryEntryFields on DictionaryEntry {
   audioUk
   audioUs
   audioError
+  details {
+    meanings {
+      definition
+    }
+    family {
+      word
+    }
+    synonyms {
+      word
+    }
+  }
+  detailsError
 }
 
 query DictionaryOverview($siteId: ID!) {

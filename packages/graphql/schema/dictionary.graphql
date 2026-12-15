@@ -58,6 +58,49 @@ type DictionaryOverview {
   usageCheckedAt: DateTime
   "80% of the month's characters used, or paused: show a warning."
   warning: Boolean!
+  "How far the words' details (meanings, word family, synonyms with examples; ADR 0044) have got."
+  details: DictionaryDetailsProgress!
+}
+
+"Words with details, words the local AI couldn't do, of all the words that get them (everyday nouns, verbs, adjectives, adverbs)."
+type DictionaryDetailsProgress {
+  total: Int!
+  done: Int!
+  failed: Int!
+  "A batch is waiting or being made."
+  working: Boolean!
+}
+
+"An example sentence, with where the word it shows is (code points; end exclusive)."
+type WordExample {
+  text: String!
+  start: Int!
+  end: Int!
+}
+
+type WordMeaning {
+  definition: String!
+  example: WordExample!
+}
+
+"A word of the same family in another part of speech (decide → decision, decisive)."
+type WordFamilyMember {
+  word: String!
+  pos: String!
+  example: WordExample!
+}
+
+"A synonym; its example is the first meaning's sentence with the synonym in the word's place."
+type WordSynonym {
+  word: String!
+  example: WordExample!
+}
+
+"A word's details (ADR 0044): the words come from Wiktionary; the local AI chose them and wrote the examples."
+type WordDetails {
+  meanings: [WordMeaning!]!
+  family: [WordFamilyMember!]!
+  synonyms: [WordSynonym!]!
 }
 
 "For admins: an entry, with what's behind its card."
@@ -73,6 +116,9 @@ type DictionaryEntry {
   audioUs: String
   "Why voicing failed, if it did."
   audioError: String
+  details: WordDetails
+  "Why the local AI couldn't make the details, if it couldn't."
+  detailsError: String
 }
 
 input DictionaryEntryInput {
@@ -103,6 +149,8 @@ extend type Mutation {
   resumeDictionaryVoicing(siteId: ID!): Boolean!
   "Editors: add the words and vocabulary items of published lessons that have none yet (voicing them uses credits). Returns how many lessons."
   addDictionaryWordsFromPublished(siteId: ID!): Int!
+  "Editors: make the words' details (ADR 0044) with the local AI, or carry on. `entryId`: make that word's again; `retryFailed`: try the words it couldn't do again."
+  makeDictionaryDetails(siteId: ID!, entryId: ID, retryFailed: Boolean = false): DictionaryDetailsProgress!
 }
 
 "A lesson a dictionary word appears in."
@@ -125,6 +173,8 @@ type DictionaryWord {
   audioUs: String
   "Published lessons that use the word (up to 3)."
   lessons: [DictionaryLesson!]!
+  "Meanings, word family and synonyms with examples (ADR 0044): words from the site's lessons, once the local AI has made them."
+  details: WordDetails
 }
 
 extend type Query {

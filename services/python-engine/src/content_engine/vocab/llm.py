@@ -56,6 +56,7 @@ class LanguageModelError(Exception):
 class LanguageModel:
     def __init__(self, base_url: str, model: str, timeout: float, transport: httpx.BaseTransport | None = None) -> None:
         self._model = model
+        self.last_model: str | None = None
         self._http = httpx.Client(base_url=base_url.rstrip("/"), timeout=timeout, transport=transport)
 
     def analyse(self, paragraph: str, words: list[str], level: str | None) -> dict[str, Any]:
@@ -109,7 +110,10 @@ class LanguageModel:
                 },
             )
             res.raise_for_status()
-            content = res.json()["choices"][0]["message"]["content"]
+            body = res.json()
+            content = body["choices"][0]["message"]["content"]
+            # The model that really answered (the switcher may have put another one on the port; ADR 0043).
+            self.last_model = str(body.get("model") or self._model)
             data = json.loads(content)
         except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as error:
             raise LanguageModelError(type(error).__name__) from None
