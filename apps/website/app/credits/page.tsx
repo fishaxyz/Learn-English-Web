@@ -83,6 +83,28 @@ export default function Credits() {
         </p>
       </section>
 
+      <section className={section} aria-labelledby="word-lists">
+        <h2 id="word-lists" className={h2}>
+          Common words: NGSL and NAWL
+        </h2>
+        <p>
+          The common words in our dictionary, their order and the short meanings some word details start from, come from
+          the{" "}
+          <a href="https://www.newgeneralservicelist.com/" className={a} {...ext}>
+            New General Service List 1.2 and New Academic Word List 1.2
+          </a>{" "}
+          by Charles Browne, Brent Culligan and Joseph Phillips, used under the{" "}
+          <a href={LICENCE_URL} className={a} rel="noopener noreferrer license" target="_blank">
+            CC BY-SA 4.0 licence
+          </a>
+          .
+        </p>
+        <p>
+          <strong>What we changed:</strong> we keep each word&apos;s rank and short meaning, fix a few broken meanings,
+          and use them to order and guide the meanings, word families and synonyms our AI writes.
+        </p>
+      </section>
+
       <section className={section} aria-labelledby="ipa-dict">
         <h2 id="ipa-dict" className={h2}>
           Pronunciation gaps: ipa-dict

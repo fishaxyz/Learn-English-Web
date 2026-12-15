@@ -618,18 +618,32 @@ fragment DictionaryOverviewFields on DictionaryOverview {
   details {
     ...DictionaryDetailsProgressFields
   }
+  wordBank
 }
 
 fragment DictionaryDetailsProgressFields on DictionaryDetailsProgress {
   total
   done
   failed
+  commonTotal
+  commonDone
   working
+  chunksLeft
+  restingUntil
+  waitingForApproval
 }
 
-mutation MakeDictionaryDetails($siteId: ID!, $entryId: ID, $retryFailed: Boolean) {
-  makeDictionaryDetails(siteId: $siteId, entryId: $entryId, retryFailed: $retryFailed) {
+mutation MakeDictionaryDetails($siteId: ID!, $entryId: ID, $retryFailed: Boolean, $approve: Int) {
+  makeDictionaryDetails(siteId: $siteId, entryId: $entryId, retryFailed: $retryFailed, approve: $approve) {
     ...DictionaryDetailsProgressFields
+  }
+}
+
+mutation AddDictionaryWordBank($siteId: ID!) {
+  addDictionaryWordBank(siteId: $siteId) {
+    added
+    updated
+    skipped
   }
 }
 

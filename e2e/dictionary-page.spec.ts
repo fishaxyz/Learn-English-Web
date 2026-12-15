@@ -18,16 +18,16 @@ test("a learner looks words up in the Dictionary", async ({ page }) => {
   const disrupt = page.getByRole("article").nth(1);
   await expect(disrupt.getByText("UK", { exact: true })).toBeVisible();
 
-  // Browsing by letter, and only the words from our lessons.
+  // Browsing by letter, and only the voiced words.
   await page
     .getByRole("navigation", { name: "Browse by letter" })
     .getByRole("link", { name: "g", exact: true })
     .click();
   await expect(page).toHaveURL(/q=g/);
   await expect(page.getByRole("article").first()).toBeVisible();
-  await page.getByRole("switch", { name: "Only words from our lessons" }).click();
+  await page.getByRole("switch", { name: "Only voiced words (our lessons and common words)" }).click();
   await expect(page).toHaveURL(/q=g&ours=1/);
-  await expect(page.getByRole("switch", { name: "Only words from our lessons" })).toHaveAttribute(
+  await expect(page.getByRole("switch", { name: "Only voiced words (our lessons and common words)" })).toHaveAttribute(
     "aria-checked",
     "true"
   );

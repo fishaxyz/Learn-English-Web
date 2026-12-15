@@ -5,6 +5,8 @@ import {
   DictionaryEntriesDocument,
   DictionaryOverviewDocument,
   MakeDictionaryDetailsDocument,
+  AddDictionaryWordBankDocument,
+  type AddDictionaryWordBankMutation,
   type DictionaryDetailsProgressFieldsFragment,
   ResumeDictionaryVoicingDocument,
   RevoiceDictionaryEntriesDocument,
@@ -72,7 +74,7 @@ export const addWordsFromPublished = async (siteId: string): Promise<Result<numb
 /** Word details (ADR 0044): start or carry on; one word's again; or the failed ones again. */
 export const makeDictionaryDetails = async (
   siteId: string,
-  options: { entryId?: string; retryFailed?: boolean } = {}
+  options: { entryId?: string; retryFailed?: boolean; approve?: number } = {}
 ): Promise<Result<DictionaryDetailsProgressFieldsFragment>> =>
   attempt(
     async () =>
@@ -81,6 +83,13 @@ export const makeDictionaryDetails = async (
           siteId,
           entryId: options.entryId ?? null,
           retryFailed: options.retryFailed ?? false,
+          approve: options.approve ?? 0,
         })
       ).makeDictionaryDetails
   );
+
+/** The word bank (ADR 0045): NGSL and NAWL words into the dictionary (new ones are voiced). */
+export const addWordBank = async (
+  siteId: string
+): Promise<Result<AddDictionaryWordBankMutation["addDictionaryWordBank"]>> =>
+  attempt(async () => (await editorMutation(AddDictionaryWordBankDocument, { siteId })).addDictionaryWordBank);

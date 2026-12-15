@@ -53,8 +53,8 @@ export default async function DictionaryPage({
         <p className="font-sans text-sm font-semibold uppercase tracking-wide text-accent">Dictionary</p>
         <h1 className="text-4xl font-extrabold tracking-tight tracking-tight sm:text-5xl">Look up a word</h1>
         <p className="max-w-2xl text-muted">
-          Pronunciation, a short meaning and a translation for any English word. Words from our lessons can be heard in
-          UK and US English, and link to the lessons that use them.
+          Pronunciation, a short meaning and a translation for any English word. Words from our lessons and the most
+          common English words can be heard in UK and US English; lesson words link to the lessons that use them.
         </p>
       </header>
 
@@ -101,7 +101,7 @@ export default async function DictionaryPage({
           <span className="relative h-5 w-9 shrink-0 rounded-full bg-line transition-colors group-aria-checked:bg-accent">
             <span className="absolute top-0.5 left-0.5 size-4 rounded-full bg-surface shadow transition-transform group-aria-checked:translate-x-4" />
           </span>
-          Only words from our lessons
+          Only voiced words (our lessons and common words)
         </Link>
       </form>
 
@@ -114,7 +114,7 @@ export default async function DictionaryPage({
           <DictionaryResults words={words} />
         ) : (
           <p className="rounded-2xl border border-dashed border-line p-10 text-center font-sans text-muted">
-            No {ours ? "words from our lessons" : "words"} start with “{q}”.
+            No {ours ? "voiced words" : "words"} start with “{q}”.
           </p>
         )
       ) : (

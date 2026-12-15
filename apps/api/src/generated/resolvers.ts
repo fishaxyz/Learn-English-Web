@@ -278,13 +278,22 @@ export type DictionaryCard = {
   word: Scalars['String']['output'];
 };
 
-/** Words with details, words the local AI couldn't do, of all the words that get them (everyday nouns, verbs, adjectives, adverbs). */
+/** Words with details, words the local AI couldn't do, of all the words that get them (everyday nouns, verbs, adjectives, adverbs). Made 10 words a chunk with a rest after each; an admin approves chunks (ADR 0045). */
 export type DictionaryDetailsProgress = {
   __typename?: 'DictionaryDetailsProgress';
+  /** Approved chunks not started yet. */
+  chunksLeft: Scalars['Int']['output'];
+  commonDone: Scalars['Int']['output'];
+  /** The word bank's words (ADR 0045): all, and those with details. */
+  commonTotal: Scalars['Int']['output'];
   done: Scalars['Int']['output'];
   failed: Scalars['Int']['output'];
+  /** When the next chunk starts, while the computer rests after one. */
+  restingUntil?: Maybe<Scalars['DateTime']['output']>;
   total: Scalars['Int']['output'];
-  /** A batch is waiting or being made. */
+  /** No approved chunk is left but words are: an admin's approval carries on. */
+  waitingForApproval: Scalars['Boolean']['output'];
+  /** A chunk is waiting or being made. */
   working: Scalars['Boolean']['output'];
 };
 
@@ -295,6 +304,8 @@ export type DictionaryEntry = {
   audioError?: Maybe<Scalars['String']['output']>;
   audioUk?: Maybe<Scalars['String']['output']>;
   audioUs?: Maybe<Scalars['String']['output']>;
+  /** Its place in the word bank's lists (NGSL 1–2809, NAWL from 3001), if it's in them. */
+  commonRank?: Maybe<Scalars['Int']['output']>;
   definition?: Maybe<Scalars['String']['output']>;
   details?: Maybe<WordDetails>;
   /** Why the local AI couldn't make the details, if it couldn't. */
@@ -343,6 +354,8 @@ export type DictionaryOverview = {
   /** 80% of the month's characters used, or paused: show a warning. */
   warning: Scalars['Boolean']['output'];
   withoutVietnamese: Scalars['Int']['output'];
+  /** Words from the word bank (ADR 0045); 0 until it's added. */
+  wordBank: Scalars['Int']['output'];
 };
 
 export type DictionaryTranslation = {
@@ -927,6 +940,8 @@ export type MultipleChoiceQuestion = Question & {
 
 export type Mutation = {
   __typename?: 'Mutation';
+  /** Editors: add the word bank (NGSL and NAWL, ~3,770 common words; ADR 0045) to the dictionary. New words are voiced (uses ElevenLabs characters). */
+  addDictionaryWordBank: WordBankAdded;
   /** Editors: add the words and vocabulary items of published lessons that have none yet (voicing them uses credits). Returns how many lessons. */
   addDictionaryWordsFromPublished: Scalars['Int']['output'];
   /**
@@ -1042,7 +1057,7 @@ export type Mutation = {
   importSpeakingQuestions: SpeakingImportResult;
   /** Editors: link each analysed chunk to its piece of the translations (redo: all again). In the background. */
   linkTranslationChunks: Scalars['Boolean']['output'];
-  /** Editors: make the words' details (ADR 0044) with the local AI, or carry on. `entryId`: make that word's again; `retryFailed`: try the words it couldn't do again. */
+  /** Editors: the words' details (ADR 0044, 0045). `approve`: let that many more chunks of 10 words run (up to 50 ahead); `retryFailed`: try the words the AI couldn't do again; `entryId`: make that one word's again at once. */
   makeDictionaryDetails: DictionaryDetailsProgress;
   manageLexicalSense: EditorialSense;
   /** A new question to answer, written for the level (A1 is asked as A2, C2 as C1). Public and rate-limited. */
@@ -1117,6 +1132,11 @@ export type Mutation = {
   updateWritingQuestion: WritingBankQuestion;
   /** Ideas, useful words, sentence structures and a starter for a question, translated into vi, fr or de. */
   writingHints: WritingHints;
+};
+
+
+export type MutationAddDictionaryWordBankArgs = {
+  siteId: Scalars['ID']['input'];
 };
 
 
@@ -1393,6 +1413,7 @@ export type MutationLinkTranslationChunksArgs = {
 
 
 export type MutationMakeDictionaryDetailsArgs = {
+  approve?: InputMaybe<Scalars['Int']['input']>;
   entryId?: InputMaybe<Scalars['ID']['input']>;
   retryFailed?: InputMaybe<Scalars['Boolean']['input']>;
   siteId: Scalars['ID']['input'];
@@ -2813,6 +2834,16 @@ export type VoiceoverMode =
   /** One voice reads the whole text. */
   | 'SINGLE';
 
+/** What adding the word bank did. */
+export type WordBankAdded = {
+  __typename?: 'WordBankAdded';
+  added: Scalars['Int']['output'];
+  /** List words Wiktionary doesn't have. */
+  skipped: Array<Scalars['String']['output']>;
+  /** Words already in the dictionary that are now marked as word bank words. */
+  updated: Scalars['Int']['output'];
+};
+
 /** A word's details (ADR 0044): the words come from Wiktionary; the local AI chose them and wrote the examples. */
 export type WordDetails = {
   __typename?: 'WordDetails';
@@ -3443,6 +3474,7 @@ export type ResolversTypes = {
   VoiceCatalog: ResolverTypeWrapper<VoiceCatalog>;
   VoiceGender: VoiceGender;
   VoiceoverMode: VoiceoverMode;
+  WordBankAdded: ResolverTypeWrapper<WordBankAdded>;
   WordDetails: ResolverTypeWrapper<WordDetails>;
   WordExample: ResolverTypeWrapper<WordExample>;
   WordFamilyMember: ResolverTypeWrapper<WordFamilyMember>;
@@ -3643,6 +3675,7 @@ export type ResolversParentTypes = {
   VocabularySuggestions: VocabularySuggestions;
   Voice: Voice;
   VoiceCatalog: VoiceCatalog;
+  WordBankAdded: WordBankAdded;
   WordDetails: WordDetails;
   WordExample: WordExample;
   WordFamilyMember: WordFamilyMember;
@@ -3804,9 +3837,14 @@ export type DictionaryCardResolvers<ContextType = GraphQLContext, ParentType ext
 };
 
 export type DictionaryDetailsProgressResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['DictionaryDetailsProgress'] = ResolversParentTypes['DictionaryDetailsProgress']> = {
+  chunksLeft?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  commonDone?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  commonTotal?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   done?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   failed?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  restingUntil?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   total?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  waitingForApproval?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   working?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
 };
 
@@ -3814,6 +3852,7 @@ export type DictionaryEntryResolvers<ContextType = GraphQLContext, ParentType ex
   audioError?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   audioUk?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   audioUs?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  commonRank?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   definition?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   details?: Resolver<Maybe<ResolversTypes['WordDetails']>, ParentType, ContextType>;
   detailsError?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
@@ -3845,6 +3884,7 @@ export type DictionaryOverviewResolvers<ContextType = GraphQLContext, ParentType
   waitingVoices?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   warning?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   withoutVietnamese?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  wordBank?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 };
 
 export type DictionaryTranslationResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['DictionaryTranslation'] = ResolversParentTypes['DictionaryTranslation']> = {
@@ -4199,6 +4239,7 @@ export type MultipleChoiceQuestionResolvers<ContextType = GraphQLContext, Parent
 };
 
 export type MutationResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['Mutation'] = ResolversParentTypes['Mutation']> = {
+  addDictionaryWordBank?: Resolver<ResolversTypes['WordBankAdded'], ParentType, ContextType, RequireFields<MutationAddDictionaryWordBankArgs, 'siteId'>>;
   addDictionaryWordsFromPublished?: Resolver<ResolversTypes['Int'], ParentType, ContextType, RequireFields<MutationAddDictionaryWordsFromPublishedArgs, 'siteId'>>;
   addLexicalSheet?: Resolver<ResolversTypes['LexicalSheetRead'], ParentType, ContextType, RequireFields<MutationAddLexicalSheetArgs, 'language' | 'localizationId' | 'sheet'>>;
   applyTranslation?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationApplyTranslationArgs, 'locales' | 'localizationId'>>;
@@ -4241,7 +4282,7 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   gradePractice?: Resolver<ResolversTypes['PracticeResult'], ParentType, ContextType, RequireFields<MutationGradePracticeArgs, 'input'>>;
   importSpeakingQuestions?: Resolver<ResolversTypes['SpeakingImportResult'], ParentType, ContextType, RequireFields<MutationImportSpeakingQuestionsArgs, 'level' | 'part' | 'questions' | 'siteId'>>;
   linkTranslationChunks?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationLinkTranslationChunksArgs, 'locale' | 'localizationId' | 'redo'>>;
-  makeDictionaryDetails?: Resolver<ResolversTypes['DictionaryDetailsProgress'], ParentType, ContextType, RequireFields<MutationMakeDictionaryDetailsArgs, 'retryFailed' | 'siteId'>>;
+  makeDictionaryDetails?: Resolver<ResolversTypes['DictionaryDetailsProgress'], ParentType, ContextType, RequireFields<MutationMakeDictionaryDetailsArgs, 'approve' | 'retryFailed' | 'siteId'>>;
   manageLexicalSense?: Resolver<ResolversTypes['EditorialSense'], ParentType, ContextType, RequireFields<MutationManageLexicalSenseArgs, 'input'>>;
   newWritingQuestion?: Resolver<ResolversTypes['String'], ParentType, ContextType, RequireFields<MutationNewWritingQuestionArgs, 'level'>>;
   prepareAgain?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationPrepareAgainArgs, 'localizationId'>>;
@@ -4837,6 +4878,12 @@ export type VoiceCatalogResolvers<ContextType = GraphQLContext, ParentType exten
   voices?: Resolver<Array<ResolversTypes['Voice']>, ParentType, ContextType>;
 };
 
+export type WordBankAddedResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['WordBankAdded'] = ResolversParentTypes['WordBankAdded']> = {
+  added?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  skipped?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
+  updated?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+};
+
 export type WordDetailsResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['WordDetails'] = ResolversParentTypes['WordDetails']> = {
   family?: Resolver<Array<ResolversTypes['WordFamilyMember']>, ParentType, ContextType>;
   meanings?: Resolver<Array<ResolversTypes['WordMeaning']>, ParentType, ContextType>;
@@ -5151,6 +5198,7 @@ export type Resolvers<ContextType = GraphQLContext> = {
   VocabularySuggestions?: VocabularySuggestionsResolvers<ContextType>;
   Voice?: VoiceResolvers<ContextType>;
   VoiceCatalog?: VoiceCatalogResolvers<ContextType>;
+  WordBankAdded?: WordBankAddedResolvers<ContextType>;
   WordDetails?: WordDetailsResolvers<ContextType>;
   WordExample?: WordExampleResolvers<ContextType>;
   WordFamilyMember?: WordFamilyMemberResolvers<ContextType>;

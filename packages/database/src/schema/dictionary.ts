@@ -103,6 +103,13 @@ export const dictionaryEntries = pgTable(
     details: jsonb().$type<DictionaryDetails>(),
     /** When the local AI couldn't make them (not tried again until an editor asks). */
     detailsError: text(),
+    /**
+     * The word bank (ADR 0045): the word's place in the common-words lists (NGSL 1.2: 1–2809 by frequency; NAWL 1.2,
+     * academic: 3001 on), which list, and that list's learner definition. Null for words only from lessons.
+     */
+    commonRank: integer(),
+    commonList: text(),
+    commonDefinition: text(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -166,6 +173,11 @@ export const dictionarySettings = pgTable("dictionary_settings", {
   charactersLimit: integer(),
   usageCheckedAt: timestamp({ withTimezone: true }),
   updatedAt: updatedAt(),
+  /**
+   * Word details (ADR 0045): how many more chunks (10 words each) the local AI may make before an admin approves the
+   * next batch. 0: waiting for approval.
+   */
+  detailsChunksLeft: integer().notNull().default(0),
 });
 
 /**

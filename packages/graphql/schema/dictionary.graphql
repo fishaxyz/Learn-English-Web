@@ -60,15 +60,35 @@ type DictionaryOverview {
   warning: Boolean!
   "How far the words' details (meanings, word family, synonyms with examples; ADR 0044) have got."
   details: DictionaryDetailsProgress!
+  "Words from the word bank (ADR 0045); 0 until it's added."
+  wordBank: Int!
 }
 
-"Words with details, words the local AI couldn't do, of all the words that get them (everyday nouns, verbs, adjectives, adverbs)."
+"Words with details, words the local AI couldn't do, of all the words that get them (everyday nouns, verbs, adjectives, adverbs). Made 10 words a chunk with a rest after each; an admin approves chunks (ADR 0045)."
 type DictionaryDetailsProgress {
   total: Int!
   done: Int!
   failed: Int!
-  "A batch is waiting or being made."
+  "The word bank's words (ADR 0045): all, and those with details."
+  commonTotal: Int!
+  commonDone: Int!
+  "A chunk is waiting or being made."
   working: Boolean!
+  "Approved chunks not started yet."
+  chunksLeft: Int!
+  "When the next chunk starts, while the computer rests after one."
+  restingUntil: DateTime
+  "No approved chunk is left but words are: an admin's approval carries on."
+  waitingForApproval: Boolean!
+}
+
+"What adding the word bank did."
+type WordBankAdded {
+  added: Int!
+  "Words already in the dictionary that are now marked as word bank words."
+  updated: Int!
+  "List words Wiktionary doesn't have."
+  skipped: [String!]!
 }
 
 "An example sentence, with where the word it shows is (code points; end exclusive)."
@@ -119,6 +139,8 @@ type DictionaryEntry {
   details: WordDetails
   "Why the local AI couldn't make the details, if it couldn't."
   detailsError: String
+  "Its place in the word bank's lists (NGSL 1–2809, NAWL from 3001), if it's in them."
+  commonRank: Int
 }
 
 input DictionaryEntryInput {
@@ -149,8 +171,15 @@ extend type Mutation {
   resumeDictionaryVoicing(siteId: ID!): Boolean!
   "Editors: add the words and vocabulary items of published lessons that have none yet (voicing them uses credits). Returns how many lessons."
   addDictionaryWordsFromPublished(siteId: ID!): Int!
-  "Editors: make the words' details (ADR 0044) with the local AI, or carry on. `entryId`: make that word's again; `retryFailed`: try the words it couldn't do again."
-  makeDictionaryDetails(siteId: ID!, entryId: ID, retryFailed: Boolean = false): DictionaryDetailsProgress!
+  "Editors: the words' details (ADR 0044, 0045). `approve`: let that many more chunks of 10 words run (up to 50 ahead); `retryFailed`: try the words the AI couldn't do again; `entryId`: make that one word's again at once."
+  makeDictionaryDetails(
+    siteId: ID!
+    entryId: ID
+    retryFailed: Boolean = false
+    approve: Int = 0
+  ): DictionaryDetailsProgress!
+  "Editors: add the word bank (NGSL and NAWL, ~3,770 common words; ADR 0045) to the dictionary. New words are voiced (uses ElevenLabs characters)."
+  addDictionaryWordBank(siteId: ID!): WordBankAdded!
 }
 
 "A lesson a dictionary word appears in."

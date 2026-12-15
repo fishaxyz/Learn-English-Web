@@ -6,6 +6,7 @@ import { audit } from "../audit";
 import { enqueue, markSucceeded, type JobRow } from "../jobs/service";
 import { isLooking } from "../lexicon/suggestions";
 import { detailsProgress, queueDetails } from "./details";
+import { wordBankSize } from "./word-bank";
 import { approvedLexicalItems } from "../lexical-items/service";
 import { blockTexts, type RichTextDocument } from "../rich-text";
 import type { VoiceCatalog } from "../tts/voices";
@@ -192,7 +193,7 @@ async function lessonPhrases(tx: Tx, candidates: Phrase[]) {
 }
 
 type Reference = typeof reference.$inferSelect;
-const fromReference = (r: Reference): Omit<typeof entries.$inferInsert, "siteId"> => ({
+export const fromReference = (r: Reference): Omit<typeof entries.$inferInsert, "siteId"> => ({
   word: r.word,
   pos: r.pos,
   ipaUk: r.ipaUk,
@@ -770,6 +771,7 @@ export async function overview(db: Database, siteId: string) {
     usageCheckedAt: s.usageCheckedAt,
     warning: s.paused || (share !== null && share >= USAGE_WARN),
     details: await detailsProgress(db, siteId),
+    wordBank: await wordBankSize(db, siteId),
   };
 }
 

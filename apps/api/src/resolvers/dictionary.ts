@@ -1,5 +1,6 @@
 import { authorize } from "../auth/actor";
 import { makeDetails } from "../modules/dictionary/details";
+import { addWordBank } from "../modules/dictionary/word-bank";
 import type { GraphQLContext } from "../context";
 import type { Resolvers } from "../generated/resolvers";
 import * as dictionary from "../modules/dictionary/service";
@@ -87,12 +88,19 @@ export const dictionaryResolvers: Resolvers = {
       await dictionary.ensureVoices(ctx.db, siteId, ctx.voices);
       return dictionary.resumeVoicing(ctx.db, actor.user.id, siteId);
     },
-    makeDictionaryDetails: async (_, { siteId, entryId, retryFailed }, ctx) => {
+    makeDictionaryDetails: async (_, { siteId, entryId, retryFailed, approve }, ctx) => {
       const actor = authorize(await ctx.actor(), siteId, "content.write");
       return makeDetails(ctx.db, actor.user.id, siteId, {
         ...(entryId ? { entryId } : {}),
         retryFailed: retryFailed ?? false,
+        approve: approve ?? 0,
       });
+    },
+    addDictionaryWordBank: async (_, { siteId }, ctx) => {
+      const actor = authorize(await ctx.actor(), siteId, "content.write");
+      // New words are voiced in the site's voices: a site gets its first ones here.
+      await dictionary.ensureVoices(ctx.db, siteId, ctx.voices);
+      return addWordBank(ctx.db, actor.user.id, siteId);
     },
     addDictionaryWordsFromPublished: async (_, { siteId }, ctx) => {
       const actor = authorize(await ctx.actor(), siteId, "content.write");

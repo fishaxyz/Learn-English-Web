@@ -8,17 +8,26 @@ import { isLooking } from "../lexicon/suggestions";
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type DictionaryDetails = schema.DictionaryDetails;
-const { dictionaryEntries: entries, dictionaryReference: reference } = schema;
+const { dictionaryEntries: entries, dictionaryReference: reference, dictionarySettings: settings } = schema;
 
 /**
  * Word details (ADR 0044): for each Quick dictionary word, its everyday meanings, word family and synonyms, each with
  * an example sentence. Wiktionary gives the candidates (kept with the reference data); the local AI (Qwen3-14B)
  * picks the ones that fit and writes the examples. Learners see them at once, marked as AI-made.
  *
- * One small batch of words at a time: when it's done, the next is queued, until every word has them.
+ * Paced for this Mac (ADR 0045): a chunk of 10 words at a time, the word bank's most common words first, then the
+ * lesson words; after each chunk a rest (5 minutes) before the next. An admin approves batches of chunks: when the
+ * approved chunks are used up, it waits for the next approval.
  */
 export const DETAILS_JOB = "dictionary.details";
-const DETAILS_BATCH = 4;
+export const DETAILS_CHUNK = 10;
+/** The rest after each chunk, so the computer can cool down. The test stack sets 0. */
+const restSeconds = () => {
+  const n = Number(process.env["DETAILS_REST_SECONDS"] ?? 300);
+  return Number.isFinite(n) && n >= 0 ? n : 300;
+};
+/** At most this many chunks approved ahead. */
+const MAX_APPROVED = 50;
 const detailsKey = (siteId: string) => `dictionary-details:${siteId}:`;
 /** Family words hold the word's first letters (decide → decision, indecisive; company → accompany; not "impinge"). */
 const STEM = 4;
@@ -76,11 +85,46 @@ export async function candidatesFor(db: Tx | Database, word: string, pos: string
   };
 }
 
-/** The next words without details, for the local AI (one batch; the next follows when it's done). */
-export async function queueDetails(tx: Tx, siteId: string) {
+const NEEDS_DETAILS = sql`${entries.pos} in ('noun', 'verb', 'adj', 'adv') and ${entries.word} ~ '^[a-z]+$'`;
+
+/** What the AI gets for a word: the list's learner definition and the entry's meaning first, then Wiktionary's. */
+async function itemFor(
+  tx: Tx,
+  m: { id: string; word: string; pos: string; definition: string | null; commonDefinition: string | null }
+) {
+  const found = await candidatesFor(tx, m.word, m.pos);
+  const meanings = [...new Set([m.commonDefinition, m.definition, ...found.meanings].filter((x): x is string => !!x))];
+  return {
+    entryId: m.id,
+    word: m.word,
+    pos: m.pos,
+    meanings: meanings.slice(0, 6),
+    synonyms: found.synonyms,
+    family: found.family,
+  };
+}
+
+const wordFields = {
+  id: entries.id,
+  word: entries.word,
+  pos: entries.pos,
+  definition: entries.definition,
+  commonDefinition: entries.commonDefinition,
+};
+
+/**
+ * The next chunk of words without details, if an approved chunk is left (one chunk at a time; the next is queued
+ * when it's done, after the rest).
+ */
+export async function queueDetails(tx: Tx, siteId: string, delaySeconds = 0) {
   if (await isLooking(tx, siteId, detailsKey(siteId))) return null;
+  const [allowance] = await tx
+    .select({ left: settings.detailsChunksLeft })
+    .from(settings)
+    .where(eq(settings.siteId, siteId));
+  if (!allowance || allowance.left <= 0) return null;
   const missing = await tx
-    .select({ id: entries.id, word: entries.word, pos: entries.pos, definition: entries.definition })
+    .select(wordFields)
     .from(entries)
     .where(
       and(
@@ -88,33 +132,32 @@ export async function queueDetails(tx: Tx, siteId: string) {
         isNull(entries.detailsError),
         or(isNull(entries.details), sql`${entries.details}->>'source' = 'fake'`),
         // Everyday words: the ones a learner looks up with a meaning to show.
-        sql`${entries.pos} in ('noun', 'verb', 'adj', 'adv')`,
-        sql`${entries.word} ~ '^[a-z]+$'`
+        NEEDS_DETAILS
       )
     )
-    // Missing ones first: the test stack's stand-ins are only replaced by the real AI.
-    .orderBy(sql`${entries.details} is not null`, asc(entries.createdAt), asc(entries.word))
-    .limit(DETAILS_BATCH);
+    // Missing ones first (the test stack's stand-ins are only replaced by the real AI), then the word bank by
+    // frequency, then lesson words.
+    .orderBy(
+      sql`${entries.details} is not null`,
+      sql`${entries.commonRank} asc nulls last`,
+      asc(entries.createdAt),
+      asc(entries.word)
+    )
+    .limit(DETAILS_CHUNK);
   if (!missing.length) return null;
   const items = [];
-  for (const m of missing) {
-    const found = await candidatesFor(tx, m.word, m.pos);
-    items.push({
-      entryId: m.id,
-      word: m.word,
-      pos: m.pos,
-      meanings:
-        m.definition && !found.meanings.includes(m.definition) ? [m.definition, ...found.meanings] : found.meanings,
-      synonyms: found.synonyms,
-      family: found.family,
-    });
-  }
+  for (const m of missing) items.push(await itemFor(tx, m));
+  await tx
+    .update(settings)
+    .set({ detailsChunksLeft: sql`${settings.detailsChunksLeft} - 1` })
+    .where(eq(settings.siteId, siteId));
   return enqueue(tx, {
     siteId,
     type: DETAILS_JOB,
     idempotencyKey: `${detailsKey(siteId)}${Date.now()}`,
     createdBy: null,
     maxAttempts: 2,
+    delaySeconds,
     payload: { items },
   });
 }
@@ -201,67 +244,113 @@ export async function completeDetailsJob(tx: Tx, job: JobRow, raw: unknown) {
       .length;
   }
   await markSucceeded(tx, job, { saved, failed, ai: parsed.data.ai });
-  // The next batch, while the model answers.
-  if (parsed.data.ai && saved + failed > 0) await queueDetails(tx, job.siteId);
+  // The next chunk, after a rest, while chunks are approved and the model answers.
+  if (parsed.data.ai && saved + failed > 0) await queueDetails(tx, job.siteId, restSeconds());
   return true;
 }
 
-/** How far the words' details have got: words with them, words the AI couldn't do, and all the words that get them. */
+/**
+ * How far the words' details have got: all words and the word bank's, the approved chunks left, and when the next
+ * chunk starts (during a rest).
+ */
 export async function detailsProgress(db: Tx | Database, siteId: string) {
   const [row] = await db
     .select({
       total: sql<number>`count(*)::int`,
       done: sql<number>`count(*) filter (where ${entries.details} is not null)::int`,
       failed: sql<number>`count(*) filter (where ${entries.detailsError} is not null)::int`,
+      commonTotal: sql<number>`count(*) filter (where ${entries.commonRank} is not null)::int`,
+      commonDone: sql<number>`count(*) filter (where ${entries.commonRank} is not null and ${entries.details} is not null)::int`,
     })
     .from(entries)
+    .where(and(eq(entries.siteId, siteId), NEEDS_DETAILS));
+  const [allowance] = await db
+    .select({ left: settings.detailsChunksLeft })
+    .from(settings)
+    .where(eq(settings.siteId, siteId));
+  const [next] = await db
+    .select({ at: schema.jobs.availableAt, status: schema.jobs.status })
+    .from(schema.jobs)
     .where(
       and(
-        eq(entries.siteId, siteId),
-        sql`${entries.pos} in ('noun', 'verb', 'adj', 'adv')`,
-        sql`${entries.word} ~ '^[a-z]+$'`
+        eq(schema.jobs.siteId, siteId),
+        eq(schema.jobs.type, DETAILS_JOB),
+        inArray(schema.jobs.status, ["QUEUED", "RUNNING"])
       )
-    );
+    )
+    .orderBy(asc(schema.jobs.availableAt))
+    .limit(1);
+  const done = row?.done ?? 0;
+  const failed = row?.failed ?? 0;
+  const total = row?.total ?? 0;
+  const chunksLeft = allowance?.left ?? 0;
   return {
-    total: row?.total ?? 0,
-    done: row?.done ?? 0,
-    failed: row?.failed ?? 0,
-    working: await isLooking(db, siteId, detailsKey(siteId)),
+    total,
+    done,
+    failed,
+    commonTotal: row?.commonTotal ?? 0,
+    commonDone: row?.commonDone ?? 0,
+    working: !!next,
+    chunksLeft,
+    /** A chunk waits for its rest to end. */
+    restingUntil: next?.status === "QUEUED" && next.at > new Date() ? next.at : null,
+    /** Nothing approved is left, but words are: an admin's approval carries on. */
+    waitingForApproval: !next && chunksLeft <= 0 && done + failed < total,
   };
 }
 
 /**
- * "Make word details": starts (or carries on) the batches. With `entryId`, makes that word's again (an editor's
- * "make again"); with `retryFailed`, the words the AI couldn't do are tried again.
+ * The admin's controls: `approve` more chunks (5 or 10) and carry on; `retryFailed` also tries the words the AI
+ * couldn't do again; `entryId` makes that one word's details again at once (not counted as a chunk).
  */
 export async function makeDetails(
   db: Database,
   actorUserId: string | null,
   siteId: string,
-  options: { entryId?: string; retryFailed?: boolean } = {}
+  options: { entryId?: string; retryFailed?: boolean; approve?: number } = {}
 ) {
   return db.transaction(async (tx) => {
     if (options.entryId) {
-      const done = await tx
+      const [word] = await tx
         .update(entries)
         .set({ details: null, detailsError: null })
         .where(and(eq(entries.id, options.entryId), eq(entries.siteId, siteId)))
-        .returning({ id: entries.id });
-      if (!done.length) throw notFound("Word");
-    } else if (options.retryFailed) {
-      await tx
-        .update(entries)
-        .set({ detailsError: null })
-        .where(and(eq(entries.siteId, siteId), sql`${entries.detailsError} is not null`));
+        .returning(wordFields);
+      if (!word) throw notFound("Word");
+      await enqueue(tx, {
+        siteId,
+        type: DETAILS_JOB,
+        idempotencyKey: `dictionary-details-one:${word.id}:${Date.now()}`,
+        createdBy: actorUserId,
+        maxAttempts: 2,
+        payload: { items: [await itemFor(tx, word)] },
+      });
+    } else {
+      if (options.retryFailed) {
+        await tx
+          .update(entries)
+          .set({ detailsError: null })
+          .where(and(eq(entries.siteId, siteId), sql`${entries.detailsError} is not null`));
+      }
+      const approve = Math.min(Math.max(Math.trunc(options.approve ?? 0), 0), MAX_APPROVED);
+      if (approve) {
+        await tx
+          .insert(settings)
+          .values({ siteId, detailsChunksLeft: approve })
+          .onConflictDoUpdate({
+            target: settings.siteId,
+            set: { detailsChunksLeft: sql`least(${settings.detailsChunksLeft} + ${approve}, ${MAX_APPROVED})` },
+          });
+      }
+      await queueDetails(tx, siteId);
     }
-    await queueDetails(tx, siteId);
     await audit(tx, {
       siteId,
       actorUserId,
       action: "dictionary.details_asked",
       entityType: options.entryId ? "dictionary_entry" : "site",
       entityId: options.entryId ?? siteId,
-      data: { retryFailed: !!options.retryFailed },
+      data: { retryFailed: !!options.retryFailed, approve: options.approve ?? 0 },
     });
     return detailsProgress(tx, siteId);
   });

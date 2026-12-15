@@ -214,14 +214,23 @@ export function DictionaryAdmin({
     const r = await actions.dictionaryOverview(siteId);
     if (r.ok) setOverview(r.value);
   };
-  const run = (work: () => Promise<{ ok: boolean; message?: string }>, done: string) =>
+  const run = <T,>(
+    work: () => Promise<{ ok: true; value?: T } | { ok: false; message?: string }>,
+    done: string | ((value: T) => string)
+  ) =>
     start(async () => {
       const r = await work();
-      setMessage(r.ok ? { tone: "good", text: done } : { tone: "bad", text: r.message ?? "Something went wrong." });
+      setMessage(
+        r.ok
+          ? { tone: "good", text: typeof done === "string" ? done : done(r.value as T) }
+          : { tone: "bad", text: r.message ?? "Something went wrong." }
+      );
       await refresh();
     });
-  // While the local AI makes word details, the count follows it.
-  const working = overview.details.working;
+  // While the local AI makes word details (or rests between chunks), the count follows it.
+  const details = overview.details;
+  const restingUntil = details.restingUntil ? new Date(details.restingUntil as string) : null;
+  const working = details.working || details.chunksLeft > 0;
   useEffect(() => {
     if (!working) return;
     const timer = setInterval(async () => {
@@ -384,49 +393,73 @@ export function DictionaryAdmin({
       <section className={card} aria-label="Word details">
         <div className="flex flex-wrap items-center gap-3">
           <h2 className="flex-1 font-semibold">Word details: meanings, word family and synonyms with examples</h2>
-          {overview.details.working ? (
+          {details.working ? (
             <span role="status" className="flex items-center gap-2 text-sm text-muted">
               <Spinner className="size-4" /> The local AI is writing them (about 40 s a word)…
             </span>
+          ) : restingUntil ? (
+            <span role="status" className="text-sm text-muted">
+              Resting to cool down until {restingUntil.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+            </span>
+          ) : details.waitingForApproval ? (
+            <span role="status" className="rounded-full bg-sun px-3 py-1 text-sm font-medium text-on-pastel">
+              Waiting for your approval
+            </span>
           ) : null}
         </div>
-        <div className="h-2 overflow-hidden rounded-full bg-line/70" aria-hidden="true">
-          <div
-            className="h-full rounded-full bg-accent"
-            style={{ width: `${Math.round((overview.details.done / Math.max(1, overview.details.total)) * 100)}%` }}
-          />
-        </div>
+        {(
+          [
+            ["Common words (NGSL + academic)", details.commonDone, details.commonTotal],
+            ["All words", details.done, details.total],
+          ] as const
+        ).map(([label, done, total]) => (
+          <div key={label} className="flex flex-col gap-1">
+            <p className="text-sm">
+              {label}: {number(done)} of {number(total)}
+            </p>
+            <div className="h-2 overflow-hidden rounded-full bg-line/70" aria-hidden="true">
+              <div
+                className="h-full rounded-full bg-accent"
+                style={{ width: `${Math.round((done / Math.max(1, total)) * 100)}%` }}
+              />
+            </div>
+          </div>
+        ))}
         <p className="text-sm text-muted">
-          {number(overview.details.done)} of {number(overview.details.total)} words have them
-          {overview.details.failed ? ` · ${number(overview.details.failed)} the AI couldn’t do` : ""}. Words come from
-          Wiktionary; the local AI (the main model) picks the ones that fit and writes the examples. Learners see them
-          at once on the Dictionary page, marked as AI examples.
+          {details.failed ? `${number(details.failed)} the AI couldn’t do. ` : ""}
+          The local AI (the main model) works in chunks of 10 words, most common first, and rests 5 minutes after each
+          chunk to cool the computer down. It stops when the approved chunks are used up
+          {details.chunksLeft ? ` (${details.chunksLeft} chunk${details.chunksLeft === 1 ? "" : "s"} left)` : ""}.
+          Learners see the details at once on the Dictionary page, marked as AI examples.
         </p>
         {editable ? (
           <div className="flex flex-wrap gap-2">
-            {!overview.details.working && overview.details.done + overview.details.failed < overview.details.total ? (
-              <button
-                type="button"
-                disabled={pending}
-                onClick={() =>
-                  run(
-                    () => actions.makeDictionaryDetails(siteId),
-                    "Started: the local AI makes the details a few words at a time, in the background."
-                  )
-                }
-                className={primary}
-              >
-                {overview.details.done ? "Carry on" : "Make word details"}
-              </button>
-            ) : null}
-            {overview.details.failed ? (
+            {details.done + details.failed < details.total
+              ? ([5, 10] as const).map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    disabled={pending}
+                    onClick={() =>
+                      run(
+                        () => actions.makeDictionaryDetails(siteId, { approve: n }),
+                        `Approved ${n} more chunks (${n * 10} words): the local AI carries on in the background.`
+                      )
+                    }
+                    className={n === 5 ? primary : secondary}
+                  >
+                    Approve next {n} chunks ({n * 10} words)
+                  </button>
+                ))
+              : null}
+            {details.failed ? (
               <button
                 type="button"
                 disabled={pending}
                 onClick={() =>
                   run(
                     () => actions.makeDictionaryDetails(siteId, { retryFailed: true }),
-                    "The words the AI couldn’t do are in line again."
+                    "The words the AI couldn’t do are back in line: they go in the approved chunks."
                   )
                 }
                 className={secondary}
@@ -437,6 +470,33 @@ export function DictionaryAdmin({
           </div>
         ) : null}
       </section>
+
+      {editable && overview.wordBank < 3700 ? (
+        <section className={`${card} md:flex-row md:items-center`} aria-label="Common word bank">
+          <p className="flex-1 text-sm">
+            The common word bank: the 2,809 words of the New General Service List and the 957 of the New Academic Word
+            List (by Browne, Culligan and Phillips, CC BY-SA 4.0). {number(overview.wordBank)} are in the dictionary.
+            Adding them voices the new words, which uses roughly {number(3766 * 14)} ElevenLabs characters at most.
+          </p>
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => {
+              if (
+                window.confirm("Add the common word bank (about 3,770 words) and voice the new ones with ElevenLabs?")
+              )
+                run(
+                  () => actions.addWordBank(siteId),
+                  (v) =>
+                    `Word bank: ${number(v.added)} added, ${number(v.updated)} already here${v.skipped.length ? `, ${v.skipped.length} not found in Wiktionary` : ""}. New words are voiced in the background.`
+                );
+            }}
+            className={primary}
+          >
+            Add the word bank
+          </button>
+        </section>
+      ) : null}
 
       {editable && overview.lessonsWithoutWords ? (
         <section className={`${card} md:flex-row md:items-center`} aria-label="Published lessons">

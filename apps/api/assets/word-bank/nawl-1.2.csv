@@ -1,0 +1,958 @@
+rank,word,pos,definition
+1,repertoire,n,a collection of skills or accomplishments.
+2,obtain,verb,To be given or to earn something through efforts
+3,distribution,n,
+4,parameter,n,"a characteristic or constant factor, a limit."
+5,aspect,n,"an element, feature, or quality of something"
+6,dynamic,adj,always active or changing; in physics: a force related to motion
+7,impact,n,a striking effect or result to hit with force
+8,domain,n,"a field of action, thought or influence; an area of knowledge"
+9,publish,verb,"to prepare a book, journal, magazine and make it available"
+10,denote,verb,be a name or symbol for
+11,authority,n,"people in positions of power, able to decide things"
+12,semantic,adj,the different meanings of words
+13,par,n,the usual amount
+14,ion,n,a charged atom
+15,matrix,n,"a substance, situation, or environment in which something has its origin - in math: an arrangement of numbers in rows and columns"
+16,linear,adj,made of lines
+17,cognitive,adj,the process of knowing and remembering
+18,graph,n,image expressing numerical data in lines or shapes
+19,correlation,n,a measure of the relationship between two variables
+20,linguistic,adj,belonging to language
+21,acid,n,sour substance that reacts with metals e.g. lemon
+22,induce,verb,"to cause, to persuade"
+23,velocity,n,speed in a given direction
+24,interval,n,"the distance between two points, numbers or times"
+25,discourse,n,"talk, conversation"
+26,finite,adj,having limits; lasting for a limited time
+27,stimulus,n pl.,something that makes a change.
+28,vector,n,a quantity that has both size and direction.
+29,electron,n,a negatively charged particle
+30,receptor,n,a device that receives information; in physiology: a nerve ending that changes stimuli into impulses
+31,theorem,n,a statement that can be proved
+32,algorithm,n,a step-by-step problem-solving feature
+33,fluid,adj,a material that can easily flow. e.g. water
+34,developmental,adj,concerning the development or growth
+35,bound,verb,to go to a specified place; to jump
+36,molecular,adj,about or caused by molecules
+37,transformation,n,a complete change in shape or form of something
+38,spatial,adj,about space
+39,coefficient,adj,a number multiplied by a variable in an algebraic expression.
+40,translation,n,changing from one form to another. e.g. changing from one language to another
+41,membrane,n,a thin covering of tissue.
+42,neuron,n,a nerve cell; the basic building block of the nervous system.
+43,simulation,n,a copy; a method that is used to study and analyze the characteristics of the real world
+44,lexical,adj,about words
+45,regime,n,a system of management; a form of government
+46,variance,n,(statistics) amount of difference in distributions
+47,molecule,n,two or more atoms chemically combined
+48,marker,n,something that is easy to recognize or identify
+49,empirical,adj,based on observation or experiment
+50,robot,n,a mechanical creature that acts like a human
+51,statistical,adj,about statistics
+52,vowel,n,"a speech sound; a, e , i, o, u and sometimes y"
+53,equilibrium,n,a state of balance
+54,intensity,n,"great energy, strength, or concentration"
+55,regression,n,going back; in statistics: a type of correlational procedure that focuses on predicting the values of an outcome based on its correlation with another variable.
+56,diagnosis,n pl.,a judgment by a doctor about a person’s illness
+57,identification,n,(card or paper) that proves who a person is
+58,node,n,an intersection or junction point in a network; a part on a plant where a new leaf grows
+59,partial,adj,not complete; being only part of something
+60,correlate,verb,to show the relationship between two items or events.
+61,mortality,n,the quality or state of being human and being able to die
+62,antibody,n,a defense provided by the body against disease
+63,temporal,adj,concerning time
+64,particle,n,a very small piece of something
+65,duration,n,the length of time that something lasts
+66,behavioral,adj,concerning the way people act
+67,consumption,n,how much is spent on things; the process of eating and drinking
+68,bilingual,adj,being able to speak two languages well
+69,sensitivity,n,being sensitive; in physiology: the ability of an organism or part of an organism to react to stimuli; in electronics: the ability of a radio device to react to incoming signals
+70,similarity,n,the degree to which people or things are the same
+71,optimal,adj,best
+72,explicit,adj,definite; clearly stated; specific
+73,mutation,n,a change; in genetics: any event that changes genetic structure
+74,colonial,adj,of a system where one country controls another
+75,spectrum,n,the wavelengths of colors from red to violet
+76,phonological,adj,concerning sound
+77,nucleus,n pl.,control center of a cell
+78,onset,n,the beginning
+79,integration,n,act of bringing things together into a whole
+80,dominant,adj,strongest
+81,pathway,n,a path or way that you can walk
+82,coordinate,verb,to bring order and organization to something; in maths: any of the magnitudes that serve to define the position of a point or line by reference to a fixed figure or system of lines.
+83,calculation,n,process or result of using mathematics
+84,precede,verb,to go before
+85,subset,n,a small set which is part of a larger set
+86,syntactic,adj,grammatical
+87,orientation,n,"the ability to locate oneself in your environment with reference to time, place, and people"
+88,proposition,n,an idea; a suggestion
+89,inequality,n,situation where things are not equal/fair
+90,identical,adj,the same in every way
+91,prevalence,n,"widespread, common, general"
+92,differential,adj,difference; diversity
+93,generalize,verb,To apply a particular idea to a large group
+94,beam,n,a long piece of metal or wood; a line of light or energy
+95,pulse,n,beat of the heart
+96,norm,n,an established standard of performance or behavior
+97,trait,n,a characteristic
+98,prediction,n,a statement of what will happen next.
+99,correspondence,n,"Communication by letters, emails or text messages"
+100,essentially,adv,"basically, primarily"
+101,syllable,n,a unit of speech
+102,chromosome,n,cell structures that carry the genetic material that is copied and passed to the next generation.
+103,infect,verb,to give someone a disease
+104,magnetic,adj,"having the properties of a magnet, being able to attract."
+105,configuration,n,a shape or outline; a method of arrangement
+106,numerical,adj,includes numbers
+107,namely,adv,"that is to say, specifically"
+108,intermediate,adj,between
+109,transmission,n,an electronic signal that has been sent by radio waves; a force that has been transferred from one machine to another
+110,dose,n,an amount of medicine to be taken at any one time
+111,occurrence,n,specific instance of something happening
+112,maternal,adj,having to do with being a mother
+113,axis,n,"a line about which a rotating body, such as the earth, turns."
+114,rational,adj,sensible; based on facts
+115,locus,n,a place or location; in genetics: the location of a gene on a chromosome
+116,elite,n,important people of high status
+117,approximation,n,"something that is similar, but not an exact copy"
+118,thesis,n,a long essay; a position taken in an argument supported by a set of reasons
+119,sin,n,a bad act; to do something bad
+120,classification,n,putting similar items into groups or sets
+121,threshold,n,a level or point at which something would start or stop happening.
+122,syndrome,n,a group of signs and symptoms that accompany a disease
+123,comparative,adj,expressing a difference in degree
+124,activate,verb,To make something start working
+125,adolescent,n,Teenager developing into an adult
+126,vocabulary,n,the words that a person knows
+127,utterance,n,something that is said
+128,encode,verb,to change a message or information into code
+129,facilitate,verb,To make an action or process easier
+130,incidence,n,the rate that something happens
+131,induction,n,"bringing about, or causing"
+132,trajectory,n,the path followed by an object moving through space
+133,manuscript,n,"a document, a piece of writing"
+134,commonly,adv,"typically, normally; not unusually"
+135,grammatical,adj,concerning grammatical rules
+136,accuracy,n,being exactly right; correctness
+137,amplitude,n,"the breadth, width or largeness of something"
+138,adaptation,n,changing to a new form; thing that is changed
+139,cortex,n,the outer part of an organ or structure
+140,minimal,adj,the smallest possible
+141,systematic,adj,"done in a thorough, logical or planned way"
+142,horizontal,adj,flat or level
+143,synthesis,n pl.,building something complex from simple parts
+144,projection,n,an image on a screen
+145,diameter,n,the distance across the center of an object
+146,cone,n,a 3D shape with a circular base; a part of the eye
+147,dependence,n,relying on someone for (financial) support
+148,organism,n,"living thing, often one that is small"
+149,emergence,n,the process of emerging/coming out
+150,overlap,verb,To lie over or cover a part of something else
+151,substitution,n,a person or thing acting or serving in place of another; to put (a person or thing) in the place of another.
+152,explicitly,adv,clearly; specifically
+153,evident,adj,"plain, clear"
+154,conceptual,adj,characterized by concepts or the forming of concepts
+155,detection,n,the act of discovering something or solving a crime
+156,interact,verb,"an action that is answered by a reaction, verbal or physical"
+157,neural,adj,about the nerves or nervous system
+158,chronic,adj,over a long time; serious
+159,integral,adj,part of something
+160,enzyme,n,a protein made by cells
+161,conception,n,an idea or notion; the first stage in pregnancy
+162,ex,prefix,"a prefix meaning ""out of,"" ""from,"" or ""not"""
+163,ideology,n,ideas or beliefs which form theory and policy
+164,sperm,n,male sex cell
+165,quantitative,adj,the describing or measuring of quantity.
+166,sphere,n,a round 3D object. e.g. a ball
+167,instability,n,not stable; changeable
+168,mediate,verb,"to bring about an agreement between persons or groups, act as a helper"
+169,specification,n,a detailed description of the design and materials used to make something.
+170,classify,verb,To arrange things into groups of similar items
+171,physician,n,a medical doctor
+172,computation,n,the act of calculating; method of computing
+173,oral,adj,by mouth
+174,mid,adj,at (or near) the middle point
+175,indicator,n,"an instrument that shows conditions in a machine, such as temperature, speed, pressure; in chemistry: a compound that changes color in the presence of an acid or a base"
+176,variant,n,thing that differs from something of the same kind
+177,evolutionary,adj,concerning evolution
+178,feedback,n,a response to a message; information about a person's behavior
+179,collective,adj,formed by working together as a group
+180,arbitrary,adj,unsupported
+181,fraction,n,a part of a whole
+182,estimation,n,judgment; opinion; guess at the value of
+183,nonlinear,adj,not in a line
+184,deviation,n,"not standard or normal; in statistics: the difference between one of a set of values and some fixed value, usually the mean of the set."
+185,compact,adj,packed together; closely united; small
+186,diagram,n,a drawing intended to explain how something works
+187,tropical,adj,hot and humid; near to the equator
+188,morphology,n,"the study of the forms and structures of plants, animals and words"
+189,thereby,adv,by that means; because of that
+190,syntax,n,"the study of a system, such as the system of words in a sentence"
+191,defect,n,a problem; a fault
+192,separation,n,a line that seperates; a point of parting; a gap
+193,convergence,n,coming together
+194,sufficiently,adv,to a degree great enough to do something
+195,valid,adj,sound; just; well-founded
+196,interface,n,a shared boundary between two persons or systems through which information is communicated.
+197,radiation,n,"energy that is radiated or transmitted in the form of rays, waves or particles."
+198,vertical,adj,a line going up/down; not horizontal
+199,embed,verb,"to place or set inside rock, etc"
+200,acute,adj,strong; very serious or severe
+201,utility,n,"being useful; a public service such as gas, water, or electricity that is used by everyone"
+202,complement,n,something needed to complete or make perfect
+203,leaf,n,the green part of a tree or plant
+204,verbal,adj,"using speech, rather than being written"
+205,aggregate,n,a sum total amount of something
+206,equality,n,the idea that all people have the same rights
+207,corpus,n pl.,a body; in linguistics: a body of words
+208,organ,n,large wind instrument similar to a piano
+209,gradient,n,a measure of how steep something is
+210,methodology,n,system of practices or techniques to show how to do tasks
+211,entity,n,something that is real
+212,tumor,n,a mass of abnormal cells that develops when cancerous cells divide and grow uncontrollably
+213,fiber,n,"a thin, threadlike part of an animal hair or plant tissue; an artificial thread; body cells that form muscles and nerves; a food substance"
+214,paradigm,n,a set of ideas that are used for understanding or explaining something
+215,psychology,n,the study of the mind and how it affects behaviour
+216,infinite,adj,without an end
+217,diverse,adj,very different from each other
+218,diagnostic,adj,to do with finding out the cause of a problem
+219,continuity,n,continued existence; fact of not stopping
+220,variability,n,(statistics) degree scores depart from the mean
+221,outer,adj,on or around something
+222,notation,n,a set of written signs or shapes that are used in music or mathematics
+223,probe,verb,a system or piece of equipment that is used to get information; in medicine: a long thin instrument used for looking inside your body
+224,migration,n,the process by which people or animals move to another place
+225,mathematical,adj,concerning numbers and equations
+226,likelihood,n,the chance that something might happen
+227,comparable,adj,being similar in some way
+228,magnitude,n,size or importance
+229,array,n,a large group of people or things; a regular order or arrangement; in maths: a series of figures.
+230,inclusion,n,act of including; person/thing that is included
+231,emission,n,a substance (e.g. gas) released into the air
+232,inference,n,an opinion that you form based on information you already have
+233,non,prefix,a prefix meaning 'not'
+234,consciousness,n,being awake
+235,simultaneously,adv,at the same time as
+236,disturbance,n,a noise or something that stops you from continuing what you were doing
+237,hierarchy,n,a system for organizing people or things according to their importance
+238,rotation,n,movement in a circle around a central point
+239,validity,n,how true something is; in statistics: the ability of a test to measure what it is intended to measure.
+240,periodic,adj,"happening regularly, but not frequently"
+241,archaeology,n,"the study of ancient societies by looking at old tools, bones and buildings"
+242,atom,n,smallest bit that matter can be broken down into
+243,modification,n,"a small change to a machine, system, or plan"
+244,partition,n,"a wall, screen, or piece of glass used to separate one area from another"
+245,initiate,verb,to start
+246,autonomy,n,the power to make independent decisions
+247,inhibit,verb,to make it difficult for a process to start or continue in a normal way
+248,consonant,adj,a speech sound; any letter in the alphabet that is not a vowel.
+249,biology,n,the study of living things
+250,scenario,n,an outline; an imagined sequence of events in a plan or project
+251,conditional,adj,depending (on)
+252,contrary,adj,different; opposite
+253,discrete,adj,separate; composed of distinct parts
+254,classroom,n,room in a school where lessons take place
+255,morphological,adj,the study of form and structure
+256,lateral,adj,on the side; moving sideways
+257,injection,n,a way to put (inject) a drug or another substance into your body
+258,effectiveness,n,the degree of how well something works or is done
+259,insect,n,"a small animal with 6 legs, such as a bee or ant"
+260,logical,adj,sensible; reasonable
+261,calculus,n,a type of mathematics used for calculating such things as the slopes of curves
+262,usage,n,the way something is used
+263,longitudinal,adj,going from the top to the bottom of something
+264,neutral,adj,not involved; without strong feeling; without electrical charge; not acidic or akaline
+265,marginal,adj,very small; on the edge; not important
+266,client,n,person paying for professional services
+267,characterization,n,the way someone or something is described
+268,ethical,adj,morally right or wrong
+269,superior,n,better; higher quality
+270,approximate,adj,about; not exact but close
+271,composer,n,a music writer
+272,singular,adj,one
+273,converge,verb,to come together
+274,fetal,adj,"concerning a fetus, an unborn baby"
+275,comprehension,n,ability to understand
+276,implicit,adj,not stated directly
+277,span,verb,the amount of time something lasts
+278,oxygen,n,"a gas in the air that has no smell or taste, and that all animals need to breathe"
+279,formulation,n,"the development of a plan, system, or proposal"
+280,dialect,n,a way of speaking a language that is used only in a particular area or by a particular group
+281,colony,n,country or settlement controlled by another country
+282,immune,adj,"not affected by something, such as a disease"
+283,loop,n,a round shape
+284,algebra,n,mathematics using letters and symbols in place of some numbers
+285,derivative,adj,something that has developed or been obtained from something else
+286,appendix,n,additional information at the end of a document
+287,overview,n,a description of the main features of something
+288,diffusion,n,the movement of light in many directions
+289,specimen,n pl.,"an example of something, especially of a plant or an animal; a small amount of blood or urine"
+290,assert,verb,To state or declare your ideas positively strongly
+291,widespread,adj,happening or existing in many places; affecting many people
+292,competence,n,ability to do something in a fully satisfactory way
+293,residual,adj,"concerning the last little bit, after the rest has gone or ended"
+294,fusion,n,"when different styles, ideas or designs combine to form something new; in physics: when atoms combine to produce nuclear energy"
+295,conservation,n,the management of land and water in ways that stop it from being damaged
+296,constrain,verb,To make someone do something by strong persuasion or force
+297,virtue,n,a good quality
+298,differentiate,verb,to see or show a difference between things
+299,amino,n,a substance that combines to form the structure of proteins
+300,partially,adv,in part; in some degree; not wholly
+301,preliminary,adj,before
+302,philosophical,adj,concerning philosophy
+303,pre,prefix,a prefix meaning 'before'
+304,transaction,n,an exchange; in business this usually involves money
+305,prominent,adj,being important or well known
+306,indigenous,adj,"living or growing naturally in an area, not brought from somewhere else"
+307,render,verb,"to cause someone or something to behave in a particular way, or to enter into a particular condition"
+308,independently,adv,in a manner being free from the control of another
+309,symbolic,adj,representing a larger quality
+310,utilize,verb,to use something practically for a particular purpose
+311,physiological,adj,concerning how the body functions
+312,indirect,adj,having a path that is not straight or direct
+313,calcium,n,"a substance important for human and animal health, particularly for making bones and teeth"
+314,assembly,n,a group of machine parts forming a tool or machine
+315,strictly,adv,restricted to something
+316,unity,n,being in full agreement; being joined together
+317,psychiatric,adj,concerning or used in psychiatry
+318,critique,n,a review of the quality of a work
+319,differentiation,n,a discrimination between things as different and distinct
+320,closure,n,the act of closing something
+321,minimize,verb,to make something as small as possible
+322,selective,adj,choosing through thoughtful comparison
+323,availability,n,being present and able to be used
+324,depict,verb,to describe someone or something
+325,cue,n,a word or action during a stage play to tell an actor to speak
+326,parental,adj,"concerning, or provided by, a parent"
+327,ritual,n,performed as part of a formal ceremony
+328,fertility,n,the state of a female being able to produce young
+329,adjacent,adj,"being close or near to a border, wall, or point"
+330,readily,adv,in a quick and easy manner
+331,observer,n,someone whose job it is to watch or notice things
+332,inhibition,n,the process whereby nerves can retard or prevent the functioning of an organ; the act of blocking or holding back
+333,questionnaire,n,form used to get information from many people
+334,generalization,n,making a statement about a group from limited data
+335,qualitative,adj,"concerning how good something is, rather than quantity"
+336,tense,adj,stretched tight and stiff
+337,transcription,n,something written
+338,locally,adj,Concerning the area around where you are
+339,nutrient,n,"a chemical, food, that animals and plants need to live, develop, and be healthy"
+340,reinforce,verb,to strengthen
+341,statistically,adv,with respect to statistics
+342,simulate,verb,"to look, feel, or behave like something; to copy"
+343,dense,adj,very thick and difficult to see/get through
+344,ecology,n,"the study of plants, animals, people, and their environments"
+345,null,adj,having no impact
+346,terminal,n,the end of something
+347,informal,adj,not official; not done by the rules
+348,discharge,verb,to release someone or something
+349,adaptive,adj,able to adjust to new conditions
+350,ecological,adj,"concerning the environment, plants, or animals"
+351,protocol,n,a set of rules; computers use protocol so they can exchange information
+352,progressive,adj,believing in modern ideas about social change
+353,aesthetic,adj,concerning the sense of artistic beauty
+354,exploit,verb,to use something or someone selfishly or unethically
+355,agriculture,n,the science of farming
+356,practitioner,n,"a person working in a profession, such as medicine"
+357,occupation,n,a career or regular job
+358,equivalence,n,when something is equal to something else
+359,pragmatic,adj,"dealing with problems in a reasonable, practical manner"
+360,productivity,n,rate at which something is made or that people work
+361,arrow,n,a symbol to give direction; a long piece of wood shot from a bow
+362,reproduce,verb,to make a copy of something
+363,commentary,n,explanation or discussion of a written work/event
+364,residue,n,left over after part or most is taken away
+365,unstable,adj,likely to move from its position or fall
+366,consensus,n pl.,a decision that is shared by most of the members of a group
+367,simplify,verb,"to make something easier to do, use or understand"
+368,radius,n,a given area or a range around a certain point; a line from the center of a circle to its edge
+369,artificial,adj,not made by people; not created by nature
+370,harvest,n,the time of year to bring crops in from the fields
+371,suicide,n,the act of purposely killing yourself because you no longer wish to live
+372,pi,n,the ratio of the circumference to the diameter of a circle; approximately equal to 3.14
+373,monkey,n,"an animal related to humans, which lives in trees"
+374,habitat,n,"the natural place, or type of place, where a plant or animal lives"
+375,assignment,n,A duty that you are give to do (especially in the armed forces)
+376,replicate,verb,"to repeat something, such as an experiment, study or process"
+377,mechanical,adj,using or having to do with machines
+378,disability,n,a condition that limits a person's ability to do something
+379,cattle,n,cows or bulls on a farm
+380,purely,adv,for no other reason; only and completely
+381,contradiction,n,the act of saying that something is not true or very different
+382,scatter,verb,to make things separate and go in different directions
+383,problematic,adj,being difficult to deal with or fix
+384,correction,n,a change to make something right
+385,linguistics,n pl.,the study of human languages
+386,hormone,n,a chemical produced by the body to control some function
+387,primitive,adj,being of an early time period in the past
+388,ethics,n pl.,"the moral principles, standards, and rules for deciding what is right and wrong"
+389,accumulation,n,The act of getting or becoming bigger or more over time
+390,static,adj,being unchangeable or unmovable
+391,consent,verb,to agree or allow to do something
+392,substrate,verb,a substance which a catalyst or enzyme has an effect on
+393,straightforward,adj,easy to do or understand; not complicated
+394,discrimination,n,the ability to recognize the difference between things; treating different groups of people unfairly
+395,separately,adv,not with another person or thing
+396,randomize,verb,to arrange in a random order
+397,sensory,adj,"referring to the five senses (hearing, sight, smell, taste and touch)"
+398,confine,verb,to keep something or someone within a limited area so it cannot escape
+399,peripheral,adj,not connected to the main or important part of something
+400,mineral,n,a substance naturally formed in the ground
+401,spontaneous,adj,"something that happens on its own, seemingly without cause"
+402,reliability,n,a quality that makes someone or something dependable and deserving of trust
+403,clone,verb,to make an exact copy of a living thing
+404,orient,verb,to focus your attention or efforts on something
+405,elaborate,adj,to be made or done with great care or with much detail
+406,nominal,adj,in name or thought but not reality
+407,insert,verb,to put something in something
+408,reproduction,n,the process that produces the next generation
+409,dominance,n,"the state of being more powerful, successful, or important than others"
+410,allocation,n,The distribution of items set apart according to a plan or purpose
+411,lung,n,an organ used to breathe
+412,productive,adj,doing a lot of work and achieving a lot
+413,decay,verb,to be slowly broken down by natural processes
+414,conscious,adj,aware of what is going on around you; not knocked out
+415,thickness,n,the distance between the opposite edges of a thing
+416,transmit,verb,to broadcast by using electrical signals to a radio or TV
+417,conceive,verb,"to think of, or create, something new (e.g. idea, child)"
+418,offspring,n,the child of a person or the young of a plant or animal
+419,resemble,verb,to be similar to someone or something in looks or manner
+420,circulation,n,the movement of blood through the body
+421,correctly,adv,in an accurate or correct manner
+422,necessity,n,something that you must have or do
+423,metaphor,n,a figure of speech based on analogy
+424,tract,n,a large stretch of land
+425,liver,n,a large organ in the body that helps to absorb food and clean the blood
+426,subjective,adj,"the use of personal feelings and opinions, rather than facts"
+427,accumulate,verb,To gather or acquire so that you have more of it
+428,rejection,n,the act of refusing to consider or believe something
+429,maximize,verb,"to increase, or become as large or great as possible"
+430,replacement,n,"the act of putting something new in the place of something that is old, broken or missing"
+431,amongst,prep,in or through a group
+432,complication,n,action making something harder to do something
+433,valve,n,"a device along a pipe that can either open and allow something to flow, or close and block it"
+434,plural,adj,refers to more than one person or thing
+435,absorption,n,"process of being absorbed (e.g. liquid, attention)"
+436,monetary,adj,"concerning money, often referring to a country's economic system"
+437,thermal,adj,with reference to some source of heat
+438,likewise,adj,"in the same way, in addition to"
+439,tolerance,n,"a willingness to let people do, say or believe what they wish, without judging or challenging them"
+440,articulate,verb,to express something clearly using language
+441,donor,n,a person or group that gives gifts or money to help support an organization or cause
+442,flux,n,a state of flow and change
+443,mobility,n,the ability to move
+444,manipulation,n,the act of controlling something or someone
+445,elevate,verb,to make something higher
+446,nationalism,n,"The spirit of love of your country, e.g. leading to war"
+447,analogy,n,comparison of things based on their similarity
+448,adverse,adj,negative or harmful
+449,plausible,adj,being reasonable and possibly true
+450,nitrogen,n,a colorless chemical element without a smell that forms most of the earth's atmosphere
+451,vein,n,one of the little tubes that return blood from the body to the heart
+452,controversy,n,strong public disagreement about something
+453,wheat,n,a kind of grain that is used to make flour for bread
+454,rewrite,verb,"to write again to improve, or correct errors"
+455,manual,adj,needing the use of physical strength or work; a book of information or instructions
+456,strategic,adj,concerned with strategy; well thought out
+457,peasant,n,"a person of low social status, usually who works on a farm"
+458,absorb,verb,to take in a liquid; soak up
+459,sketch,n,a drawing made quickly that lacks detail
+460,justification,n,a reason or fact that explains why something happens or exists
+461,lifetime,n,the time between birth and death
+462,binary,adj,"having two parts; using only 2 numbers, 1 and 0"
+463,definite,adj,Not likely to change; clearly decided
+464,contour,n,the shape of the outside edge of something
+465,execution,n,killing a person as a (usually legal) punishment
+466,rhythm,n,a pattern of sound and beats in music
+467,ultimate,adj,"happening or coming at the end of process, final"
+468,dictionary,n,a book with the spellings and meanings of many words
+469,constitution,n,a law determining the fundamental political principles of a government
+470,acceleration,n,increase in the speed or rate of something
+471,undermine,verb,to weaken or destroy something secretly and usually slowly
+472,disadvantage,n,a negative point; a downside; difficulty
+473,myth,n,a popular belief that is false or unsupported by fact
+474,strand,n,something that is plaited or twisted as a rope-like length
+475,unify,verb,to join or bring together
+476,randomly,adv,with no pattern or clear purpose; by chance
+477,philosopher,n,a person who studies ideas about things such as the meaning of life and truth
+478,pronounce,verb,to make the sound of a word or letter with your voice
+479,workshop,n,a brief intensive course for a small group; emphasizes problem solving
+480,objection,n,reason for not supporting or agreeing with a plan
+481,meaningful,adj,Having importance; showing someone's intention
+482,wavelength,n,the size of a wave; a shared understanding
+483,diagnose,verb,"to determine the cause of something, e.g. an illness"
+484,accent,n,a way of speaking that shows your dialect or class
+485,realm,n,the area ruled by a king or queen
+486,replication,n,the act of making copies
+487,basin,n,a sink; a place in a bathroom to wash your face
+488,admission,n,the act of taking responsibility for an error or mistake
+489,interestingly,adv,you'll find this surprising; in an interesting way
+490,clarify,verb,to state again so that a point is clearer
+491,grid,n,a metal structure with bars that is used to cover a hole
+492,curriculum,n,group of related courses in a school or college
+493,displacement,n,the act of taking the place of something or someone else
+494,coherent,adj,(of language/ideas) logical and well-organized
+495,standardize,verb,to change something in order to make everything the same or make everything agree
+496,civilization,n,a highly developed society
+497,positively,adv,definitely or certainly
+498,bacterial,adj,concerning or caused by bacteria
+499,deficiency,n,without something that is necessary
+500,legitimate,adj,being reasonable and sound
+501,sophisticate,verb,to make more complex or refined
+502,accelerate,verb,to increase the speed or rate of something
+503,exponential,adj,a constant e raised to a power equal to a given expression: e.g. e3x is the exponential of 3x.
+504,formally,adv,in a formal manner; officially
+505,socially,adv,being with other people
+506,accurately,adv,exactly and without any mistakes; correctly
+507,influential,adj,having the power to cause change; having influence
+508,progression,n,process of developing over time
+509,essence,n,the most important part or quality of something
+510,cylinder,n,"a shape or object with flat, circular ends and long, straight sides"
+511,scholarship,n,money given to a student to pay for education
+512,sodium,n,"a soft, white chemical element"
+513,predominantly,adv,"in a way that is larger, greater or has more power than others"
+514,oscillation,n,"movement, from side to side at a steady speed; a frequent change in size, strength, or direction between two limits"
+515,impulse,n,a sudden desire to do something that is not planned
+516,theorist,n,a person who forms new ideas
+517,manipulate,verb,to control something or someone
+518,alliance,n,A group of people or organizations being joined or associated
+519,crystal,n,a solid formed by the solidification of a chemical
+520,importantly,adv,in an important way;
+521,stack,verb,To put one thing on top of another e.g. books
+522,drift,n,to move slowly
+523,nest,n,the home of a bird or spider
+524,fossil,n,a plant or animal that has become rock after many thousands of years
+525,resistant,adj,not affected by something
+526,dimensional,adj,having parts that extent in a number of directions
+527,punishment,n,the act of punishing someone
+528,rhetoric,n,the study of public speaking or writing techniques
+529,artifact,n,"object made by humans, e.g. ancient tool"
+530,carrier,n,"a company, usually an airline, that carries things"
+531,surgical,adj,concerning surgery
+532,coordination,n,organizing people or things to make them work together effectively
+533,turbulent,adj,moving violently and unevenly
+534,quantum,n,the smallest unit or amount of energy
+535,sediment,n,the material that settles to the bottom of a liquid
+536,ray,n,the lines of light coming from an object
+537,conserve,verb,to keep safe
+538,primer,n,a book that covers the basics of a subject; a kind of paint
+539,grasp,verb,to grip something firmly with the hands
+540,bulk,n,big size; largeness; heaviness
+541,terminology,n,specific words and expressions used in a particular field
+542,vegetation,n,plants
+543,triangle,n,a closed shape with three straight sides
+544,traditionally,adv,something done in a customary or traditional manner
+545,execute,verb,"To kill someone, usually as an official punishment"
+546,intensive,adj,needing great effort for a short period of time
+547,reconstruct,verb,to rebuild something after it has been destroyed
+548,broadly,adv,in a general (not detailed) manner
+549,metabolism,n,the chemical processes of the body in which food is converted to energy
+550,revolutionary,adj,a significant change in something
+551,merge,verb,to cause two or more things to become combined into one
+552,dilemma,n,a position in which a person must make difficult choices
+553,motif,n,"a distinctive form, shape or figure in a design"
+554,motive,n,a reason for doing something
+555,subtle,adj,"difficult to notice, understand, or see"
+556,clinic,n,local medical center; department of a hospital
+557,allocate,verb,To distribute or set apart for a plan or purpose
+558,hydrogen,n,"the lightest of all chemical elements, has no smell or color"
+559,dissertation,n,an in-depth paper submitted for a doctorate degree
+560,susceptible,adj,at risk of developing a certain illness or problem
+561,architect,n,person who designs and advises on buildings
+562,coronary,adj,concerning the heart
+563,breakdown,n,when normal activity or behaviour stops
+564,inject,verb,to put medicine into someone with a syringe
+565,economist,n,a person who studies economics
+566,momentum,n,speed or force that is gained when something moves
+567,polar,adj,concerning the areas near the North or South poles
+568,backward,adv,toward what is behind you
+569,multiply,verb,to increase greatly in number
+570,morality,n,beliefs or ideas about what is right and wrong
+571,communicative,adj,talkative; cooperative in giving information
+572,physically,adv,in a manner related to the body
+573,rainfall,n,water falling from the sky
+574,politically,adv,in connection with government matters
+575,invasion,n,an entry into a place for the purpose of taking control
+576,inevitably,adv,happening with complete certainty
+577,capitalism,n,economic system based on private ownership of money
+578,expertise,n,the special knowledge that an expert has
+579,inferior,adj,not as good as something else
+580,actively,adv,doing things to achieve a specific goal
+581,quotation,n,"words that a person has said or written in a play, book or movie"
+582,composite,adj,made of more than one different part
+583,historically,adv,throughout history
+584,textbook,n,a book that is used to study
+585,bundle,n,a group of things that are tied together
+586,elementary,adj,"basic, simple, or essential"
+587,capitalist,n,one believing in private ownership of money
+588,flexibility,n,the quality of being able to be bent or stretched
+589,cord,n,"a long, strong material, thicker than string but not as thick as rope; an electrical wire"
+590,realistic,adj,looks or appears real; like things really are
+591,initiation,n,"a formal entry into an organization, position or office"
+592,horizon,n,the line where the earth or sea meets the sky
+593,consultation,n,a discussion between people to make a decision
+594,ruler,n,someone who has control over a country or area
+595,freely,adv,"(living, existing) without being controlled"
+596,rotate,verb,to move or turn around a central point
+597,commodity,n,"Something useful or valuable, usually for sale"
+598,elevation,n,the height of a place
+599,intervene,verb,"to get involved, to prevent trouble"
+600,compensate,verb,to give (money) to as a form of correcting a loss
+601,atomic,adj,concerning atoms
+602,trivial,adj,unimportant
+603,stance,n,a position or opinion that is stated to the public
+604,stabilize,verb,"to make something stable or consistent, with no major changes"
+605,profound,adj,showing a lot of deep knowledge or thought
+606,whereby,adv,by which; by that thing
+607,ancestor,n,a person from your family that lived in the past
+608,genetics,n pl.,"the scientific study of genes, how a living things develop between generations"
+609,proton,n,a very small part of an atom that has a positive electrical charge
+610,phosphate,n,a salt or compound used to help grown plants
+611,gravity,n,the force that makes things fall down towards the ground
+612,pole,n,"a long, narrow piece of metal or wood, that is used to hold or support something"
+613,puzzle,n,a problem that requires thought and skill to be solved
+614,respiratory,adj,to do with breathing
+615,elimination,n,the act or process of removing or being removed
+616,exit,n,a door that you go through to leave a place
+617,corruption,n,"actions that are illegal or morally questionable, often performed by a person in a position of power"
+618,circulate,verb,to go round continuously
+619,obscure,adj,"not famous, unknown by most people; not easy to understand"
+620,contradict,verb,"to disagree, to say the opposite is true"
+621,interfere,verb,to get involved in the business of others without invitation
+622,trauma,n,a very severe or upsetting experience
+623,upward,adv,moving toward a higher point or position
+624,gross,adj,total amount; extreme or unreasonable
+625,optical,adj,concerning vision or helping people see
+626,communist,adj,believer in communism
+627,continent,n,one of the very large areas of land on Earth that are usually divided into several countries
+628,physics,n pl.,"the study of heat, light, and other forms of energy and how they affect objects"
+629,viable,adj,able to be done; possible
+630,limb,n,"leg, arm or wing"
+631,retrieve,verb,to find and get something from somewhere
+632,presume,verb,to think that something is probably true
+633,rationality,n,being able to think clearly
+634,stereotype,n,"an idea or belief about what someone or something is like, often unfair or untrue"
+635,slavery,n,"(n,) the state of being a slave"
+636,artistic,adj,"Being able to paint, write music, etc.; creative"
+637,faculty,n,the teachers in a school or college
+638,anthropology,n,the study of human origins and the development of society
+639,antibiotic,adj,concerning medicine that is used to fight certain diseases
+640,portray,verb,"to represent something or someone in a particular way, often for artistic purposes"
+641,sexuality,n,characterized and distinguished by sex
+642,chemistry,n,the study of the structure of substances
+643,axiom,n,a statement that is accepted as true
+644,pest,n,an unwanted insect or small animal that eats plants or food supplies
+645,fracture,n,the result of breaking a hard material; a crack
+646,transplant,n,a medical operation in which a new organ is placed inside a patient's body
+647,goods,n pl.,general term for things that are bought or sold
+648,shortly,adv,quickly; soon
+649,epidemic,adj,a disease affecting many people
+650,inversion,n,a change in position of things so they become the opposite
+651,irrelevant,adj,"not important, not related to the topic"
+652,mechanic,n,a person who looks after machinery
+653,epidemiology,n,the science of how diseases spread
+654,dissolve,verb,to melt into a liquid so that a substance mixes with the liquid itself
+655,fatigue,n,being very tired
+656,nonetheless,adj,"in spite of that, nevertheless"
+657,bargain,n,something bought for a lower price than expected
+658,infectious,adj,"capable of causing infection, by the spreading of a bacteria or virus to others"
+659,individually,adv,in a way involving only that person
+660,psychologist,n,an expert who studies the mind and behavior
+661,trans,prefix,"a prefix meaning 'across', 'through' or 'changing thoroughly'"
+662,irrigation,n,supplying land with water using pipes
+663,diary,n,blank book in which you write what you did each day
+664,treaty,n,an agreement between nations
+665,rehabilitation,n,"a scheme to help someone who has been ill or in prison to return to a healthy, independent, and useful life"
+666,illusion,n,"an image that seems real, but is not real"
+667,bat,n,object used for hitting a ball in various games
+668,optimum,adj,the best or most desirable
+669,fever,n,a high body temperature
+670,paradox,n,"a saying that seems contrary to popular belief, but which may be true"
+671,kidney,n,an organ in the body that cleans the blood
+672,predator,n,an animal that feeds itself by killing and eating other animals
+673,migrate,verb,to move from place to another to live or work
+674,infinity,n,with out end; limitless
+675,shallow,adj,not deep; a small distance between the lowest and highest point
+676,fundamentally,adv,in a basic and important way
+677,synthetic,adj,not natural; made from artificial materials
+678,hepatitis,n,"a disease of the liver that causes inflammation, yellow skin and a fever"
+679,ton,n,a unit of weight equal to 907 kilograms
+680,bubble,n,a small ball of air inside of a liquid
+681,bracket,n,a 90 degree piece of metal used to support a wall shelf
+682,elasticity,n,the ability to stretch easily and then quickly return to the original shape
+683,cure,n,a medicine or treatment that makes an ill person become healthy
+684,contradictory,adj,"containing information, statements, or beliefs that do not agree with one another"
+685,sensation,n,"a feeling that is experienced by the body, usually through the sense of touch"
+686,sustainable,adj,capable of continuing for a long time at the same level; does not damage the environment
+687,elastic,adj,able to return to original shape or size after stretching
+688,machinery,n,machines in general
+689,dictate,verb,to speak while another person (or computer) writes the words down
+690,vitamin,n,a substance that is healthy for your body and can be found in foods or taken as a medicine
+691,incline,n,a slope or surface that rises uphill
+692,leisure,n,time when you have no work to do and can relax
+693,enforcement,n,the act or process of making sure that rules are followed
+694,prey,n,an animal that is killed and eaten by another animal
+695,cyclic,adj,a series of regular and repeated actions
+696,clue,n,a piece of information that helps explain a situation or provide a solution to a problem
+697,friction,n,the act of sliding two objects against each other
+698,parenthesis,n,"one of two symbols ( and ), used in writing"
+699,noble,adj,having personal qualities that people admire
+700,potassium,n,"a common, soft, silvery white metal that is usually used for farming or industrial purposes"
+701,reactive,adj,easily reacting to; responsive
+702,genetically,adv,"caused or controlled, or by genes"
+703,bacteria,n,the very small creatures that sometimes cause disease in humans and animals
+704,wisdom,n,knowledge gained from experience in life
+705,crude,adj,"basic or made without skill, such as a crude drawing"
+706,realism,n,"accepting things as they are, not as you want"
+707,deliberately,adv,"in a careful, considered manner"
+708,chemotherapy,n,"the treatment of diseases, such as cancer, using chemicals"
+709,surplus,adj,extra; more than is needed
+710,capillary,n,very small blood vessels
+711,directive,n,formal an order from an authority
+712,globalization,n,"international spread of something, e.g. company"
+713,alien,n,person or creature from a planet other than Earth
+714,portfolio,n,a list of the financial assets held by an individual or other financial institution
+715,monopoly,adv,complete control of the market for a service or product
+716,lifestyle,n,the type of life that you have
+717,invert,verb,to turn something upside down
+718,thread,n,"a long, very thin, soft material used to join or make cloth"
+719,clay,n,"heavy, sticky earth used to make pottery"
+720,dye,n,a liquid that colors hair or cloth
+721,transcribe,verb,to write something spoken
+722,dilute,verb,"to mix; to reduce in strength, concentration, quality or purity"
+723,tribe,n,"a racial group united by language, religion and customs"
+724,damp,adj,a little wet
+725,economically,adv,in an efficient manner; without using too much effort
+726,critically,adv,in a way that is serious or dangerous; vitally
+727,secrete,verb,to produce a liquid
+728,hip,n,the upper part of the leg
+729,plantation,n,"a large area of plants, usually in a hot climate"
+730,prejudice,n,"an unreasonable hatred for a group of people, usually a race or a religion"
+731,onwards,adv,forward
+732,anti,prefix,a prefix meaning 'against' or 'opposed'
+733,helix,n,a 3D spiral shape
+734,interrupt,verb,to cause something to stop happening for a time
+735,domination,n,authority; rule; control
+736,undergraduate,n,a college student who is working toward his or her first degree
+737,soluble,adj,"can be mixed with a liquid, e.g. salt is soluble in water"
+738,innate,adj,present in a person or animal from the time of birth
+739,dioxide,n,an oxide containing two oxides per molecule
+740,goat,n,small animal with beard and horns
+741,emit,verb,"formal to release or send out (a gas, etc)"
+742,confound,verb,"to confuse and greatly surprise someone, so that they are unable to explain a situation"
+743,competent,adj,fully qualified or capable of doing
+744,degrade,verb,to treat someone without respect; to reduce in amount or strength
+745,layout,n,"plan or design of something, e.g. of book page"
+746,fabric,n,cloth
+747,container,n,an object that can be used to hold things
+748,fungus,n pl.,"a group of plants that grow on dead materials and have no flowers, e.g. mushrooms"
+749,reservoir,n,"a lake, usually artificial, where water is collected and stored for the use of a community or industry"
+750,footnote,n,extra information at the bottom of a page
+751,bodily,adv,"physically, as when lifting someone"
+752,niche,n,"a small area; a specialised business, job or activity"
+753,vague,adj,not clearly stated
+754,affirm,verb,"to state, strengthen or support a belief you have"
+755,urine,n,yellow liquid waste from the body
+756,afterward,adv,happening after something else happened
+757,jazz,n,a type of American music known for its energetic beat and parts that musicians make up as they go along
+758,antiquity,n,an ancient period; something made a long time ago
+759,unemployed,adj,being without a job; jobless
+760,toxic,adj,poisonous; harmful
+761,yeast,n,a single-celled fungi used to make bread and beer
+762,punish,verb,to make someone suffer for bad behavior
+763,forum,n,meeting where people can openly discuss a subject
+764,bleed,verb,to lose blood because of an injury
+765,overhead,adj,located above your head or in the sky
+766,republic,n,a country governed by elected representatives
+767,processor,n,a machine or company that prepares something and makes it ready for use
+768,goodness,n,nourishment; good food value
+769,comply,verb,to act in agreement with another's wishes; to obey a rule
+770,audit,verb,to examine carefully for accuracy
+771,legend,n,"old story generally believed, although not proven"
+772,slot,n,"a long narrow opening, into which you put or fit something"
+773,drain,n,"a pipe that removes water, or other liquids"
+774,abdominal,adj,Concerned with the abdomen or stomach
+775,media,n,"means of communication (tv, newspapers, internet)"
+776,tempt,verb,"to make someone want something, even if it's bad"
+777,outlet,n,"a way for something to be released; a pipe, hole or wire through which gas, liquid or electricity flows"
+778,precipitation,n,"rain, snow or hail"
+779,invade,verb,to enter a place with an aim of taking control of it
+780,interviewer,n,a person who asks questions to obtain information
+781,apple,n,hard round red or green fruit with a white center
+782,planner,n,notebook for recording appointments or things to do
+783,supposedly,adv,as some people believe (shows you doubt it)
+784,gut,n,"the parts inside: a human body, animal body or a machine"
+785,swell,verb,"to become larger than normal, often because of injury"
+786,emperor,n,man who rules an empire
+787,altitude,n,the height of something above sea level
+788,gauge,n,a tool used to measure things
+789,transparency,n,the amount you can see through something
+790,sub,prefix,a prefix meaning 'under' or 'instead of'
+791,blank,adj,being empty; not filled out; with no writing on it
+792,chloride,n,a chemical compound that is a mixture of chlorine and something else
+793,sensible,adj,having the ability to judge something reasonably
+794,weave,verb,to make something by crossing threads over and under each other
+795,destination,n,the place one is traveling to
+796,precipitate,verb,to cause to happen
+797,painful,adj,causing or feeling physical pain or hurt
+798,industrialization,n,process of creating and developing many businesses
+799,lab,n,laboratory; a place to do scientific experiments
+800,seminar,n,a small class at a college or university
+801,minus,prep,(prep) being less than zero in number
+802,conduction,n,"the transmission of heat, electricity or sound"
+803,audio,adj,concerning sound
+804,subtract,verb,"to take away, e.g. 20 - 5 = 15"
+805,facet,n,a part of something
+806,splice,n,act of connecting two pieces of rope or wire into one
+807,incumbent,n,a person who holds a particular office or position
+808,biodiversity,n,"the variation in an environment, the number of different types of life found there"
+809,chunk,n,a large bit of something; thick lump
+810,credibility,n,quality of being believable or deserving of trust
+811,tutor,n,a teacher
+812,super,adj,of the highest quality; great; marvelous
+813,fin,n,"the flat, thin body parts of a fish that sticks out and helps guide it through water"
+814,aluminum,n,very light silvery-white metal used to make cans
+815,gram,n,a metric unit of weight
+816,liable,adj,legally responsible for something
+817,marble,n,a kind of stone; metamorphosed limestone
+818,pesticide,n,a chemical substance used to kill pests
+819,technically,adv,in an exact and particular manner
+820,fringe,n,the edge of something; such as the decorative edge on a piece of clothing
+821,messenger,n,someone who delivers a messages
+822,biologist,n,a scientist who studies living things
+823,connotation,n,an association; an implication
+824,delta,n,the place a river divides before entering a larger body of water
+825,tremendous,adj,"having great size, excellence, or power"
+826,snake,n,an animal with with a long thin body and no arms or legs
+827,flesh,n,the soft parts of the body
+828,ghost,n,"spirit of a dead person, appearing to the living"
+829,marrow,n,"a soft, fatty tissue inside bones"
+830,surgeon,n,a doctor who performs surgery
+831,instinct,n,"the natural way a person or animal thinks or behaves, knowledge that is not learned"
+832,industrialize,verb,To make into something at an industrial level
+833,denominator,n,the bottom number in a fraction
+834,stripe,n,"a long, thin part of something which is a different color from the parts beside it"
+835,junior,adj,someone lower in rank
+836,solvent,n,something that dissolves or can melt another substance
+837,kilometer,n,a metric unit of length equal to 1000 meters
+838,slab,n,"a thick, flat slice of something"
+839,hedge,n,a fence made with small trees; avoid or try to avoid fulfilling
+840,spray,verb,to make water or liquid fly in very small drops
+841,cinema,n,a place for showing movies
+842,plug,verb,an electrical connector; to fill or close tightly so liquid or air cannot pass
+843,naked,adj,not wearing any clothes; without covering
+844,indifference,n,a lack of enthusiasm or interest in things; seeming not to care
+845,erase,verb,to remove written information or information on a computer memory
+846,powder,n,a dry substance made up of very small pieces
+847,micro,n,"a prefix meaning 'very small', such as microchip"
+848,clip,n,a metal holder used for keeping things together
+849,solute,adj,"a substance that has dissolved in a solvent and become part of the liquid, so that they form a solution"
+850,dissection,n,the act or process of cutting something
+851,censor,n,"to remove parts of a book, film or letter for moral, religious, or political reasons"
+852,portrayal,adj,"the way that something or someone is represented in a book, film, picture or other context"
+853,statistics,n pl.,a type of mathematics that provide specific information or prove something
+854,thumb,n,"the short, thick finger on the side of your hand"
+855,acidic,adj,containing acid
+856,uplift,n,to make someone feel happier or more hopeful
+857,flip,n,to rotate or turn something over
+858,congruent,adj,having the same shape and size
+859,parcel,n,"a package or box wrapped in paper, a thing bigger than a letter that is sent in the mail"
+860,lecturer,n,a junior teacher in university
+861,skip,verb,to not do; to jump
+862,poster,n,"a large, printed notice or picture"
+863,sword,n,a long metal weapon with a sharp point and edge
+864,photographic,adj,concerning the art of making images with cameras
+865,auction,verb,To sell to a person offering the highest price
+866,barrel,n,a round container with curved sides and flat ends
+867,mentor,n,an experienced or wise person who teaches or helps another person
+868,nicely,adv,in a pleasing way; in a polite way
+869,lump,n,"a small hard part of something smooth, soft, or continuous"
+870,quiz,n,a game in which players answer questions on a specific topic
+871,watershed,verb,"a period of time during which important, significant changes take place"
+872,liter,n,metric unit for measuring liquid or gas
+873,oxidize,verb,to convert (an element) into an oxide; combine with oxygen - to rust
+874,mercury,n,"a heavy, silver-white metal that is used in thermometers to measure temperature; a planet"
+875,noisy,adj,full of noise; loud
+876,headquarters,,
+877,phenomenal,adj,"unusual, remarkable"
+878,multinational,adj,involving many countries
+879,comma,n,mark showing a pause or list in a sentence
+880,bizarre,adj,odd or strange
+881,specialty,n,the specific area of your field
+882,socialize,verb,to teach people to behave in a way which is acceptable in their culture; to spend time with people
+883,novice,n,"a person with little or no experience in a particular activity, skill, or subject"
+884,enormously,adv,"extremely, by a large amount"
+885,rope,n,a thick string made by twisting many fibers together
+886,campus,n pl.,"the site of an institution, such as a university campus"
+887,clever,adj,Showing intelligence; quick to understand or learn
+888,mole,n,a small animal with dark fur that lives under the ground; a unit for measuring molecules
+889,sometime,adj,at an unknown time in the future
+890,bucket,n,open container with a handle used to carry liquids
+891,swap,verb,to trade or exchange
+892,recipe,n,directions for making something
+893,airplane,n,a machine that flies through the air
+894,deflection,n,the action of making something move in a different direction
+895,deceive,verb,to make someone believe something that is not true
+896,syllabus,n,the teaching schedule for a course in a school or university
+897,neat,adj,Not messy; clean and orderly; simple and effective
+898,factorial,adj,concerning factors or factorials
+899,lever,n,a handle that one pulls to operate a machine
+900,descriptor,n,a label; something that describes
+901,semester,n,half a year in school or college
+902,underneath,adv,below or beneath something; under
+903,reactor,n,device to control nuclear energy as a power source
+904,herbicide,n,a poison that kills weeds
+905,bonus,n pl.,extra money for achieving/exceeding target
+906,cheat,verb,To act in dishonest manner to gain an advantage
+907,missile,n,"a weapon, usually thrown, shot or launched"
+908,rub,verb,to move something back and forth along a surface
+909,radar,n,a device that sends out radio waves for finding out the position of another object
+910,memorize,verb,to study something so that you remember it
+911,scripture,n,the holy books of a particular religion
+912,whoever,pron,whatever person; any person at all
+913,whichever,det,whatever one
+914,bullet,n,metal object fired from a gun
+915,punch,verb,to make a quick hit with a closed hand
+916,postgraduate,n,graduate studying for a further degree
+917,artwork,n,photographs or pictures in a printed publication
+918,pardon,verb,to excuse
+919,millimeter,n,1/1000th of a meter
+920,incredible,adj,very hard to believe
+921,halfway,adv,a middle point between two extremes
+922,deadline,n,a date or time before which something must be done
+923,bang,verb,to strike something loudly or forcefully
+924,semi,prefix,a prefix meaning 'half'
+925,slash,n,to cut violently
+926,ridiculous,adj,"something that deserves laughter, is foolish or funny"
+927,multi,prefix,a prefix meaning 'more than one'
+928,homework,n,work that a student is given to do at home
+929,volition,n,the act of making a conscious choice
+930,tricky,adj,difficult to do or deal with; something that needs skill
+931,cheer,,
+932,shuttle,n,a vehicle that carries passengers or items between two places
+933,aerosol,n,a container that sprays liquid under pressure
+934,athletic,adj,fit and strong; physically capable
+935,chess,n,"a game of strategy, for two players"
+936,terribly,adv,to an extreme degree; badly; very
+937,unintelligible,adj,that cannot be understood
+938,circa,n,an approximate time period
+939,scroll,n,a long rolled piece of paper with writing on it; to move up and down a computer screen
+940,sponsorship,n,money given to a student to pay for education
+941,connector,n,a device that joins things together
+942,nasty,adj,"very bad, unpleasant, or offensive"
+943,incredibly,adv,"extremely, hard to believe"
+944,neo,n,a prefix meaning 'recent' or 'new'
+945,entrant,n,a person who enters a contest
+946,hawk,n,a large bird that gets its food by killing smaller birds and animals
+947,handout,n,"a piece of paper with information, often given out before a presentation"
+948,tech,n,short for 'technology' or 'technician'
+949,rack,n,"a frame, stand or hook on which things are set or hung"
+950,applause,n,the sound made by clapping a performance or speech
+951,demonstrator,n,person who shows how something works e.g. product
+952,calculator,n,a small electronic device used for calculation
+953,mall,n,a large shopping center with many individual stores
+954,sneeze,verb,to loudly blow air out of your nose or mouth in a sudden uncontrolled way
+955,sniff,verb,to smell by short intakes of air.
+956,stadium,n,very large building with a sports field and rows of seats all around that is used for various events
+957,descendent,undefined,

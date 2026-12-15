@@ -302,6 +302,13 @@
       "when": 1797310953295,
       "tag": "0042_dictionary_details",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797314933123,
+      "tag": "0043_word_bank",
+      "breakpoints": true
     }
   ]
 }
