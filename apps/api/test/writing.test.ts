@@ -6,6 +6,7 @@ import {
   createWritingService,
   type WritingCorrectionResult,
   type WritingHintsResult,
+  type ChatAsk,
   type WritingService,
 } from "../src/modules/writing/service";
 import { testDeps } from "./deps";
@@ -61,6 +62,7 @@ function api(writing?: Partial<WritingService>) {
         hints: writing.hints ?? (async () => HINTS),
         speakingAnswer:
           writing.speakingAnswer ?? (async () => ({ answer: "I work full time.", fixes: [], tip: "Add a reason." })),
+        chat: writing.chat ?? (async () => ({ reply: "Nice! And you?", correction: null })),
       }
     : undefined;
   const yoga = createApp(testDeps({ db: {} as Database, rateLimiter: createRateLimiter(), writing: service }), {
@@ -195,6 +197,80 @@ describe("newWritingQuestion and writingHints", () => {
   });
 });
 
+const CHAT = `mutation($level: CefrLevel!, $topic: ChatTopic!, $history: [ChatMessageInput!]!, $message: String) {
+  chatTurn(level: $level, topic: $topic, history: $history, message: $message) {
+    reply correction { original corrected issues { start end original suggestion label } } } }`;
+
+describe("chatTurn (ADR 0046)", () => {
+  const corrected = {
+    reply: "Oh nice! What did you watch?",
+    correction: {
+      original: "I go to the cinema yesterday",
+      corrected: "I went to the cinema yesterday",
+      issues: [{ ...MARKED.issues[0]!, start: 2, end: 4, original: "go", suggestion: "went", label: "Verb tense" }],
+    },
+  };
+
+  it("passes the level, topic, last 10 messages and the tidied message on, and the reply and correction back", async () => {
+    const seen: ChatAsk[] = [];
+    const run = api({
+      chat: async (ask) => {
+        seen.push(ask);
+        return corrected;
+      },
+    });
+    const history = Array.from({ length: 12 }, (_, i) => ({ role: i % 2 ? "LEARNER" : "FRIEND", text: ` m${i}  ` }));
+    const r = await run(CHAT, {
+      level: "A2",
+      topic: "FILMS_MUSIC",
+      history,
+      message: "  I go to the cinema   yesterday ",
+    });
+    expect(r.data?.chatTurn).toEqual({
+      reply: corrected.reply,
+      correction: {
+        original: corrected.correction.original,
+        corrected: corrected.correction.corrected,
+        issues: [{ start: 2, end: 4, original: "go", suggestion: "went", label: "Verb tense" }],
+      },
+    });
+    expect(seen[0]?.level).toBe("A2");
+    expect(seen[0]?.topic).toBe("films-music");
+    expect(seen[0]?.message).toBe("I go to the cinema yesterday");
+    expect(seen[0]?.history).toHaveLength(10);
+    expect(seen[0]?.history[0]).toEqual({ role: "friend", text: "m2" });
+    expect(seen[0]?.history[1]).toEqual({ role: "learner", text: "m3" });
+  });
+
+  it("opens the chat without a message, and refuses empty or long messages before calling the service", async () => {
+    const seen: ChatAsk[] = [];
+    const run = api({
+      chat: async (ask) => {
+        seen.push(ask);
+        return { reply: "Hi! How are you?", correction: null };
+      },
+    });
+    const opened = await run(CHAT, { level: "B1", topic: "ANYTHING", history: [] });
+    expect(opened.data?.chatTurn).toEqual({ reply: "Hi! How are you?", correction: null });
+    expect(seen[0]?.message).toBeNull();
+    expect((await run(CHAT, { level: "B1", topic: "ANYTHING", history: [], message: "  " })).errors?.[0]?.message).toBe(
+      "Write a message first."
+    );
+    expect(code(await run(CHAT, { level: "B1", topic: "ANYTHING", history: [], message: words(61) }))).toBe(
+      "VALIDATION_ERROR"
+    );
+    expect(seen).toHaveLength(1);
+  });
+
+  it("limits how often one visitor may chat, and says when the AI friend is down", async () => {
+    const run = api({});
+    const ask = { level: "B1", topic: "TRAVEL", history: [], message: "Hello" };
+    for (let i = 0; i < 10; i++) expect(code(await run(CHAT, ask))).toBeUndefined();
+    expect(code(await run(CHAT, ask))).toBe("RATE_LIMITED");
+    expect(code(await api()(CHAT, ask))).toBe("UNAVAILABLE");
+  });
+});
+
 describe("the writing service client", () => {
   const reply = (status: number, body: unknown) => async () =>
     new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -210,6 +286,13 @@ describe("the writing service client", () => {
     await expect(service(200, MARKED).check("x")).resolves.toEqual(MARKED);
     await expect(service(200, { question: "Why?" }).question("B1")).resolves.toBe("Why?");
     await expect(service(200, HINTS).hints("Why?", "B1", "vi")).resolves.toEqual(HINTS);
+    const turn = { reply: "Hi!", correction: null };
+    await expect(service(200, turn).chat({ level: "B1", topic: "food", history: [], message: null })).resolves.toEqual(
+      turn
+    );
+    expect(
+      await codeOf(service(200, { reply: "" }).chat({ level: "B1", topic: "food", history: [], message: "x" }))
+    ).toBe("UNAVAILABLE");
   });
 
   it("turns refusals, outages and odd answers into errors learners understand", async () => {

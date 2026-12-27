@@ -7,6 +7,8 @@ POST /question {"level"} → {"question"}, a new question to answer.
 POST /hints {"question", "level", "language"} → ideas, words, structures and a starter, translated.
 POST /speaking-answer {"question", "prompts"?, "level", "part", "ideas"} → a learner's ideas as one finished spoken
   answer at the question's level, with the fixes made to their words and a tip (Qwen3-4B; ADR 0042, update).
+POST /chat {"level", "topic", "history", "message"?} → the AI friend's reply and the message's correction, real errors
+  only (Qwen3-4B; ADR 0046). No message: the friend opens the chat.
 GET /health → {"status": "ok"}.
 Nothing is stored, and learners' sentences are never logged: only timings and outcomes.
 """
@@ -25,6 +27,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from ..logs import setup_logging
 from ..speaking.build import AnswerBuilder, BuildError, FakeAnswerBuilder, LlmAnswerBuilder, clean_ideas
 from ..vocab.llm import LanguageModel
+from .chat import ChatError, ChatFriend, FakeChatFriend, LlmChatFriend, chat_turn, valid_history
 from .check import MAX_QUESTION_CHARS, TooLong, _annotator, check_writing, review_writing, rewrite_writing
 from .correctors import LANGUAGES, LEVELS, Corrector, CorrectorError, FakeCorrector, Hints, LlmCorrector
 
@@ -79,6 +82,17 @@ def make_builder(settings: WritingSettings) -> AnswerBuilder | None:
         return None
     name = settings.correct_llm_model if settings.correct_llm_base_url is not None else settings.llm_model
     return LlmAnswerBuilder(LanguageModel(str(url), name, settings.writing_timeout_seconds))
+
+
+def make_friend(settings: WritingSettings) -> ChatFriend | None:
+    """The chat friend (ADR 0046) talks with Qwen3-4B (the correcting model); the main model only without that one."""
+    if settings.writing_provider == "fake":
+        return FakeChatFriend()
+    url = settings.correct_llm_base_url or settings.llm_base_url
+    if url is None:
+        return None
+    name = settings.correct_llm_model if settings.correct_llm_base_url is not None else settings.llm_model
+    return LlmChatFriend(LanguageModel(str(url), name, settings.writing_timeout_seconds))
 
 
 class BadRequest(ValueError):
@@ -140,11 +154,22 @@ def build_answer(builder: AnswerBuilder, body: dict[str, object]) -> dict[str, o
     return made.result()
 
 
-PATHS = ("/check", "/review", "/rewrite", "/question", "/hints", "/speaking-answer")
+def chat(friend: ChatFriend, corrector: Corrector | None, body: dict[str, object]) -> dict[str, object]:
+    """/chat: raises ValueError (bad input) or ChatError."""
+    level, topic, message = body.get("level"), body.get("topic"), body.get("message")
+    if not isinstance(level, str) or not isinstance(topic, str) or not (message is None or isinstance(message, str)):
+        raise BadRequest("chat")
+    return chat_turn(friend, corrector, level, topic, valid_history(body.get("history", [])), message)
+
+
+PATHS = ("/check", "/review", "/rewrite", "/question", "/hints", "/speaking-answer", "/chat")
 
 
 def make_handler(
-    corrector: Corrector | None, log: logging.Logger, builder: AnswerBuilder | None = None
+    corrector: Corrector | None,
+    log: logging.Logger,
+    builder: AnswerBuilder | None = None,
+    friend: ChatFriend | None = None,
 ) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: object) -> None:  # the default would print request lines
@@ -185,6 +210,9 @@ def make_handler(
             if self.path == "/speaking-answer":
                 self._speaking(body)
                 return
+            if self.path == "/chat":
+                self._chat(body)
+                return
             if corrector is None:
                 self._send(503, {"error": "unavailable"})
                 return
@@ -221,6 +249,23 @@ def make_handler(
             log.info("answered", extra={"path": self.path, "ms": _ms(started)})
             self._send(200, result)
 
+        def _chat(self, body: dict[str, object]) -> None:
+            if friend is None:
+                self._send(503, {"error": "unavailable"})
+                return
+            started = time.monotonic()
+            try:
+                result = chat(friend, corrector, body)
+            except ValueError:
+                self._send(400, {"error": "invalid"})
+                return
+            except ChatError as error:
+                log.warning("failed", extra={"path": self.path, "reason": str(error), "ms": _ms(started)})
+                self._send(503, {"error": "unavailable"})
+                return
+            log.info("answered", extra={"path": self.path, "ms": _ms(started)})
+            self._send(200, result)
+
     return Handler
 
 
@@ -238,7 +283,7 @@ def main() -> int:
     log = setup_logging(settings.log_level)
     corrector = make_corrector(settings)
     _annotator()  # load spaCy and ERRANT now, not on the first learner's check
-    handler = make_handler(corrector, log, make_builder(settings))
+    handler = make_handler(corrector, log, make_builder(settings), make_friend(settings))
     server = ThreadingHTTPServer(("0.0.0.0", settings.writing_port), handler)  # noqa: S104
     log.info("writing check listening", extra={"port": settings.writing_port, "corrector": corrector is not None})
     with contextlib.suppress(KeyboardInterrupt):

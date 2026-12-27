@@ -27,6 +27,7 @@ describe.skipIf(!testDatabaseUrl)("building a speaking answer from a learner's i
         rewrite: async () => ({ natural: { text: "", note: "" }, academic: { text: "", note: "" } }),
         question: async () => "",
         hints: async () => ({ ideas: [], words: [], structures: [], starter: { text: "", translation: "" } }),
+        chat: async () => ({ reply: "", correction: null }),
         speakingAnswer: async (ask) => {
           asked.push(ask);
           return {

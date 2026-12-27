@@ -13,6 +13,8 @@ export const RATE_LIMITS = {
   writingQuestion: { limit: 20, windowMs: 60_000 },
   // Building a spoken answer from a learner's ideas (ADR 0042, update): one Qwen3-4B call each.
   speakingAnswer: { limit: 20, windowMs: 60_000 },
+  // Chatting (ADR 0046): each message is a reply and a correction, both from Qwen3-4B.
+  chat: { limit: 10, windowMs: 60_000 },
 } as const;
 
 export type RateLimitName = keyof typeof RATE_LIMITS;

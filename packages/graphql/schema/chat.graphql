@@ -1,0 +1,48 @@
+# Chatting (ADR 0046): a learner chats with an AI friend; each message's real errors are marked under it.
+
+"What the learner and the AI friend chat about."
+enum ChatTopic {
+  ANYTHING
+  DAILY_LIFE
+  TRAVEL
+  FOOD
+  WORK_STUDY
+  HOBBIES
+  FILMS_MUSIC
+}
+
+enum ChatRole {
+  LEARNER
+  FRIEND
+}
+
+"A message earlier in the chat (the browser keeps the chat; the API keeps nothing)."
+input ChatMessageInput {
+  role: ChatRole!
+  text: String!
+}
+
+"The real errors in a learner's message (grammar, wrong words, spelling); casual chat style is left alone."
+type ChatCorrection {
+  "The message as checked (spaces tidied); issue positions point into it."
+  original: String!
+  "The message with only these errors fixed."
+  corrected: String!
+  issues: [WritingIssue!]!
+}
+
+type ChatTurn {
+  "The friend's next message: a reply to what the learner meant."
+  reply: String!
+  "Null when the message has no real errors (or there was no message)."
+  correction: ChatCorrection
+}
+
+extend type Mutation {
+  """
+  Anyone: the AI friend's next message at the level and on the topic, and the correction of the learner's new
+  message (at most 60 words; the last 10 messages as context). No message: the friend opens the chat. Nothing is
+  stored. Public and rate-limited; UNAVAILABLE when the local AI isn't running.
+  """
+  chatTurn(level: CefrLevel!, topic: ChatTopic!, history: [ChatMessageInput!]!, message: String): ChatTurn!
+}

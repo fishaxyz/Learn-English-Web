@@ -447,3 +447,22 @@ mutation BuildSpeakingAnswer($questionId: ID!, $ideas: [String!]!) {
     tip
   }
 }
+
+mutation ChatTurn($level: CefrLevel!, $topic: ChatTopic!, $history: [ChatMessageInput!]!, $message: String) {
+  chatTurn(level: $level, topic: $topic, history: $history, message: $message) {
+    reply
+    correction {
+      original
+      corrected
+      issues {
+        start
+        end
+        original
+        suggestion
+        category
+        label
+        explanation
+      }
+    }
+  }
+}

@@ -141,6 +141,44 @@ export type CefrLevel =
   | 'C1'
   | 'C2';
 
+/** The real errors in a learner's message (grammar, wrong words, spelling); casual chat style is left alone. */
+export type ChatCorrection = {
+  __typename?: 'ChatCorrection';
+  /** The message with only these errors fixed. */
+  corrected: Scalars['String']['output'];
+  issues: Array<WritingIssue>;
+  /** The message as checked (spaces tidied); issue positions point into it. */
+  original: Scalars['String']['output'];
+};
+
+/** A message earlier in the chat (the browser keeps the chat; the API keeps nothing). */
+export type ChatMessageInput = {
+  role: ChatRole;
+  text: Scalars['String']['input'];
+};
+
+export type ChatRole =
+  | 'FRIEND'
+  | 'LEARNER';
+
+/** What the learner and the AI friend chat about. */
+export type ChatTopic =
+  | 'ANYTHING'
+  | 'DAILY_LIFE'
+  | 'FILMS_MUSIC'
+  | 'FOOD'
+  | 'HOBBIES'
+  | 'TRAVEL'
+  | 'WORK_STUDY';
+
+export type ChatTurn = {
+  __typename?: 'ChatTurn';
+  /** Null when the message has no real errors (or there was no message). */
+  correction?: Maybe<ChatCorrection>;
+  /** The friend's next message: a reply to what the learner meant. */
+  reply: Scalars['String']['output'];
+};
+
 export type ChoiceAnswer = {
   __typename?: 'ChoiceAnswer';
   optionId: Scalars['ID']['output'];
@@ -989,6 +1027,12 @@ export type Mutation = {
    */
   buildSpeakingAnswer: BuiltSpeakingAnswer;
   /**
+   * Anyone: the AI friend's next message at the level and on the topic, and the correction of the learner's new
+   * message (at most 60 words; the last 10 messages as context). No message: the friend opens the chat. Nothing is
+   * stored. Public and rate-limited; UNAVAILABLE when the local AI isn't running.
+   */
+  chatTurn: ChatTurn;
+  /**
    * Marks one paragraph's mistakes (the website checks a text a paragraph at a time). Both writing modes allow up to
    * 300 words. Public and rate-limited; UNAVAILABLE when the checker isn't running.
    */
@@ -1250,6 +1294,14 @@ export type MutationBatchWritingQuestionsArgs = {
 export type MutationBuildSpeakingAnswerArgs = {
   ideas: Array<Scalars['String']['input']>;
   questionId: Scalars['ID']['input'];
+};
+
+
+export type MutationChatTurnArgs = {
+  history: Array<ChatMessageInput>;
+  level: CefrLevel;
+  message?: InputMaybe<Scalars['String']['input']>;
+  topic: ChatTopic;
 };
 
 
@@ -3290,6 +3342,11 @@ export type ResolversTypes = {
   Boolean: ResolverTypeWrapper<Scalars['Boolean']['output']>;
   BuiltSpeakingAnswer: ResolverTypeWrapper<BuiltSpeakingAnswer>;
   CefrLevel: CefrLevel;
+  ChatCorrection: ResolverTypeWrapper<ChatCorrection>;
+  ChatMessageInput: ChatMessageInput;
+  ChatRole: ChatRole;
+  ChatTopic: ChatTopic;
+  ChatTurn: ResolverTypeWrapper<ChatTurn>;
   ChoiceAnswer: ResolverTypeWrapper<ChoiceAnswer>;
   ChoicesAnswer: ResolverTypeWrapper<ChoicesAnswer>;
   ChunkLink: ResolverTypeWrapper<ChunkLink>;
@@ -3521,6 +3578,9 @@ export type ResolversParentTypes = {
   AutoLessonInput: AutoLessonInput;
   Boolean: Scalars['Boolean']['output'];
   BuiltSpeakingAnswer: BuiltSpeakingAnswer;
+  ChatCorrection: ChatCorrection;
+  ChatMessageInput: ChatMessageInput;
+  ChatTurn: ChatTurn;
   ChoiceAnswer: ChoiceAnswer;
   ChoicesAnswer: ChoicesAnswer;
   ChunkLink: ChunkLink;
@@ -3757,6 +3817,17 @@ export type BuiltSpeakingAnswerResolvers<ContextType = GraphQLContext, ParentTyp
   answer?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   fixes?: Resolver<Array<ResolversTypes['SpeakingAnswerFix']>, ParentType, ContextType>;
   tip?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+};
+
+export type ChatCorrectionResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['ChatCorrection'] = ResolversParentTypes['ChatCorrection']> = {
+  corrected?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  issues?: Resolver<Array<ResolversTypes['WritingIssue']>, ParentType, ContextType>;
+  original?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+};
+
+export type ChatTurnResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['ChatTurn'] = ResolversParentTypes['ChatTurn']> = {
+  correction?: Resolver<Maybe<ResolversTypes['ChatCorrection']>, ParentType, ContextType>;
+  reply?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 };
 
 export type ChoiceAnswerResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['ChoiceAnswer'] = ResolversParentTypes['ChoiceAnswer']> = {
@@ -4258,6 +4329,7 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   autoWriteLessonAgain?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationAutoWriteLessonAgainArgs, 'localizationId'>>;
   batchWritingQuestions?: Resolver<ResolversTypes['WritingBatchResult'], ParentType, ContextType, RequireFields<MutationBatchWritingQuestionsArgs, 'action' | 'ids' | 'siteId'>>;
   buildSpeakingAnswer?: Resolver<ResolversTypes['BuiltSpeakingAnswer'], ParentType, ContextType, RequireFields<MutationBuildSpeakingAnswerArgs, 'ideas' | 'questionId'>>;
+  chatTurn?: Resolver<ResolversTypes['ChatTurn'], ParentType, ContextType, RequireFields<MutationChatTurnArgs, 'history' | 'level' | 'topic'>>;
   checkWriting?: Resolver<ResolversTypes['WritingCorrection'], ParentType, ContextType, RequireFields<MutationCheckWritingArgs, 'text'>>;
   claimJob?: Resolver<Maybe<ResolversTypes['ClaimedJob']>, ParentType, ContextType, RequireFields<MutationClaimJobArgs, 'types'>>;
   completeJob?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationCompleteJobArgs, 'claimToken' | 'jobId' | 'result'>>;
@@ -5074,6 +5146,8 @@ export type Resolvers<ContextType = GraphQLContext> = {
   ArticleResource?: ArticleResourceResolvers<ContextType>;
   AudioTrack?: AudioTrackResolvers<ContextType>;
   BuiltSpeakingAnswer?: BuiltSpeakingAnswerResolvers<ContextType>;
+  ChatCorrection?: ChatCorrectionResolvers<ContextType>;
+  ChatTurn?: ChatTurnResolvers<ContextType>;
   ChoiceAnswer?: ChoiceAnswerResolvers<ContextType>;
   ChoicesAnswer?: ChoicesAnswerResolvers<ContextType>;
   ChunkLink?: ChunkLinkResolvers<ContextType>;

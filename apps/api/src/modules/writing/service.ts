@@ -61,7 +61,23 @@ export type WritingService = {
   hints: (question: string, level: QuestionLevel, language: HintLanguage) => Promise<WritingHintsResult>;
   /** A learner's ideas for a speaking question as one finished answer at its level (ADR 0042, update). */
   speakingAnswer: (ask: SpeakingAnswerAsk) => Promise<BuiltSpeakingAnswer>;
+  /** Chatting (ADR 0046): the AI friend's next message, and the learner message's real errors. */
+  chat: (ask: ChatAsk) => Promise<ChatTurnResult>;
 };
+
+export type ChatAsk = {
+  level: string;
+  topic: string;
+  history: { role: "learner" | "friend"; text: string }[];
+  message: string | null;
+};
+const chatTurn = z.object({
+  reply: z.string().min(1).max(600),
+  correction: z
+    .object({ original: z.string(), corrected: z.string(), issues: z.array(issue).min(1).max(60) })
+    .nullable(),
+});
+export type ChatTurnResult = z.infer<typeof chatTurn>;
 
 export type SpeakingAnswerAsk = {
   question: string;
@@ -163,5 +179,6 @@ export function createWritingService(
     question: async (level) => (await call("/question", { level }, asked)).question,
     hints: (question, level, language) => call("/hints", { question, level, language }, hinted),
     speakingAnswer: (ask) => call("/speaking-answer", ask, builtAnswer),
+    chat: (ask) => call("/chat", ask.message === null ? { ...ask, message: undefined } : ask, chatTurn),
   };
 }

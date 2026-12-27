@@ -1,4 +1,5 @@
 import type { Resolvers } from "../generated/resolvers";
+import { CHAT_TOPICS, chatHistory, validChatMessage } from "../modules/writing/chat";
 import {
   hintLanguage,
   questionLevel,
@@ -29,6 +30,12 @@ export const writingResolvers: Resolvers = {
     newWritingQuestion: async (_, { level }, ctx) => {
       ctx.limit("writingQuestion");
       return ctx.writing.question(questionLevel(level));
+    },
+    chatTurn: async (_, args, ctx) => {
+      const message = validChatMessage(args.message);
+      ctx.limit("chat");
+      const history = chatHistory(args.history);
+      return ctx.writing.chat({ level: args.level, topic: CHAT_TOPICS[args.topic], history, message });
     },
     writingHints: async (_, args, ctx) => {
       const question = validQuestion(args.question);
