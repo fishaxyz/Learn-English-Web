@@ -122,6 +122,16 @@ export type AutoLessonInput = {
   words: Scalars['Int']['input'];
 };
 
+/** A learner's sentence built from a prompt. */
+export type BuiltSentenceCheck = {
+  __typename?: 'BuiltSentenceCheck';
+  correction: WritingCorrection;
+  /** No mistakes and every prompt word used. */
+  isCorrect: Scalars['Boolean']['output'];
+  /** The prompt's word groups the sentence leaves out. */
+  missing: Array<Scalars['String']['output']>;
+};
+
 /** A learner's ideas turned into one finished spoken answer at the question's level. */
 export type BuiltSpeakingAnswer = {
   __typename?: 'BuiltSpeakingAnswer';
@@ -1032,6 +1042,8 @@ export type Mutation = {
    * stored. Public and rate-limited; UNAVAILABLE when the local AI isn't running.
    */
   chatTurn: ChatTurn;
+  /** Build a sentence: the learner's sentence checked for mistakes and for every prompt word. Public and rate-limited. */
+  checkBuiltSentence: BuiltSentenceCheck;
   /**
    * Marks one paragraph's mistakes (the website checks a text a paragraph at a time). Both writing modes allow up to
    * 300 words. Public and rate-limited; UNAVAILABLE when the checker isn't running.
@@ -1104,6 +1116,8 @@ export type Mutation = {
   /** Editors: the words' details (ADR 0044, 0045). `approve`: let that many more chunks of 10 words run (up to 50 ahead); `retryFailed`: try the words the AI couldn't do again; `entryId`: make that one word's again at once. */
   makeDictionaryDetails: DictionaryDetailsProgress;
   manageLexicalSense: EditorialSense;
+  /** Build a sentence: 5 new prompts at the level and on the topic (Qwen3-4B). Public and rate-limited. */
+  newSentencePrompts: Array<SentencePrompt>;
   /** A new question to answer, written for the level (A1 is asked as A2, C2 as C1). Public and rate-limited. */
   newWritingQuestion: Scalars['String']['output'];
   /** Editors: make whatever the automatic translation and grammar are still missing (after the local AI was down). */
@@ -1305,6 +1319,12 @@ export type MutationChatTurnArgs = {
 };
 
 
+export type MutationCheckBuiltSentenceArgs = {
+  prompt: Scalars['String']['input'];
+  sentence: Scalars['String']['input'];
+};
+
+
 export type MutationCheckWritingArgs = {
   text: Scalars['String']['input'];
 };
@@ -1474,6 +1494,12 @@ export type MutationMakeDictionaryDetailsArgs = {
 
 export type MutationManageLexicalSenseArgs = {
   input: ManageLexicalSenseInput;
+};
+
+
+export type MutationNewSentencePromptsArgs = {
+  level: CefrLevel;
+  topic: SentenceTopic;
 };
 
 
@@ -2385,6 +2411,15 @@ export type SentencePartInput = {
   start: Scalars['Int']['input'];
 };
 
+/** Key words split by slashes to build one full sentence from, and one correct way to write it. */
+export type SentencePrompt = {
+  __typename?: 'SentencePrompt';
+  /** A model answer (other correct sentences count too). Written for this set and never stored. */
+  answer: Scalars['String']['output'];
+  /** e.g. "Who / greet / new hires / Monday morning?" */
+  prompt: Scalars['String']['output'];
+};
+
 export type SentenceRole =
   /** Adverbial: when, where, how or why. */
   | 'A'
@@ -2396,6 +2431,16 @@ export type SentenceRole =
   | 'S'
   /** Verb: the action or state, with its helpers. */
   | 'V';
+
+/** Build a sentence (ADR 0047): what the prompts are about. */
+export type SentenceTopic =
+  | 'DAILY_LIFE'
+  | 'FOOD'
+  | 'HEALTH'
+  | 'SHOPPING'
+  | 'STUDY'
+  | 'TRAVEL'
+  | 'WORK';
 
 export type SentenceTranslation = {
   __typename?: 'SentenceTranslation';
@@ -3340,6 +3385,7 @@ export type ResolversTypes = {
   AudioTrackStatus: AudioTrackStatus;
   AutoLessonInput: AutoLessonInput;
   Boolean: ResolverTypeWrapper<Scalars['Boolean']['output']>;
+  BuiltSentenceCheck: ResolverTypeWrapper<BuiltSentenceCheck>;
   BuiltSpeakingAnswer: ResolverTypeWrapper<BuiltSpeakingAnswer>;
   CefrLevel: CefrLevel;
   ChatCorrection: ResolverTypeWrapper<ChatCorrection>;
@@ -3475,7 +3521,9 @@ export type ResolversTypes = {
   SentenceClauseInput: SentenceClauseInput;
   SentencePart: ResolverTypeWrapper<SentencePart>;
   SentencePartInput: SentencePartInput;
+  SentencePrompt: ResolverTypeWrapper<SentencePrompt>;
   SentenceRole: SentenceRole;
+  SentenceTopic: SentenceTopic;
   SentenceTranslation: ResolverTypeWrapper<SentenceTranslation>;
   ShortAnswerQuestion: ResolverTypeWrapper<QuestionModel>;
   SingleChoiceQuestion: ResolverTypeWrapper<QuestionModel>;
@@ -3577,6 +3625,7 @@ export type ResolversParentTypes = {
   AudioTrack: AudioTrackModel;
   AutoLessonInput: AutoLessonInput;
   Boolean: Scalars['Boolean']['output'];
+  BuiltSentenceCheck: BuiltSentenceCheck;
   BuiltSpeakingAnswer: BuiltSpeakingAnswer;
   ChatCorrection: ChatCorrection;
   ChatMessageInput: ChatMessageInput;
@@ -3690,6 +3739,7 @@ export type ResolversParentTypes = {
   SentenceClauseInput: SentenceClauseInput;
   SentencePart: SentencePart;
   SentencePartInput: SentencePartInput;
+  SentencePrompt: SentencePrompt;
   SentenceTranslation: SentenceTranslation;
   ShortAnswerQuestion: QuestionModel;
   SingleChoiceQuestion: QuestionModel;
@@ -3811,6 +3861,12 @@ export type AudioTrackResolvers<ContextType = GraphQLContext, ParentType extends
   url?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   voiceName?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   wordTimings?: Resolver<Array<ResolversTypes['WordTiming']>, ParentType, ContextType>;
+};
+
+export type BuiltSentenceCheckResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['BuiltSentenceCheck'] = ResolversParentTypes['BuiltSentenceCheck']> = {
+  correction?: Resolver<ResolversTypes['WritingCorrection'], ParentType, ContextType>;
+  isCorrect?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  missing?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
 };
 
 export type BuiltSpeakingAnswerResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['BuiltSpeakingAnswer'] = ResolversParentTypes['BuiltSpeakingAnswer']> = {
@@ -4330,6 +4386,7 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   batchWritingQuestions?: Resolver<ResolversTypes['WritingBatchResult'], ParentType, ContextType, RequireFields<MutationBatchWritingQuestionsArgs, 'action' | 'ids' | 'siteId'>>;
   buildSpeakingAnswer?: Resolver<ResolversTypes['BuiltSpeakingAnswer'], ParentType, ContextType, RequireFields<MutationBuildSpeakingAnswerArgs, 'ideas' | 'questionId'>>;
   chatTurn?: Resolver<ResolversTypes['ChatTurn'], ParentType, ContextType, RequireFields<MutationChatTurnArgs, 'history' | 'level' | 'topic'>>;
+  checkBuiltSentence?: Resolver<ResolversTypes['BuiltSentenceCheck'], ParentType, ContextType, RequireFields<MutationCheckBuiltSentenceArgs, 'prompt' | 'sentence'>>;
   checkWriting?: Resolver<ResolversTypes['WritingCorrection'], ParentType, ContextType, RequireFields<MutationCheckWritingArgs, 'text'>>;
   claimJob?: Resolver<Maybe<ResolversTypes['ClaimedJob']>, ParentType, ContextType, RequireFields<MutationClaimJobArgs, 'types'>>;
   completeJob?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationCompleteJobArgs, 'claimToken' | 'jobId' | 'result'>>;
@@ -4356,6 +4413,7 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   linkTranslationChunks?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationLinkTranslationChunksArgs, 'locale' | 'localizationId' | 'redo'>>;
   makeDictionaryDetails?: Resolver<ResolversTypes['DictionaryDetailsProgress'], ParentType, ContextType, RequireFields<MutationMakeDictionaryDetailsArgs, 'approve' | 'retryFailed' | 'siteId'>>;
   manageLexicalSense?: Resolver<ResolversTypes['EditorialSense'], ParentType, ContextType, RequireFields<MutationManageLexicalSenseArgs, 'input'>>;
+  newSentencePrompts?: Resolver<Array<ResolversTypes['SentencePrompt']>, ParentType, ContextType, RequireFields<MutationNewSentencePromptsArgs, 'level' | 'topic'>>;
   newWritingQuestion?: Resolver<ResolversTypes['String'], ParentType, ContextType, RequireFields<MutationNewWritingQuestionArgs, 'level'>>;
   prepareAgain?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationPrepareAgainArgs, 'localizationId'>>;
   publishLexicalSense?: Resolver<ResolversTypes['EditorialSense'], ParentType, ContextType, RequireFields<MutationPublishLexicalSenseArgs, 'lockVersion' | 'senseId'>>;
@@ -4688,6 +4746,11 @@ export type SentencePartResolvers<ContextType = GraphQLContext, ParentType exten
   end?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   role?: Resolver<ResolversTypes['SentenceRole'], ParentType, ContextType>;
   start?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+};
+
+export type SentencePromptResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['SentencePrompt'] = ResolversParentTypes['SentencePrompt']> = {
+  answer?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  prompt?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 };
 
 export type SentenceTranslationResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['SentenceTranslation'] = ResolversParentTypes['SentenceTranslation']> = {
@@ -5145,6 +5208,7 @@ export type Resolvers<ContextType = GraphQLContext> = {
   AnalysisSentence?: AnalysisSentenceResolvers<ContextType>;
   ArticleResource?: ArticleResourceResolvers<ContextType>;
   AudioTrack?: AudioTrackResolvers<ContextType>;
+  BuiltSentenceCheck?: BuiltSentenceCheckResolvers<ContextType>;
   BuiltSpeakingAnswer?: BuiltSpeakingAnswerResolvers<ContextType>;
   ChatCorrection?: ChatCorrectionResolvers<ContextType>;
   ChatTurn?: ChatTurnResolvers<ContextType>;
@@ -5238,6 +5302,7 @@ export type Resolvers<ContextType = GraphQLContext> = {
   SentenceAnalysis?: SentenceAnalysisResolvers<ContextType>;
   SentenceClause?: SentenceClauseResolvers<ContextType>;
   SentencePart?: SentencePartResolvers<ContextType>;
+  SentencePrompt?: SentencePromptResolvers<ContextType>;
   SentenceTranslation?: SentenceTranslationResolvers<ContextType>;
   ShortAnswerQuestion?: ShortAnswerQuestionResolvers<ContextType>;
   SingleChoiceQuestion?: SingleChoiceQuestionResolvers<ContextType>;

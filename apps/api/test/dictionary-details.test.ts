@@ -248,7 +248,7 @@ describe.skipIf(!testDatabaseUrl)("word details in approved chunks, with a rest 
       expect(progress.chunksLeft).toBe(0);
       const wait = Date.parse(progress.restingUntil ?? "") - Date.now();
       expect(wait).toBeGreaterThan(280_000);
-      expect(wait).toBeLessThanOrEqual(300_000);
+      expect(wait).toBeLessThanOrEqual(301_000); // the database's clock and this one may differ by a little
     } finally {
       process.env["DETAILS_REST_SECONDS"] = "0";
     }

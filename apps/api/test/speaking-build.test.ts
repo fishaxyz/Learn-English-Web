@@ -28,6 +28,10 @@ describe.skipIf(!testDatabaseUrl)("building a speaking answer from a learner's i
         question: async () => "",
         hints: async () => ({ ideas: [], words: [], structures: [], starter: { text: "", translation: "" } }),
         chat: async () => ({ reply: "", correction: null }),
+        sentencePrompts: async () => [],
+        checkBuilt: async () => {
+          throw new Error("unused");
+        },
         speakingAnswer: async (ask) => {
           asked.push(ask);
           return {

@@ -466,3 +466,31 @@ mutation ChatTurn($level: CefrLevel!, $topic: ChatTopic!, $history: [ChatMessage
     }
   }
 }
+
+mutation NewSentencePrompts($level: CefrLevel!, $topic: SentenceTopic!) {
+  newSentencePrompts(level: $level, topic: $topic) {
+    prompt
+    answer
+  }
+}
+
+mutation CheckBuiltSentence($prompt: String!, $sentence: String!) {
+  checkBuiltSentence(prompt: $prompt, sentence: $sentence) {
+    isCorrect
+    missing
+    correction {
+      original
+      corrected
+      isCorrect
+      issues {
+        start
+        end
+        original
+        suggestion
+        category
+        label
+        explanation
+      }
+    }
+  }
+}

@@ -1,6 +1,7 @@
 "use client";
 
 import type { CefrLevel } from "@english/graphql";
+import { BuildSentence } from "./build-sentence";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import {
   bankQuestion,
@@ -32,7 +33,7 @@ import { useReadingPrefs } from "../lib/reading-prefs";
  * Positions from the API count Unicode code points. Both modes stay mounted, so switching keeps each one's work.
  */
 
-export type WritingMode = "question" | "free";
+export type WritingMode = "question" | "free" | "build";
 
 type Issue = Correction["issues"][number];
 type Category = Issue["category"];
@@ -97,6 +98,7 @@ export function WritingCheck({ initialMode = "question" }: { initialMode?: Writi
   const tabs: { id: WritingMode; label: string; hint: string }[] = [
     { id: "question", label: "Answer a question", hint: "Up to 300 words" },
     { id: "free", label: "Free writing", hint: "Anything you like, up to 300 words" },
+    { id: "build", label: "Build a sentence", hint: "Full sentences from key words" },
   ];
   return (
     <div className="flex flex-col gap-6">
@@ -122,6 +124,9 @@ export function WritingCheck({ initialMode = "question" }: { initialMode?: Writi
       </div>
       <div id="panel-free" role="tabpanel" aria-labelledby="tab-free" hidden={mode !== "free"}>
         <Checker maxWords={MAX_WORDS} question={null} examples={FREE_EXAMPLES} label="Your writing" />
+      </div>
+      <div id="panel-build" role="tabpanel" aria-labelledby="tab-build" hidden={mode !== "build"}>
+        <BuildSentence />
       </div>
     </div>
   );

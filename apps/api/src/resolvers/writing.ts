@@ -1,4 +1,5 @@
 import type { Resolvers } from "../generated/resolvers";
+import { SENTENCE_TOPICS, validPrompt, validSentence } from "../modules/writing/build-sentence";
 import { CHAT_TOPICS, chatHistory, validChatMessage } from "../modules/writing/chat";
 import {
   hintLanguage,
@@ -30,6 +31,16 @@ export const writingResolvers: Resolvers = {
     newWritingQuestion: async (_, { level }, ctx) => {
       ctx.limit("writingQuestion");
       return ctx.writing.question(questionLevel(level));
+    },
+    newSentencePrompts: async (_, { level, topic }, ctx) => {
+      ctx.limit("writingQuestion");
+      return ctx.writing.sentencePrompts(level, SENTENCE_TOPICS[topic]);
+    },
+    checkBuiltSentence: async (_, args, ctx) => {
+      const prompt = validPrompt(args.prompt);
+      const sentence = validSentence(args.sentence);
+      ctx.limit("writing");
+      return ctx.writing.checkBuilt(prompt, sentence);
     },
     chatTurn: async (_, args, ctx) => {
       const message = validChatMessage(args.message);

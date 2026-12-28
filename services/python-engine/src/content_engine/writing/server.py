@@ -9,6 +9,8 @@ POST /speaking-answer {"question", "prompts"?, "level", "part", "ideas"} → a l
   answer at the question's level, with the fixes made to their words and a tip (Qwen3-4B; ADR 0042, update).
 POST /chat {"level", "topic", "history", "message"?} → the AI friend's reply and the message's correction, real errors
   only (Qwen3-4B; ADR 0046). No message: the friend opens the chat.
+POST /build-prompts {"level", "topic"} → {"prompts": [{"prompt", "answer"}]}: 5 "build a sentence" prompts (ADR 0047).
+POST /build-check {"prompt", "sentence"} → the sentence's mistakes, the prompt words it leaves out, and if it's right.
 GET /health → {"status": "ok"}.
 Nothing is stored, and learners' sentences are never logged: only timings and outcomes.
 """
@@ -27,6 +29,14 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from ..logs import setup_logging
 from ..speaking.build import AnswerBuilder, BuildError, FakeAnswerBuilder, LlmAnswerBuilder, clean_ideas
 from ..vocab.llm import LanguageModel
+from .build_sentence import (
+    BuildPromptError,
+    FakePromptMaker,
+    LlmPromptMaker,
+    PromptMaker,
+    check_built,
+    new_prompts,
+)
 from .chat import ChatError, ChatFriend, FakeChatFriend, LlmChatFriend, chat_turn, valid_history
 from .check import MAX_QUESTION_CHARS, TooLong, _annotator, check_writing, review_writing, rewrite_writing
 from .correctors import LANGUAGES, LEVELS, Corrector, CorrectorError, FakeCorrector, Hints, LlmCorrector
@@ -93,6 +103,17 @@ def make_friend(settings: WritingSettings) -> ChatFriend | None:
         return None
     name = settings.correct_llm_model if settings.correct_llm_base_url is not None else settings.llm_model
     return LlmChatFriend(LanguageModel(str(url), name, settings.writing_timeout_seconds))
+
+
+def make_prompt_maker(settings: WritingSettings) -> PromptMaker | None:
+    """Build-a-sentence prompts (ADR 0047) come from Qwen3-4B (the correcting model); the main model without it."""
+    if settings.writing_provider == "fake":
+        return FakePromptMaker()
+    url = settings.correct_llm_base_url or settings.llm_base_url
+    if url is None:
+        return None
+    name = settings.correct_llm_model if settings.correct_llm_base_url is not None else settings.llm_model
+    return LlmPromptMaker(LanguageModel(str(url), name, settings.writing_timeout_seconds))
 
 
 class BadRequest(ValueError):
@@ -162,7 +183,33 @@ def chat(friend: ChatFriend, corrector: Corrector | None, body: dict[str, object
     return chat_turn(friend, corrector, level, topic, valid_history(body.get("history", [])), message)
 
 
-PATHS = ("/check", "/review", "/rewrite", "/question", "/hints", "/speaking-answer", "/chat")
+def build(
+    maker: PromptMaker | None, corrector: Corrector | None, path: str, body: dict[str, object]
+) -> dict[str, object]:
+    """/build-prompts and /build-check: raises ValueError (bad input), BuildPromptError or CorrectorError."""
+    if path == "/build-prompts":
+        if maker is None:
+            raise BuildPromptError("no model")
+        level, topic = body.get("level"), body.get("topic")
+        if not isinstance(level, str) or not isinstance(topic, str):
+            raise BadRequest("level or topic")
+        return new_prompts(maker, level, topic)
+    if corrector is None:
+        raise CorrectorError("no model")
+    return check_built(_str(body, "prompt") or "", _str(body, "sentence") or "", corrector)
+
+
+PATHS = (
+    "/check",
+    "/review",
+    "/rewrite",
+    "/question",
+    "/hints",
+    "/speaking-answer",
+    "/chat",
+    "/build-prompts",
+    "/build-check",
+)
 
 
 def make_handler(
@@ -170,6 +217,7 @@ def make_handler(
     log: logging.Logger,
     builder: AnswerBuilder | None = None,
     friend: ChatFriend | None = None,
+    maker: PromptMaker | None = None,
 ) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: object) -> None:  # the default would print request lines
@@ -212,6 +260,9 @@ def make_handler(
                 return
             if self.path == "/chat":
                 self._chat(body)
+                return
+            if self.path.startswith("/build-"):
+                self._build(body)
                 return
             if corrector is None:
                 self._send(503, {"error": "unavailable"})
@@ -266,6 +317,20 @@ def make_handler(
             log.info("answered", extra={"path": self.path, "ms": _ms(started)})
             self._send(200, result)
 
+        def _build(self, body: dict[str, object]) -> None:
+            started = time.monotonic()
+            try:
+                result = build(maker, corrector, self.path, body)
+            except ValueError:
+                self._send(400, {"error": "invalid"})
+                return
+            except (BuildPromptError, CorrectorError) as error:
+                log.warning("failed", extra={"path": self.path, "reason": str(error), "ms": _ms(started)})
+                self._send(503, {"error": "unavailable"})
+                return
+            log.info("answered", extra={"path": self.path, "ms": _ms(started)})
+            self._send(200, result)
+
     return Handler
 
 
@@ -283,7 +348,7 @@ def main() -> int:
     log = setup_logging(settings.log_level)
     corrector = make_corrector(settings)
     _annotator()  # load spaCy and ERRANT now, not on the first learner's check
-    handler = make_handler(corrector, log, make_builder(settings), make_friend(settings))
+    handler = make_handler(corrector, log, make_builder(settings), make_friend(settings), make_prompt_maker(settings))
     server = ThreadingHTTPServer(("0.0.0.0", settings.writing_port), handler)  # noqa: S104
     log.info("writing check listening", extra={"port": settings.writing_port, "corrector": corrector is not None})
     with contextlib.suppress(KeyboardInterrupt):

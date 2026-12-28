@@ -1,6 +1,11 @@
 "use server";
 
 import {
+  CheckBuiltSentenceDocument,
+  NewSentencePromptsDocument,
+  type CheckBuiltSentenceMutation,
+  type NewSentencePromptsMutation,
+  type SentenceTopic,
   CheckWritingDocument,
   NewWritingQuestionDocument,
   RandomWritingQuestionDocument,
@@ -128,4 +133,26 @@ export async function bankQuestionById(id: string, language: string): Promise<Ou
 export async function bankQuestions(level: CefrLevel): Promise<Outcome<BankItem[]>> {
   if (!LEVELS.includes(level)) return { ok: false, message: "Choose a level." };
   return run(async (v) => (await visitorQuery(WritingQuestionsDocument, { level }, v)).writingQuestions);
+}
+
+// --- Build a sentence (ADR 0047): key words split by slashes, and the learner's full sentence built from them.
+
+export type SentencePrompt = NewSentencePromptsMutation["newSentencePrompts"][number];
+export type BuiltCheck = CheckBuiltSentenceMutation["checkBuiltSentence"];
+const TOPICS: SentenceTopic[] = ["DAILY_LIFE", "WORK", "TRAVEL", "FOOD", "STUDY", "HEALTH", "SHOPPING"];
+
+/** 5 new prompts at the level and on the topic, each with a model answer. Nothing is stored. */
+export async function sentencePrompts(level: CefrLevel, topic: SentenceTopic): Promise<Outcome<SentencePrompt[]>> {
+  if (!LEVELS.includes(level) || !TOPICS.includes(topic)) return { ok: false, message: "Choose a level and a topic." };
+  return run(async (v) => (await visitorMutation(NewSentencePromptsDocument, { level, topic }, v)).newSentencePrompts);
+}
+
+/** The learner's sentence checked for mistakes and for every prompt word. */
+export async function checkBuiltSentence(prompt: string, sentence: string): Promise<Outcome<BuiltCheck>> {
+  if (badQuestion(prompt) || !prompt || badText(sentence) || sentence.length > 400) {
+    return { ok: false, message: "Write one sentence, then check it." };
+  }
+  return run(
+    async (v) => (await visitorMutation(CheckBuiltSentenceDocument, { prompt, sentence }, v)).checkBuiltSentence
+  );
 }

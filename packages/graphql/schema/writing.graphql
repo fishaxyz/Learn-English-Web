@@ -100,7 +100,39 @@ type WritingHints {
   starter: TranslatedText!
 }
 
+"Build a sentence (ADR 0047): what the prompts are about."
+enum SentenceTopic {
+  DAILY_LIFE
+  WORK
+  TRAVEL
+  FOOD
+  STUDY
+  HEALTH
+  SHOPPING
+}
+
+"Key words split by slashes to build one full sentence from, and one correct way to write it."
+type SentencePrompt {
+  "e.g. \"Who / greet / new hires / Monday morning?\""
+  prompt: String!
+  "A model answer (other correct sentences count too). Written for this set and never stored."
+  answer: String!
+}
+
+"A learner's sentence built from a prompt."
+type BuiltSentenceCheck {
+  "No mistakes and every prompt word used."
+  isCorrect: Boolean!
+  "The prompt's word groups the sentence leaves out."
+  missing: [String!]!
+  correction: WritingCorrection!
+}
+
 extend type Mutation {
+  "Build a sentence: 5 new prompts at the level and on the topic (Qwen3-4B). Public and rate-limited."
+  newSentencePrompts(level: CefrLevel!, topic: SentenceTopic!): [SentencePrompt!]!
+  "Build a sentence: the learner's sentence checked for mistakes and for every prompt word. Public and rate-limited."
+  checkBuiltSentence(prompt: String!, sentence: String!): BuiltSentenceCheck!
   """
   Marks one paragraph's mistakes (the website checks a text a paragraph at a time). Both writing modes allow up to
   300 words. Public and rate-limited; UNAVAILABLE when the checker isn't running.

@@ -3,6 +3,7 @@
 import type { CefrLevel, ChatTopic } from "@english/graphql";
 import { useEffect, useId, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { chatTurn, type ChatCorrection } from "../app/chat/actions";
+import { Correction } from "./marked-correction";
 
 /**
  * Chatting (ADR 0046): the learner picks a level and a topic, then chats with Sam, an AI friend. Under a message
@@ -319,67 +320,5 @@ function ErrorLine({ error, pending }: { error: { message: string; retry: (() =>
         </button>
       ) : null}
     </p>
-  );
-}
-
-/** The learner's message with each error in red (crossed out) and its fix in green, and why, folded away. */
-export function Correction({ correction }: { correction: ChatCorrection }) {
-  const { original, issues } = correction;
-  const parts: React.ReactNode[] = [];
-  const chars = Array.from(original); // positions count code points (AGENTS.md §5.2)
-  let at = 0;
-  const sorted = [...issues].sort((a, b) => a.start - b.start || a.end - b.end);
-  sorted.forEach((issue, n) => {
-    if (issue.start < at) return;
-    parts.push(chars.slice(at, issue.start).join(""));
-    const wrong = chars.slice(issue.start, issue.end).join("");
-    if (wrong) {
-      parts.push(
-        issue.suggestion || issue.label !== "Check the spelling" ? (
-          <del key={`d${n}`} className="rounded bg-bad-soft px-0.5 text-bad decoration-2">
-            <span className="sr-only">wrong: </span>
-            {wrong}
-          </del>
-        ) : (
-          <mark key={`m${n}`} className="rounded bg-bad-soft px-0.5 text-bad underline decoration-wavy">
-            <span className="sr-only">check the spelling: </span>
-            {wrong}
-          </mark>
-        )
-      );
-    }
-    if (issue.suggestion) {
-      parts.push(
-        <ins key={`i${n}`} className="ml-0.5 rounded bg-good-soft px-0.5 font-semibold text-good no-underline">
-          <span className="sr-only">{wrong ? "fix: " : "add: "}</span>
-          {issue.suggestion}
-        </ins>,
-        issue.start === issue.end ? " " : ""
-      );
-    }
-    at = issue.end;
-  });
-  parts.push(chars.slice(at).join(""));
-  return (
-    <div className="w-full rounded-2xl border border-line bg-paper px-4 py-3 text-sm" aria-label="Correction">
-      <p className="mb-1 text-xs font-bold uppercase tracking-wide text-muted">
-        <span aria-hidden="true">✏️ </span>Correction
-      </p>
-      <p className="leading-relaxed">{parts}</p>
-      <details className="mt-2 text-muted">
-        <summary className="cursor-pointer font-semibold text-accent">Why?</summary>
-        <ul className="mt-1 flex flex-col gap-1">
-          {sorted.map((i, n) => (
-            <li key={n}>
-              <span className="font-semibold text-ink">
-                {i.original || "…"}
-                {i.suggestion ? ` → ${i.suggestion}` : ""}
-              </span>{" "}
-              ({i.label}): {i.explanation}
-            </li>
-          ))}
-        </ul>
-      </details>
-    </div>
   );
 }

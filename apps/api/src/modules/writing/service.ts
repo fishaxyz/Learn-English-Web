@@ -63,7 +63,21 @@ export type WritingService = {
   speakingAnswer: (ask: SpeakingAnswerAsk) => Promise<BuiltSpeakingAnswer>;
   /** Chatting (ADR 0046): the AI friend's next message, and the learner message's real errors. */
   chat: (ask: ChatAsk) => Promise<ChatTurnResult>;
+  /** Build a sentence (ADR 0047): 5 prompts at a level and on a topic. */
+  sentencePrompts: (level: string, topic: string) => Promise<SentencePromptResult[]>;
+  /** Build a sentence: a learner's sentence checked for mistakes and for every prompt word. */
+  checkBuilt: (prompt: string, sentence: string) => Promise<BuiltCheckResult>;
 };
+
+const prompts = z.object({
+  prompts: z
+    .array(z.object({ prompt: z.string().min(1).max(200), answer: z.string().min(1).max(400) }))
+    .min(1)
+    .max(10),
+});
+export type SentencePromptResult = z.infer<typeof prompts>["prompts"][number];
+const builtCheck = z.object({ isCorrect: z.boolean(), missing: z.array(z.string()).max(10), correction });
+export type BuiltCheckResult = z.infer<typeof builtCheck>;
 
 export type ChatAsk = {
   level: string;
@@ -179,6 +193,8 @@ export function createWritingService(
     question: async (level) => (await call("/question", { level }, asked)).question,
     hints: (question, level, language) => call("/hints", { question, level, language }, hinted),
     speakingAnswer: (ask) => call("/speaking-answer", ask, builtAnswer),
+    sentencePrompts: async (level, topic) => (await call("/build-prompts", { level, topic }, prompts)).prompts,
+    checkBuilt: (prompt, sentence) => call("/build-check", { prompt, sentence }, builtCheck),
     chat: (ask) => call("/chat", ask.message === null ? { ...ask, message: undefined } : ask, chatTurn),
   };
 }
