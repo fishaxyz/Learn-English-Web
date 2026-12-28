@@ -4,6 +4,7 @@ import pytest
 
 from content_engine.vocab.llm import LanguageModelError
 from content_engine.writing.build_sentence import (
+    FAKE_PROMPTS,
     BuildPromptError,
     FakePromptMaker,
     LlmPromptMaker,
@@ -128,3 +129,29 @@ def test_the_routes_check_what_they_get() -> None:
         build(None, FakeCorrector(), "/build-check", {"prompt": "x" * 201, "sentence": "I go."})
     with pytest.raises(ValueError):
         build(None, FakeCorrector(), "/build-check", {"prompt": "I / go", "sentence": "word " * 51})
+
+
+def test_a_bank_batch_skips_prompts_the_level_already_has() -> None:
+    have = ["Who / greet / new hires / Monday morning?", "I / go / work / bus / every day"]
+    made = FakePromptMaker().make("B1", "work", 5, have)
+    assert [p.prompt for p in made] == [
+        *(p.prompt for p in FAKE_PROMPTS if p.prompt not in have),
+        "Tom / buy / 2 apples / the market",
+        "Tom / buy / 3 apples / the market",
+    ]
+    again = FakePromptMaker().make("B1", "work", 1, [*have, *(p.prompt for p in made)])
+    assert [p.prompt for p in again] == ["Tom / buy / 4 apples / the market"]
+    good = "".join(f"PROMPT: {p.prompt}\nANSWER: {p.answer}\n" for p in FAKE_PROMPTS)
+    model = _Model(good)
+    made = LlmPromptMaker(model).make("B1", "work", 3, ["who / GREET / new hires / monday morning"])  # type: ignore[arg-type]
+    assert [p.prompt for p in made] == [p.prompt for p in FAKE_PROMPTS[1:4]]
+    assert "Don't repeat these existing exercises:\n- who / GREET" in model.prompts[0]
+
+
+def test_the_worker_drafts_bank_prompts() -> None:
+    from test_writing_bank import last, run  # the worker's test helpers
+
+    api = run("writing.sentences", {"level": "A2", "topic": "work", "count": 2, "avoid": []}, fake_translations=True)
+    assert last(api)[1]["result"] == {"ai": False, "prompts": [p.result() for p in FAKE_PROMPTS[:2]]}
+    api = run("writing.sentences", {"level": "A2", "topic": "politics", "count": 2}, fake_translations=True)
+    assert last(api)[1]["error"] == "invalid job payload"

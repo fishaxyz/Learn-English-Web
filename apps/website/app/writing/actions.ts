@@ -141,10 +141,17 @@ export type SentencePrompt = NewSentencePromptsMutation["newSentencePrompts"][nu
 export type BuiltCheck = CheckBuiltSentenceMutation["checkBuiltSentence"];
 const TOPICS: SentenceTopic[] = ["DAILY_LIFE", "WORK", "TRAVEL", "FOOD", "STUDY", "HEALTH", "SHOPPING"];
 
-/** 5 new prompts at the level and on the topic, each with a model answer. Nothing is stored. */
-export async function sentencePrompts(level: CefrLevel, topic: SentenceTopic): Promise<Outcome<SentencePrompt[]>> {
+/** Up to 5 prompts: random approved ones from the bank (not those in `seen`), or written live when it has none. */
+export async function sentencePrompts(
+  level: CefrLevel,
+  topic: SentenceTopic,
+  seen: string[] = []
+): Promise<Outcome<SentencePrompt[]>> {
   if (!LEVELS.includes(level) || !TOPICS.includes(topic)) return { ok: false, message: "Choose a level and a topic." };
-  return run(async (v) => (await visitorMutation(NewSentencePromptsDocument, { level, topic }, v)).newSentencePrompts);
+  const exclude = seen.filter((id) => UUID.test(id)).slice(-300);
+  return run(
+    async (v) => (await visitorMutation(NewSentencePromptsDocument, { level, topic, exclude }, v)).newSentencePrompts
+  );
 }
 
 /** The learner's sentence checked for mistakes and for every prompt word. */

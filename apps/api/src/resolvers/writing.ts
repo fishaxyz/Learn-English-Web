@@ -1,5 +1,6 @@
 import type { Resolvers } from "../generated/resolvers";
 import { SENTENCE_TOPICS, validPrompt, validSentence } from "../modules/writing/build-sentence";
+import { randomPrompts } from "../modules/writing/sentence-bank";
 import { CHAT_TOPICS, chatHistory, validChatMessage } from "../modules/writing/chat";
 import {
   hintLanguage,
@@ -32,9 +33,13 @@ export const writingResolvers: Resolvers = {
       ctx.limit("writingQuestion");
       return ctx.writing.question(questionLevel(level));
     },
-    newSentencePrompts: async (_, { level, topic }, ctx) => {
+    newSentencePrompts: async (_, { level, topic, exclude }, ctx) => {
       ctx.limit("writingQuestion");
-      return ctx.writing.sentencePrompts(level, SENTENCE_TOPICS[topic]);
+      // Approved bank prompts first (ADR 0048); the AI writes them live only when the bank has none.
+      const site = await ctx.site();
+      const banked = await randomPrompts(ctx.db, site.id, level, SENTENCE_TOPICS[topic], exclude);
+      if (banked.length) return banked;
+      return (await ctx.writing.sentencePrompts(level, SENTENCE_TOPICS[topic])).map((p) => ({ ...p, id: null }));
     },
     checkBuiltSentence: async (_, args, ctx) => {
       const prompt = validPrompt(args.prompt);

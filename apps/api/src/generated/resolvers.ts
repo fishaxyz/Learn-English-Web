@@ -1063,6 +1063,8 @@ export type Mutation = {
    * Returns the deleted id.
    */
   deleteResource: Scalars['ID']['output'];
+  /** Admins: reject (delete) one or more prompts. Returns how many were deleted. */
+  deleteSentencePrompts: Scalars['Int']['output'];
   /** Admins: reject (delete) a question, with its sample answers. */
   deleteSpeakingQuestion: Scalars['Boolean']['output'];
   /** Admins: reject (delete) a question, with its hints and sample answers. */
@@ -1074,6 +1076,8 @@ export type Mutation = {
   /** Editors: translate the chunks of analysed sentences without fitting translations (redoDrafts: unapproved too). */
   draftChunkTranslations: Scalars['Boolean']['output'];
   failJob: Scalars['Boolean']['output'];
+  /** Admins: the local AI (the main model) drafts up to 20 new prompts for the level and topic, in the background. */
+  generateSentencePrompts: Scalars['Boolean']['output'];
   /**
    * Admins: the local language model (Qwen3-14B) drafts up to 10 new questions for the level and part (in the
    * background). `auto`: make each one's sample answers when it's approved, and whether they go live without a check.
@@ -1116,7 +1120,11 @@ export type Mutation = {
   /** Editors: the words' details (ADR 0044, 0045). `approve`: let that many more chunks of 10 words run (up to 50 ahead); `retryFailed`: try the words the AI couldn't do again; `entryId`: make that one word's again at once. */
   makeDictionaryDetails: DictionaryDetailsProgress;
   manageLexicalSense: EditorialSense;
-  /** Build a sentence: 5 new prompts at the level and on the topic (Qwen3-4B). Public and rate-limited. */
+  /**
+   * Build a sentence: up to 5 random approved prompts from the sentence bank for the level and topic, not those in
+   * `exclude` (already practised) while there are others (ADR 0048). When the bank has none, Qwen3-4B writes 5 live.
+   * Public and rate-limited.
+   */
   newSentencePrompts: Array<SentencePrompt>;
   /** A new question to answer, written for the level (A1 is asked as A2, C2 as C1). Public and rate-limited. */
   newWritingQuestion: Scalars['String']['output'];
@@ -1156,6 +1164,8 @@ export type Mutation = {
   saveExerciseSets: EditorialResource;
   /** Editors: the UK and US voices words are said in. */
   setDictionaryVoices: Scalars['Boolean']['output'];
+  /** Admins: approve, archive or return to drafts one or more prompts. Returns how many changed. */
+  setSentencePromptStatus: Scalars['Int']['output'];
   /** Admins: approve, archive or return a question to drafts. Approving starts the sample answers it was made with. */
   setSpeakingQuestionStatus: SpeakingBankQuestion;
   /** Admins: approve, archive or return a question to drafts. Approving starts the hints and samples it was made with. */
@@ -1180,6 +1190,8 @@ export type Mutation = {
   /** Editors: correct an entry (every lesson using the word shows the change). */
   updateDictionaryEntry: DictionaryEntry;
   updateDraft: EditorialResource;
+  /** Admins: edit a prompt, its model answer and its topic. */
+  updateSentencePrompt: SentenceBankPrompt;
   /** Admins: replace a question's hints (null removes them). */
   updateSpeakingHints: SpeakingBankQuestion;
   /** Admins: edit a question's text, a part 2 card's prompts, or its topic. */
@@ -1371,6 +1383,12 @@ export type MutationDeleteResourceArgs = {
 };
 
 
+export type MutationDeleteSentencePromptsArgs = {
+  ids: Array<Scalars['ID']['input']>;
+  siteId: Scalars['ID']['input'];
+};
+
+
 export type MutationDeleteSpeakingQuestionArgs = {
   id: Scalars['ID']['input'];
   siteId: Scalars['ID']['input'];
@@ -1407,6 +1425,14 @@ export type MutationFailJobArgs = {
   error: Scalars['String']['input'];
   jobId: Scalars['ID']['input'];
   retryable: Scalars['Boolean']['input'];
+};
+
+
+export type MutationGenerateSentencePromptsArgs = {
+  count: Scalars['Int']['input'];
+  level: CefrLevel;
+  siteId: Scalars['ID']['input'];
+  topic: SentenceTopic;
 };
 
 
@@ -1498,6 +1524,7 @@ export type MutationManageLexicalSenseArgs = {
 
 
 export type MutationNewSentencePromptsArgs = {
+  exclude?: InputMaybe<Array<Scalars['ID']['input']>>;
   level: CefrLevel;
   topic: SentenceTopic;
 };
@@ -1612,6 +1639,13 @@ export type MutationSetDictionaryVoicesArgs = {
 };
 
 
+export type MutationSetSentencePromptStatusArgs = {
+  ids: Array<Scalars['ID']['input']>;
+  siteId: Scalars['ID']['input'];
+  status: WritingQuestionStatus;
+};
+
+
 export type MutationSetSpeakingQuestionStatusArgs = {
   id: Scalars['ID']['input'];
   siteId: Scalars['ID']['input'];
@@ -1676,6 +1710,15 @@ export type MutationUpdateDictionaryEntryArgs = {
 
 export type MutationUpdateDraftArgs = {
   input: UpdateDraftInput;
+};
+
+
+export type MutationUpdateSentencePromptArgs = {
+  answer: Scalars['String']['input'];
+  id: Scalars['ID']['input'];
+  prompt: Scalars['String']['input'];
+  siteId: Scalars['ID']['input'];
+  topic: SentenceTopic;
 };
 
 
@@ -1959,6 +2002,8 @@ export type Query = {
    */
   randomWritingQuestion?: Maybe<PublicWritingQuestion>;
   resourceBySlug?: Maybe<Resource>;
+  /** Admins: the sentence bank, filtered by level, topic and status. */
+  sentenceBank: SentenceBankOverview;
   /** Editorial: whether a web address is free on the site, and the first free one like it (sasas, sasas-2...). */
   slugAvailability: SlugAvailability;
   /** Admins: the speaking bank's questions, newest first (filtered by level, part and status), and the job's state. */
@@ -2088,6 +2133,14 @@ export type QueryResourceBySlugArgs = {
   kind: ResourceKind;
   locale?: InputMaybe<Scalars['String']['input']>;
   slug: Scalars['String']['input'];
+};
+
+
+export type QuerySentenceBankArgs = {
+  level?: InputMaybe<CefrLevel>;
+  siteId: Scalars['ID']['input'];
+  status?: InputMaybe<WritingQuestionStatus>;
+  topic?: InputMaybe<SentenceTopic>;
 };
 
 
@@ -2381,6 +2434,42 @@ export type SentenceAnalysis = {
   unsure: Scalars['Boolean']['output'];
 };
 
+export type SentenceBankCount = {
+  __typename?: 'SentenceBankCount';
+  count: Scalars['Int']['output'];
+  level: CefrLevel;
+  status: WritingQuestionStatus;
+  topic: SentenceTopic;
+};
+
+export type SentenceBankOverview = {
+  __typename?: 'SentenceBankOverview';
+  /** How many new drafts the latest job added (when it's done). */
+  added?: Maybe<Scalars['Int']['output']>;
+  counts: Array<SentenceBankCount>;
+  /** Why the latest job failed, in words an admin can act on. */
+  error?: Maybe<Scalars['String']['output']>;
+  /** Up to 300 prompts matching the filter, newest first. */
+  prompts: Array<SentenceBankPrompt>;
+  /** When the local AI carries on, while the worker rests it to let the computer cool down (ADR 0028). */
+  restingUntil?: Maybe<Scalars['DateTime']['output']>;
+  /** The latest prompt-writing job on this site. */
+  state: VocabularySuggestionsState;
+};
+
+export type SentenceBankPrompt = {
+  __typename?: 'SentenceBankPrompt';
+  /** The model answer learners see after checking, or when they ask. */
+  answer: Scalars['String']['output'];
+  createdAt: Scalars['DateTime']['output'];
+  id: Scalars['ID']['output'];
+  level: CefrLevel;
+  /** Key words split by slashes, e.g. "Who / greet / new hires / Monday morning?" */
+  prompt: Scalars['String']['output'];
+  status: WritingQuestionStatus;
+  topic: SentenceTopic;
+};
+
 /** A subordinate clause (code points into its block) and the part it plays in the clause around it, if any. */
 export type SentenceClause = {
   __typename?: 'SentenceClause';
@@ -2416,6 +2505,8 @@ export type SentencePrompt = {
   __typename?: 'SentencePrompt';
   /** A model answer (other correct sentences count too). Written for this set and never stored. */
   answer: Scalars['String']['output'];
+  /** The bank prompt's id (ADR 0048); null for one the AI wrote live because the bank had none. */
+  id?: Maybe<Scalars['ID']['output']>;
   /** e.g. "Who / greet / new hires / Monday morning?" */
   prompt: Scalars['String']['output'];
 };
@@ -3517,6 +3608,9 @@ export type ResolversTypes = {
   RichText: ResolverTypeWrapper<Scalars['RichText']['output']>;
   SenseRevision: ResolverTypeWrapper<SenseRevisionModel>;
   SentenceAnalysis: ResolverTypeWrapper<SentenceAnalysis>;
+  SentenceBankCount: ResolverTypeWrapper<SentenceBankCount>;
+  SentenceBankOverview: ResolverTypeWrapper<SentenceBankOverview>;
+  SentenceBankPrompt: ResolverTypeWrapper<SentenceBankPrompt>;
   SentenceClause: ResolverTypeWrapper<SentenceClause>;
   SentenceClauseInput: SentenceClauseInput;
   SentencePart: ResolverTypeWrapper<SentencePart>;
@@ -3735,6 +3829,9 @@ export type ResolversParentTypes = {
   RichText: Scalars['RichText']['output'];
   SenseRevision: SenseRevisionModel;
   SentenceAnalysis: SentenceAnalysis;
+  SentenceBankCount: SentenceBankCount;
+  SentenceBankOverview: SentenceBankOverview;
+  SentenceBankPrompt: SentenceBankPrompt;
   SentenceClause: SentenceClause;
   SentenceClauseInput: SentenceClauseInput;
   SentencePart: SentencePart;
@@ -4395,12 +4492,14 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   deleteAudioTrack?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDeleteAudioTrackArgs, 'id'>>;
   deleteLexicalItems?: Resolver<ResolversTypes['Int'], ParentType, ContextType, RequireFields<MutationDeleteLexicalItemsArgs, 'ids' | 'localizationId'>>;
   deleteResource?: Resolver<ResolversTypes['ID'], ParentType, ContextType, RequireFields<MutationDeleteResourceArgs, 'confirmPublished' | 'resourceId'>>;
+  deleteSentencePrompts?: Resolver<ResolversTypes['Int'], ParentType, ContextType, RequireFields<MutationDeleteSentencePromptsArgs, 'ids' | 'siteId'>>;
   deleteSpeakingQuestion?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDeleteSpeakingQuestionArgs, 'id' | 'siteId'>>;
   deleteWritingQuestion?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDeleteWritingQuestionArgs, 'id' | 'siteId'>>;
   downloadLocalModel?: Resolver<ResolversTypes['LocalAi'], ParentType, ContextType, RequireFields<MutationDownloadLocalModelArgs, 'model' | 'siteId'>>;
   draftAnalysis?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDraftAnalysisArgs, 'localizationId' | 'redoDrafts'>>;
   draftChunkTranslations?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDraftChunkTranslationsArgs, 'locale' | 'localizationId' | 'redoDrafts'>>;
   failJob?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationFailJobArgs, 'claimToken' | 'error' | 'jobId' | 'retryable'>>;
+  generateSentencePrompts?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationGenerateSentencePromptsArgs, 'count' | 'level' | 'siteId' | 'topic'>>;
   generateSpeakingQuestions?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationGenerateSpeakingQuestionsArgs, 'count' | 'level' | 'part' | 'siteId'>>;
   generateSpeakingSamples?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationGenerateSpeakingSamplesArgs, 'id' | 'siteId'>>;
   generateSpeakingTranslations?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationGenerateSpeakingTranslationsArgs, 'id' | 'locales' | 'siteId'>>;
@@ -4432,6 +4531,7 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   rewriteWriting?: Resolver<ResolversTypes['WritingRewrites'], ParentType, ContextType, RequireFields<MutationRewriteWritingArgs, 'text'>>;
   saveExerciseSets?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationSaveExerciseSetsArgs, 'localizationId' | 'lockVersion' | 'sets'>>;
   setDictionaryVoices?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationSetDictionaryVoicesArgs, 'siteId' | 'voiceUk' | 'voiceUs'>>;
+  setSentencePromptStatus?: Resolver<ResolversTypes['Int'], ParentType, ContextType, RequireFields<MutationSetSentencePromptStatusArgs, 'ids' | 'siteId' | 'status'>>;
   setSpeakingQuestionStatus?: Resolver<ResolversTypes['SpeakingBankQuestion'], ParentType, ContextType, RequireFields<MutationSetSpeakingQuestionStatusArgs, 'id' | 'siteId' | 'status'>>;
   setWritingQuestionStatus?: Resolver<ResolversTypes['WritingBankQuestion'], ParentType, ContextType, RequireFields<MutationSetWritingQuestionStatusArgs, 'id' | 'siteId' | 'status'>>;
   startDraft?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationStartDraftArgs, 'localizationId'>>;
@@ -4443,6 +4543,7 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   translateDraft?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationTranslateDraftArgs, 'locale' | 'localizationId' | 'redoDrafts'>>;
   updateDictionaryEntry?: Resolver<ResolversTypes['DictionaryEntry'], ParentType, ContextType, RequireFields<MutationUpdateDictionaryEntryArgs, 'id' | 'input' | 'siteId'>>;
   updateDraft?: Resolver<ResolversTypes['EditorialResource'], ParentType, ContextType, RequireFields<MutationUpdateDraftArgs, 'input'>>;
+  updateSentencePrompt?: Resolver<ResolversTypes['SentenceBankPrompt'], ParentType, ContextType, RequireFields<MutationUpdateSentencePromptArgs, 'answer' | 'id' | 'prompt' | 'siteId' | 'topic'>>;
   updateSpeakingHints?: Resolver<ResolversTypes['SpeakingBankQuestion'], ParentType, ContextType, RequireFields<MutationUpdateSpeakingHintsArgs, 'id' | 'siteId'>>;
   updateSpeakingQuestion?: Resolver<ResolversTypes['SpeakingBankQuestion'], ParentType, ContextType, RequireFields<MutationUpdateSpeakingQuestionArgs, 'id' | 'siteId' | 'text'>>;
   updateSpeakingTranslation?: Resolver<ResolversTypes['SpeakingBankQuestion'], ParentType, ContextType, RequireFields<MutationUpdateSpeakingTranslationArgs, 'id' | 'kind' | 'locale' | 'set' | 'siteId' | 'text'>>;
@@ -4592,6 +4693,7 @@ export type QueryResolvers<ContextType = GraphQLContext, ParentType extends Reso
   randomSpeakingQuestion?: Resolver<Maybe<ResolversTypes['PublicSpeakingQuestion']>, ParentType, ContextType, RequireFields<QueryRandomSpeakingQuestionArgs, 'level' | 'part'>>;
   randomWritingQuestion?: Resolver<Maybe<ResolversTypes['PublicWritingQuestion']>, ParentType, ContextType, RequireFields<QueryRandomWritingQuestionArgs, 'language' | 'level'>>;
   resourceBySlug?: Resolver<Maybe<ResolversTypes['Resource']>, ParentType, ContextType, RequireFields<QueryResourceBySlugArgs, 'kind' | 'slug'>>;
+  sentenceBank?: Resolver<ResolversTypes['SentenceBankOverview'], ParentType, ContextType, RequireFields<QuerySentenceBankArgs, 'siteId'>>;
   slugAvailability?: Resolver<ResolversTypes['SlugAvailability'], ParentType, ContextType, RequireFields<QuerySlugAvailabilityArgs, 'siteId' | 'slug'>>;
   speakingBank?: Resolver<ResolversTypes['SpeakingBankOverview'], ParentType, ContextType, RequireFields<QuerySpeakingBankArgs, 'siteId'>>;
   speakingBankQuestion?: Resolver<Maybe<ResolversTypes['SpeakingBankQuestion']>, ParentType, ContextType, RequireFields<QuerySpeakingBankQuestionArgs, 'id' | 'siteId'>>;
@@ -4735,6 +4837,32 @@ export type SentenceAnalysisResolvers<ContextType = GraphQLContext, ParentType e
   unsure?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
 };
 
+export type SentenceBankCountResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['SentenceBankCount'] = ResolversParentTypes['SentenceBankCount']> = {
+  count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  level?: Resolver<ResolversTypes['CefrLevel'], ParentType, ContextType>;
+  status?: Resolver<ResolversTypes['WritingQuestionStatus'], ParentType, ContextType>;
+  topic?: Resolver<ResolversTypes['SentenceTopic'], ParentType, ContextType>;
+};
+
+export type SentenceBankOverviewResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['SentenceBankOverview'] = ResolversParentTypes['SentenceBankOverview']> = {
+  added?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  counts?: Resolver<Array<ResolversTypes['SentenceBankCount']>, ParentType, ContextType>;
+  error?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  prompts?: Resolver<Array<ResolversTypes['SentenceBankPrompt']>, ParentType, ContextType>;
+  restingUntil?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
+  state?: Resolver<ResolversTypes['VocabularySuggestionsState'], ParentType, ContextType>;
+};
+
+export type SentenceBankPromptResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['SentenceBankPrompt'] = ResolversParentTypes['SentenceBankPrompt']> = {
+  answer?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  createdAt?: Resolver<ResolversTypes['DateTime'], ParentType, ContextType>;
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  level?: Resolver<ResolversTypes['CefrLevel'], ParentType, ContextType>;
+  prompt?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  status?: Resolver<ResolversTypes['WritingQuestionStatus'], ParentType, ContextType>;
+  topic?: Resolver<ResolversTypes['SentenceTopic'], ParentType, ContextType>;
+};
+
 export type SentenceClauseResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['SentenceClause'] = ResolversParentTypes['SentenceClause']> = {
   end?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   kind?: Resolver<ResolversTypes['ClauseKind'], ParentType, ContextType>;
@@ -4750,6 +4878,7 @@ export type SentencePartResolvers<ContextType = GraphQLContext, ParentType exten
 
 export type SentencePromptResolvers<ContextType = GraphQLContext, ParentType extends ResolversParentTypes['SentencePrompt'] = ResolversParentTypes['SentencePrompt']> = {
   answer?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  id?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType>;
   prompt?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 };
 
@@ -5300,6 +5429,9 @@ export type Resolvers<ContextType = GraphQLContext> = {
   RichText?: GraphQLScalarType;
   SenseRevision?: SenseRevisionResolvers<ContextType>;
   SentenceAnalysis?: SentenceAnalysisResolvers<ContextType>;
+  SentenceBankCount?: SentenceBankCountResolvers<ContextType>;
+  SentenceBankOverview?: SentenceBankOverviewResolvers<ContextType>;
+  SentenceBankPrompt?: SentenceBankPromptResolvers<ContextType>;
   SentenceClause?: SentenceClauseResolvers<ContextType>;
   SentencePart?: SentencePartResolvers<ContextType>;
   SentencePrompt?: SentencePromptResolvers<ContextType>;

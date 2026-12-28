@@ -1,4 +1,5 @@
 import { AppError, notFound } from "../errors";
+import * as sentences from "../modules/writing/sentence-bank";
 import { completeDetailsJob, DETAILS_JOB } from "../modules/dictionary/details";
 import type { GraphQLContext } from "../context";
 import { authorize } from "../auth/actor";
@@ -161,6 +162,7 @@ export const audioResolvers: Resolvers = {
         [speaking.SAMPLES_JOB]: speaking.completeSamplesJob,
         [speaking.VOICE_JOB]: speaking.completeVoiceJob,
         [speaking.TRANSLATE_JOB]: speaking.completeTranslateJob,
+        [sentences.SENTENCES_JOB]: sentences.completeJob,
       }[type ?? ""];
       if (bankJob) {
         return ctx.db.transaction(async (tx) => bankJob(tx, await heldJob(tx, jobId, claimToken), result));

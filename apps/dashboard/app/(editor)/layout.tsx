@@ -69,6 +69,8 @@ export default async function EditorLayout({ children }: { children: ReactNode }
                     { href: "/writing-bank", label: "Writing Bank", icon: "article" as const },
                     // The speaking bank (ADR 0042), for the same people.
                     { href: "/speaking-bank", label: "Speaking Bank", icon: "mic" as const },
+                    // "Build a sentence" prompts (ADR 0048), for the same people.
+                    { href: "/sentence-bank", label: "Sentence Bank", icon: "article" as const },
                   ]
                 : []),
               { label: "Blog", icon: "article" },

@@ -1,0 +1,61 @@
+# The sentence bank (ADR 0048): "Build a sentence" prompts, drafted by the local AI and approved by an admin.
+
+type SentenceBankCount {
+  level: CefrLevel!
+  topic: SentenceTopic!
+  status: WritingQuestionStatus!
+  count: Int!
+}
+
+type SentenceBankPrompt {
+  id: ID!
+  level: CefrLevel!
+  topic: SentenceTopic!
+  "Key words split by slashes, e.g. \"Who / greet / new hires / Monday morning?\""
+  prompt: String!
+  "The model answer learners see after checking, or when they ask."
+  answer: String!
+  status: WritingQuestionStatus!
+  createdAt: DateTime!
+}
+
+type SentenceBankOverview {
+  "The latest prompt-writing job on this site."
+  state: VocabularySuggestionsState!
+  "How many new drafts the latest job added (when it's done)."
+  added: Int
+  "Why the latest job failed, in words an admin can act on."
+  error: String
+  counts: [SentenceBankCount!]!
+  "Up to 300 prompts matching the filter, newest first."
+  prompts: [SentenceBankPrompt!]!
+  "When the local AI carries on, while the worker rests it to let the computer cool down (ADR 0028)."
+  restingUntil: DateTime
+}
+
+extend type Query {
+  "Admins: the sentence bank, filtered by level, topic and status."
+  sentenceBank(
+    siteId: ID!
+    level: CefrLevel
+    topic: SentenceTopic
+    status: WritingQuestionStatus
+  ): SentenceBankOverview!
+}
+
+extend type Mutation {
+  "Admins: the local AI (the main model) drafts up to 20 new prompts for the level and topic, in the background."
+  generateSentencePrompts(siteId: ID!, level: CefrLevel!, topic: SentenceTopic!, count: Int!): Boolean!
+  "Admins: edit a prompt, its model answer and its topic."
+  updateSentencePrompt(
+    siteId: ID!
+    id: ID!
+    prompt: String!
+    answer: String!
+    topic: SentenceTopic!
+  ): SentenceBankPrompt!
+  "Admins: approve, archive or return to drafts one or more prompts. Returns how many changed."
+  setSentencePromptStatus(siteId: ID!, ids: [ID!]!, status: WritingQuestionStatus!): Int!
+  "Admins: reject (delete) one or more prompts. Returns how many were deleted."
+  deleteSentencePrompts(siteId: ID!, ids: [ID!]!): Int!
+}

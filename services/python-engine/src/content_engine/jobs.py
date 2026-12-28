@@ -33,6 +33,7 @@ from .tts.providers import ProviderError, Speech, SpeechProvider, join_audio
 from .vocab.llm import LanguageModel
 from .vocab.suggest import suggest
 from .writing.bank import make_hints, make_questions, make_samples
+from .writing.build_sentence import BuildPromptError, FakePromptMaker, LlmPromptMaker, PromptMaker
 from .writing.correctors import Corrector, CorrectorError, FakeCorrector, LlmCorrector
 
 CLAIM = "mutation Claim($types: [String!]!) { claimJob(types: $types) { id type payload claimToken attempt } }"
@@ -64,6 +65,7 @@ JOB_TYPES = [
     "writing.questions",
     "writing.hints",
     "writing.samples",
+    "writing.sentences",
     "lessons.write",
     "lexicon.suggest",
     "speaking.questions",
@@ -86,6 +88,7 @@ AI_TYPES = frozenset(
         "writing.questions",
         "writing.hints",
         "writing.samples",
+        "writing.sentences",
         "lessons.write",
         "lexicon.suggest",
         "speaking.questions",
@@ -312,6 +315,15 @@ class BankQuestionsPayload(BaseModel):
     avoid: list[str] = Field(default_factory=list, max_length=2000)
 
 
+class SentencePromptsPayload(BaseModel):
+    """New "build a sentence" prompts for the sentence bank (ADR 0048), and the level's prompts to avoid."""
+
+    level: Literal["A1", "A2", "B1", "B2", "C1", "C2"]
+    topic: Literal["daily-life", "work", "travel", "food", "study", "health", "shopping"]
+    count: int = Field(ge=1, le=20)
+    avoid: list[str] = Field(default_factory=list, max_length=5000)
+
+
 class BankHintsPayload(BaseModel):
     questionId: str
     question: str = Field(min_length=1, max_length=300)
@@ -533,6 +545,9 @@ class JobRunner:
         def renew() -> None:
             self._client.execute(RENEW, {"job": job.id, "token": job.claimToken})
 
+        if job.type == "writing.sentences":
+            self._sentence_prompts(job, renew)
+            return
         corrector = self._corrector()
         result: dict[str, object]
         try:
@@ -550,6 +565,23 @@ class JobRunner:
                 raise ProviderError(f"unknown job type {job.type}", retryable=False)
         except CorrectorError as error:
             raise ProviderError(f"language model: {error}", retryable=True) from None
+        self._client.execute(COMPLETE, {"job": job.id, "token": job.claimToken, "result": result})
+
+    def _sentence_prompts(self, job: Claimed, renew: Callable[[], None]) -> None:
+        """The sentence bank (ADR 0048): the main model writes the prompts, in the background for an admin to check."""
+        payload = SentencePromptsPayload.model_validate(job.payload)
+        maker: PromptMaker
+        if self._fake_translations:
+            maker = FakePromptMaker()
+        elif self._model is None:
+            raise ProviderError("the local language model isn't set up (LLM_BASE_URL)", retryable=False)
+        else:
+            maker = LlmPromptMaker(self._model)
+        try:
+            made = maker.make(payload.level, payload.topic, payload.count, payload.avoid, keep_alive=renew)
+        except BuildPromptError as error:
+            raise ProviderError(f"language model: {error}", retryable=True) from None
+        result = {"ai": not self._fake_translations, "prompts": [p.result() for p in made]}
         self._client.execute(COMPLETE, {"job": job.id, "token": job.claimToken, "result": result})
 
     def _speaking(self, job: Claimed) -> None:

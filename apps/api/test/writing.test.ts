@@ -274,27 +274,11 @@ describe("chatTurn (ADR 0046)", () => {
   });
 });
 
-const PROMPTS = `mutation($level: CefrLevel!, $topic: SentenceTopic!) {
-  newSentencePrompts(level: $level, topic: $topic) { prompt answer } }`;
 const BUILT = `mutation($prompt: String!, $sentence: String!) { checkBuiltSentence(prompt: $prompt, sentence: $sentence) {
   isCorrect missing correction { original corrected } } }`;
 
+// Asking for prompts reads the sentence bank first: tested against the database in sentence-bank.test.ts.
 describe("build a sentence (ADR 0047)", () => {
-  it("asks for prompts at the level and on the topic, and passes them back", async () => {
-    const seen: string[][] = [];
-    const run = api({
-      sentencePrompts: async (level, topic) => {
-        seen.push([level, topic]);
-        return [{ prompt: "Who / greet / new hires?", answer: "Who greets the new hires?" }];
-      },
-    });
-    const r = await run(PROMPTS, { level: "B1", topic: "DAILY_LIFE" });
-    expect(r.data?.newSentencePrompts).toEqual([
-      { prompt: "Who / greet / new hires?", answer: "Who greets the new hires?" },
-    ]);
-    expect(seen).toEqual([["B1", "daily-life"]]);
-  });
-
   it("checks the tidied prompt and sentence, and refuses empty or long ones before calling the service", async () => {
     const seen: string[][] = [];
     const run = api({
@@ -316,10 +300,6 @@ describe("build a sentence (ADR 0047)", () => {
     expect(code(await run(BUILT, { prompt: "I / go", sentence: words(51) }))).toBe("VALIDATION_ERROR");
     expect(code(await run(BUILT, { prompt: "no slashes", sentence: "I go." }))).toBe("VALIDATION_ERROR");
     expect(seen).toHaveLength(1);
-  });
-
-  it("says when the writing service is down", async () => {
-    expect(code(await api()(PROMPTS, { level: "B1", topic: "WORK" }))).toBe("UNAVAILABLE");
   });
 });
 

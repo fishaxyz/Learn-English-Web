@@ -8,7 +8,7 @@ every prompt word is used, in any form ("greet" counts as greets, greeted, greet
 """
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -56,7 +56,7 @@ Rules for each exercise:
   add only small words: no new nouns, verbs, adjectives or adverbs that aren't in the prompt.
 - Mix questions and statements, and use different grammar in different exercises.
 
-Example:
+{avoid}Example:
 PROMPT: Who / greet / new hires / Monday morning?
 ANSWER: Who greets the new hires on Monday morning?
 
@@ -81,7 +81,14 @@ class SentencePrompt:
 
 
 class PromptMaker(Protocol):
-    def make(self, level: str, topic: str) -> list[SentencePrompt]: ...
+    def make(
+        self,
+        level: str,
+        topic: str,
+        count: int = SET_SIZE,
+        avoid: Sequence[str] = (),
+        keep_alive: Callable[[], None] | None = None,
+    ) -> list[SentencePrompt]: ...
 
 
 def parts(prompt: str) -> list[str]:
@@ -163,27 +170,50 @@ def _plain(text: str) -> str:
     return " ".join(re.findall(r"[a-z0-9']+", text.lower()))
 
 
+def normalize(prompt: str) -> str:
+    """A prompt compared for repeats: lower case, single spaces around slashes, no end punctuation."""
+    return " / ".join(" ".join(g.lower().split()) for g in parts(prompt))
+
+
 class LlmPromptMaker:
     def __init__(self, model: LanguageModel) -> None:
         self._model = model
 
-    def make(self, level: str, topic: str) -> list[SentencePrompt]:
-        prompt = PROMPT.format(count=SET_SIZE + 3, topic=BUILD_TOPICS[topic], level=level, grammar=LEVEL_GRAMMAR[level])
+    def make(
+        self,
+        level: str,
+        topic: str,
+        count: int = SET_SIZE,
+        avoid: Sequence[str] = (),
+        keep_alive: Callable[[], None] | None = None,
+    ) -> list[SentencePrompt]:
+        """Up to `count` usable prompts, none of them in `avoid` (the model is shown the latest 30 of those)."""
+        seen = {normalize(a) for a in avoid}
+        shown = "".join(f"- {a}\n" for a in list(avoid)[-30:])
+        avoid_text = f"Don't repeat these existing exercises:\n{shown}\n" if shown else ""
         made: list[SentencePrompt] = []
-        # Unusable prompts are dropped; a second try fills the set when too few are left.
-        for _ in range(2):
+        # Unusable prompts and repeats are dropped; more tries fill the set (a few more for a big bank batch).
+        for _ in range(2 + count // SET_SIZE):
+            ask = min(count - len(made), SET_SIZE) + 3
+            prompt = PROMPT.format(
+                count=ask, topic=BUILD_TOPICS[topic], level=level, grammar=LEVEL_GRAMMAR[level], avoid=avoid_text
+            )
             try:
-                text = self._model.text(SYSTEM, prompt, max_tokens=800, temperature=0.8)
+                text = self._model.text(SYSTEM, prompt, max_tokens=900, temperature=0.8)
             except LanguageModelError as error:
                 raise BuildPromptError(str(error)) from None
             for p in parse_prompts(text, usable):
-                if all(p.prompt.lower() != q.prompt.lower() for q in made):
+                key = normalize(p.prompt)
+                if key not in seen:
+                    seen.add(key)
                     made.append(p)
-            if len(made) >= SET_SIZE:
+            if keep_alive is not None:
+                keep_alive()
+            if len(made) >= count:
                 break
-        if len(made) < 3:
+        if len(made) < min(3, count):
             raise BuildPromptError(f"only {len(made)} usable prompts")
-        return made[:SET_SIZE]
+        return made[:count]
 
 
 FAKE_PROMPTS = [
@@ -201,8 +231,25 @@ FAKE_PROMPTS = [
 class FakePromptMaker:
     """A fixed set for tests."""
 
-    def make(self, level: str, topic: str) -> list[SentencePrompt]:
-        return list(FAKE_PROMPTS)
+    def make(
+        self,
+        level: str,
+        topic: str,
+        count: int = SET_SIZE,
+        avoid: Sequence[str] = (),
+        keep_alive: Callable[[], None] | None = None,
+    ) -> list[SentencePrompt]:
+        seen = {normalize(a) for a in avoid}
+        made = [p for p in FAKE_PROMPTS if normalize(p.prompt) not in seen][:count]
+        # Then numbered ones, new each time, so a bank that already has the fixed ones still gets drafts.
+        n = 2
+        while len(made) < count:
+            extra = SentencePrompt(f"Tom / buy / {n} apples / the market", f"Tom buys {n} apples at the market.")
+            if normalize(extra.prompt) not in seen:
+                seen.add(normalize(extra.prompt))
+                made.append(extra)
+            n += 1
+        return made
 
 
 def new_prompts(maker: PromptMaker, level: str, topic: str) -> dict[str, object]:

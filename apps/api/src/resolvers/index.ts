@@ -7,6 +7,7 @@ import { resourceResolvers } from "./resources";
 import { audioResolvers } from "./audio";
 import { dictionaryResolvers } from "./dictionary";
 import { writingResolvers } from "./writing";
+import { sentenceBankResolvers } from "./sentence-bank";
 import { writingBankResolvers } from "./writing-bank";
 import { speakingResolvers } from "./speaking";
 import { lessonsAutoResolvers } from "./lessons-auto";
@@ -34,6 +35,7 @@ export const resolvers: Resolvers = {
     audioResolvers,
     dictionaryResolvers,
     writingResolvers,
+    sentenceBankResolvers,
     writingBankResolvers,
     speakingResolvers,
     lessonsAutoResolvers,

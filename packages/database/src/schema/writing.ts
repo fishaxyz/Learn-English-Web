@@ -115,3 +115,43 @@ export const writingQuestionHints = pgTable(
     check("writing_question_hints_locale", sql`${t.locale} in ('vi', 'fr', 'de')`),
   ]
 );
+
+/**
+ * The sentence bank (ADR 0048): prompts for the Writing check's "Build a sentence" mode, key words split by slashes
+ * ("Who / greet / new hires / Monday morning?") with a model answer, at a level (A1–C2) and on a topic. The local
+ * language model drafts them (DRAFT); an admin edits and approves them (APPROVED) or puts them away (ARCHIVED).
+ * Learners get random approved ones; when a level and topic have none, the AI writes them live. `normalized` stops
+ * the same prompt being saved twice for a level.
+ */
+export const sentencePrompts = pgTable(
+  "sentence_prompts",
+  {
+    id: id(),
+    siteId: uuid()
+      .notNull()
+      .references(() => sites.id, { onDelete: "cascade" }),
+    level: cefrLevel().notNull(),
+    /** daily-life, work, travel, food, study, health or shopping. */
+    topic: text().notNull(),
+    prompt: text().notNull(),
+    normalized: text().notNull(),
+    answer: text().notNull(),
+    status: text().notNull().default("DRAFT"),
+    createdBy: uuid().references(() => users.id, { onDelete: "set null" }),
+    decidedBy: uuid().references(() => users.id, { onDelete: "set null" }),
+    decidedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique("sentence_prompts_text").on(t.siteId, t.level, t.normalized),
+    index("sentence_prompts_pick").on(t.siteId, t.level, t.topic, t.status),
+    check("sentence_prompts_status", sql`${t.status} in ('DRAFT', 'APPROVED', 'ARCHIVED')`),
+    check(
+      "sentence_prompts_topic",
+      sql`${t.topic} in ('daily-life', 'work', 'travel', 'food', 'study', 'health', 'shopping')`
+    ),
+    check("sentence_prompts_prompt_length", sql`length(${t.prompt}) between 1 and 200`),
+    check("sentence_prompts_answer_length", sql`length(${t.answer}) between 1 and 400`),
+  ]
+);

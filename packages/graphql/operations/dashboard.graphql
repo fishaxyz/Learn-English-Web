@@ -1284,3 +1284,49 @@ mutation DownloadLocalModel($siteId: ID!, $model: ID!) {
     ...LocalAiFields
   }
 }
+
+fragment SentenceBankPromptFields on SentenceBankPrompt {
+  id
+  level
+  topic
+  prompt
+  answer
+  status
+  createdAt
+}
+
+query SentenceBank($siteId: ID!, $level: CefrLevel, $topic: SentenceTopic, $status: WritingQuestionStatus) {
+  sentenceBank(siteId: $siteId, level: $level, topic: $topic, status: $status) {
+    state
+    added
+    error
+    restingUntil
+    counts {
+      level
+      topic
+      status
+      count
+    }
+    prompts {
+      ...SentenceBankPromptFields
+    }
+  }
+}
+
+mutation GenerateSentencePrompts($siteId: ID!, $level: CefrLevel!, $topic: SentenceTopic!, $count: Int!) {
+  generateSentencePrompts(siteId: $siteId, level: $level, topic: $topic, count: $count)
+}
+
+mutation UpdateSentencePrompt($siteId: ID!, $id: ID!, $prompt: String!, $answer: String!, $topic: SentenceTopic!) {
+  updateSentencePrompt(siteId: $siteId, id: $id, prompt: $prompt, answer: $answer, topic: $topic) {
+    ...SentenceBankPromptFields
+  }
+}
+
+mutation SetSentencePromptStatus($siteId: ID!, $ids: [ID!]!, $status: WritingQuestionStatus!) {
+  setSentencePromptStatus(siteId: $siteId, ids: $ids, status: $status)
+}
+
+mutation DeleteSentencePrompts($siteId: ID!, $ids: [ID!]!) {
+  deleteSentencePrompts(siteId: $siteId, ids: $ids)
+}
