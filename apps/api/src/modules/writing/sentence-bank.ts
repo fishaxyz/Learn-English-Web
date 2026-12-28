@@ -286,12 +286,13 @@ export async function randomPrompts(
   db: Database,
   siteId: string,
   level: string,
-  topic: string,
+  /** null: every topic, mixed. */
+  topic: string | null,
   exclude: readonly string[] | null | undefined,
   howMany = 5
 ) {
   const lvl = checkLevel(level);
-  const subject = checkTopic(topic);
+  const subject = topic === null ? null : checkTopic(topic);
   const skip = (exclude ?? []).filter((id) => UUID.test(id)).slice(-500);
   const pick = (avoid: string[]) =>
     db
@@ -301,7 +302,7 @@ export async function randomPrompts(
         and(
           eq(prompts.siteId, siteId),
           eq(prompts.level, lvl),
-          eq(prompts.topic, subject),
+          subject === null ? undefined : eq(prompts.topic, subject),
           eq(prompts.status, "APPROVED"),
           avoid.length ? notInArray(prompts.id, avoid) : undefined
         )

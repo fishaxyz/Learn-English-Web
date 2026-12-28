@@ -16,7 +16,7 @@ const EDIT = `mutation($siteId: ID!, $id: ID!, $prompt: String!, $answer: String
 const STATUS = `mutation($siteId: ID!, $ids: [ID!]!, $status: WritingQuestionStatus!) {
   setSentencePromptStatus(siteId: $siteId, ids: $ids, status: $status) }`;
 const DELETE = `mutation($siteId: ID!, $ids: [ID!]!) { deleteSentencePrompts(siteId: $siteId, ids: $ids) }`;
-const PRACTICE = `mutation($level: CefrLevel!, $topic: SentenceTopic!, $exclude: [ID!]) {
+const PRACTICE = `mutation($level: CefrLevel!, $topic: SentenceTopic, $exclude: [ID!]) {
   newSentencePrompts(level: $level, topic: $topic, exclude: $exclude) { id prompt answer } }`;
 const CLAIM = `mutation($types: [String!]!) { claimJob(types: $types) { id payload claimToken } }`;
 const COMPLETE = `mutation($job: ID!, $token: String!, $result: JobPayload!) {
@@ -166,11 +166,16 @@ describe.skipIf(!testDatabaseUrl)("the sentence bank (ADR 0048)", () => {
     // Another topic has none: live.
     await h.gql(PRACTICE, { level: "A2", topic: "TRAVEL" });
     expect(liveCalls).toBe(3);
+    // No topic: every topic mixed, so the Work ones come up; another level has none, so live.
+    const mixed = (await h.gql(PRACTICE, { level: "A2" })).data?.newSentencePrompts as Item[];
+    expect(mixed.map((p) => p.id).sort()).toEqual([a.id, b.id].sort());
+    await h.gql(PRACTICE, { level: "B2" });
+    expect(liveCalls).toBe(4);
 
     // Archived and rejected ones are gone for learners.
     await h.gql(STATUS, { siteId: site(), ids: [a.id], status: "ARCHIVED" }, owner());
     expect((await h.gql(DELETE, { siteId: site(), ids: [b.id] }, owner())).data).toEqual({ deleteSentencePrompts: 1 });
     await h.gql(PRACTICE, { level: "A2", topic: "WORK" });
-    expect(liveCalls).toBe(4);
+    expect(liveCalls).toBe(5);
   });
 });

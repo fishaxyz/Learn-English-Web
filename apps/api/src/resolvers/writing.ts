@@ -37,9 +37,13 @@ export const writingResolvers: Resolvers = {
       ctx.limit("writingQuestion");
       // Approved bank prompts first (ADR 0048); the AI writes them live only when the bank has none.
       const site = await ctx.site();
-      const banked = await randomPrompts(ctx.db, site.id, level, SENTENCE_TOPICS[topic], exclude);
+      // No topic: every topic mixed; written live, a random one.
+      const chosen = topic ? SENTENCE_TOPICS[topic] : null;
+      const banked = await randomPrompts(ctx.db, site.id, level, chosen, exclude);
       if (banked.length) return banked;
-      return (await ctx.writing.sentencePrompts(level, SENTENCE_TOPICS[topic])).map((p) => ({ ...p, id: null }));
+      const keys = Object.values(SENTENCE_TOPICS);
+      const live = chosen ?? keys[Math.floor(Math.random() * keys.length)] ?? "daily_life";
+      return (await ctx.writing.sentencePrompts(level, live)).map((p) => ({ ...p, id: null }));
     },
     checkBuiltSentence: async (_, args, ctx) => {
       const prompt = validPrompt(args.prompt);

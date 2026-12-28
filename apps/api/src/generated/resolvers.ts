@@ -1121,9 +1121,9 @@ export type Mutation = {
   makeDictionaryDetails: DictionaryDetailsProgress;
   manageLexicalSense: EditorialSense;
   /**
-   * Build a sentence: up to 5 random approved prompts from the sentence bank for the level and topic, not those in
-   * `exclude` (already practised) while there are others (ADR 0048). When the bank has none, Qwen3-4B writes 5 live.
-   * Public and rate-limited.
+   * Build a sentence: up to 5 random approved prompts from the sentence bank for the level and topic (no topic: all
+   * topics mixed), not those in `exclude` (already practised) while there are others (ADR 0048). When the bank has
+   * none, Qwen3-4B writes 5 live (for a random topic when none is given). Public and rate-limited.
    */
   newSentencePrompts: Array<SentencePrompt>;
   /** A new question to answer, written for the level (A1 is asked as A2, C2 as C1). Public and rate-limited. */
@@ -1526,7 +1526,7 @@ export type MutationManageLexicalSenseArgs = {
 export type MutationNewSentencePromptsArgs = {
   exclude?: InputMaybe<Array<Scalars['ID']['input']>>;
   level: CefrLevel;
-  topic: SentenceTopic;
+  topic?: InputMaybe<SentenceTopic>;
 };
 
 
@@ -4512,7 +4512,7 @@ export type MutationResolvers<ContextType = GraphQLContext, ParentType extends R
   linkTranslationChunks?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationLinkTranslationChunksArgs, 'locale' | 'localizationId' | 'redo'>>;
   makeDictionaryDetails?: Resolver<ResolversTypes['DictionaryDetailsProgress'], ParentType, ContextType, RequireFields<MutationMakeDictionaryDetailsArgs, 'approve' | 'retryFailed' | 'siteId'>>;
   manageLexicalSense?: Resolver<ResolversTypes['EditorialSense'], ParentType, ContextType, RequireFields<MutationManageLexicalSenseArgs, 'input'>>;
-  newSentencePrompts?: Resolver<Array<ResolversTypes['SentencePrompt']>, ParentType, ContextType, RequireFields<MutationNewSentencePromptsArgs, 'level' | 'topic'>>;
+  newSentencePrompts?: Resolver<Array<ResolversTypes['SentencePrompt']>, ParentType, ContextType, RequireFields<MutationNewSentencePromptsArgs, 'level'>>;
   newWritingQuestion?: Resolver<ResolversTypes['String'], ParentType, ContextType, RequireFields<MutationNewWritingQuestionArgs, 'level'>>;
   prepareAgain?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationPrepareAgainArgs, 'localizationId'>>;
   publishLexicalSense?: Resolver<ResolversTypes['EditorialSense'], ParentType, ContextType, RequireFields<MutationPublishLexicalSenseArgs, 'lockVersion' | 'senseId'>>;

@@ -467,7 +467,7 @@ mutation ChatTurn($level: CefrLevel!, $topic: ChatTopic!, $history: [ChatMessage
   }
 }
 
-mutation NewSentencePrompts($level: CefrLevel!, $topic: SentenceTopic!, $exclude: [ID!]) {
+mutation NewSentencePrompts($level: CefrLevel!, $topic: SentenceTopic, $exclude: [ID!]) {
   newSentencePrompts(level: $level, topic: $topic, exclude: $exclude) {
     id
     prompt

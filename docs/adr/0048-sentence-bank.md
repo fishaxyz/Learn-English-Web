@@ -24,7 +24,9 @@ the AI writes them live as before; practice goes on without end, with a running 
   while the AI works and shows how many are approved per level.
 - **Learners.** `newSentencePrompts(level, topic, exclude)` returns up to 5 random approved prompts for the level and
   topic, leaving out those already practised on this visit while there are others; when all have been seen they
-  come round again. With none approved, Qwen3-4B writes 5 live (`id` null, marked "Written just now by our AI").
+  come round again. The topic is optional: the page starts on **All**, which mixes every topic at random (without
+  a topic the bank query has no topic filter). With none approved, Qwen3-4B writes 5 live (`id` null, marked
+  "Written just now by our AI"); for All it picks a random topic each time it is asked.
   The page shows **one prompt at a time**: Check, Show answer, then Next (Skip before trying). It keeps a few
   prompts waiting and fetches more in the background, so Next is quick. The running score counts each prompt once:
   tried when first checked, right when first got right ("Score: 7 / 9 correct"). Changing level or topic starts

@@ -144,10 +144,12 @@ const TOPICS: SentenceTopic[] = ["DAILY_LIFE", "WORK", "TRAVEL", "FOOD", "STUDY"
 /** Up to 5 prompts: random approved ones from the bank (not those in `seen`), or written live when it has none. */
 export async function sentencePrompts(
   level: CefrLevel,
-  topic: SentenceTopic,
+  /** null: all topics, mixed. */
+  topic: SentenceTopic | null,
   seen: string[] = []
 ): Promise<Outcome<SentencePrompt[]>> {
-  if (!LEVELS.includes(level) || !TOPICS.includes(topic)) return { ok: false, message: "Choose a level and a topic." };
+  if (!LEVELS.includes(level) || (topic !== null && !TOPICS.includes(topic)))
+    return { ok: false, message: "Choose a level and a topic." };
   const exclude = seen.filter((id) => UUID.test(id)).slice(-300);
   return run(
     async (v) => (await visitorMutation(NewSentencePromptsDocument, { level, topic, exclude }, v)).newSentencePrompts

@@ -7,14 +7,15 @@ import { Correction } from "./marked-correction";
 
 /**
  * Build a sentence (ADR 0047, 0048): prompts of key words split by slashes ("Who / greet / new hires / Monday
- * morning?") at the learner's level and topic, one at a time: random approved prompts from the sentence bank, or
+ * morning?") at the learner's level and topic (all topics mixed by default), one at a time: random approved prompts from the sentence bank, or
  * written live by the local AI when the bank has none. The learner writes one full sentence; checking marks its
  * mistakes in red with the fix in green, lists prompt words it leaves out, and shows a model answer. "Next" brings
  * another, without end, with a running score. Nothing is stored.
  */
 
 const LEVELS: CefrLevel[] = ["A1", "A2", "B1", "B2", "C1", "C2"];
-const TOPICS: { topic: SentenceTopic; label: string; icon: string }[] = [
+const TOPICS: { topic: SentenceTopic | null; label: string; icon: string }[] = [
+  { topic: null, label: "All", icon: "🔀" },
   { topic: "DAILY_LIFE", label: "Daily life", icon: "🏠" },
   { topic: "WORK", label: "Work", icon: "💼" },
   { topic: "TRAVEL", label: "Travel", icon: "✈️" },
@@ -59,7 +60,7 @@ const fresh = (p: SentencePrompt): Item => ({
 
 export function BuildSentence() {
   const [level, setLevel] = useState<CefrLevel>("B1");
-  const [topic, setTopic] = useState<SentenceTopic>("WORK");
+  const [topic, setTopic] = useState<SentenceTopic | null>(null);
   const [current, setCurrent] = useState<Item | null>(null);
   const [number, setNumber] = useState(0);
   const [score, setScore] = useState({ right: 0, tried: 0 });
@@ -73,7 +74,7 @@ export function BuildSentence() {
   // The level and topic the queue was filled for: changing either starts afresh.
   const queuedFor = useRef("");
 
-  const fill = async (lvl: CefrLevel, tp: SentenceTopic) => {
+  const fill = async (lvl: CefrLevel, tp: SentenceTopic | null) => {
     const r = await sentencePrompts(lvl, tp, seen.current);
     if (!r.ok) return r.message;
     const waiting = new Set(queue.current.map((p) => p.prompt));
@@ -84,7 +85,7 @@ export function BuildSentence() {
   const next = () =>
     start(async () => {
       setError(null);
-      const key = `${level}:${topic}`;
+      const key = `${level}:${topic ?? "ALL"}`;
       if (queuedFor.current !== key) {
         queue.current = [];
         queuedFor.current = key;
@@ -118,7 +119,7 @@ export function BuildSentence() {
     }));
   };
 
-  const pickedChanged = current && shownFor !== `${level}:${topic}`;
+  const pickedChanged = current && shownFor !== `${level}:${topic ?? "ALL"}`;
   return (
     <div className="flex flex-col gap-5">
       <section
@@ -146,7 +147,7 @@ export function BuildSentence() {
         <div role="radiogroup" aria-label="Topic" className="flex flex-wrap gap-1.5">
           {TOPICS.map((t) => (
             <button
-              key={t.topic}
+              key={t.topic ?? "ALL"}
               type="button"
               role="radio"
               aria-checked={topic === t.topic}

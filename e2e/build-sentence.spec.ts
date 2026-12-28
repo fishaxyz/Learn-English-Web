@@ -12,6 +12,8 @@ test("a learner builds full sentences one at a time, with mistakes, missing word
   await expect(page).toHaveURL(/mode=build/);
   const panel = page.getByRole("tabpanel", { name: /Build a sentence/ });
   await panel.getByRole("radiogroup", { name: "Level" }).getByRole("radio", { name: "A2" }).click();
+  // All topics, mixed, is the default.
+  await expect(panel.getByRole("radio", { name: "All" })).toHaveAttribute("aria-checked", "true");
   await panel.getByRole("radio", { name: "Work" }).click();
   await panel.getByRole("button", { name: "Start" }).click();
 
